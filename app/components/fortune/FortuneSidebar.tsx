@@ -2,6 +2,7 @@
 
 import { isFortuneServiceVisible, isFortuneSectionVisible } from "@/app/lib/fortune/service-visibility";
 
+import { openTojeongView, TOJEONG_2027_PATH, TOJEONG_VIEWS, tojeongHref, useTojeongView } from "../../lib/fortune/tojeong-navigation";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -10,6 +11,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type MouseEvent,
   type PointerEvent,
   type ReactNode,
 } from "react";
@@ -110,7 +112,7 @@ const MENUS: MenuItem[] = [
     href: "/fortune/compatibility",
     icon: <Icon name="people" />,
   },
-  { label: "토정비결", href: "/fortune/tojeong", icon: <Icon name="doc" /> },
+  { label: "2027년 토정비결", href: TOJEONG_2027_PATH, icon: <Icon name="doc" /> },
 ];
 
 const CHILDREN_SUBMENUS = [
@@ -282,6 +284,20 @@ function SidebarBody({
 }) {
   const pathname = usePathname();
   const todayActive = pathname === "/fortune/today";
+  const tojeongActive = pathname === TOJEONG_2027_PATH;
+  const tojeongView = useTojeongView();
+  const [tojeongExpanded, setTojeongExpanded] = useState(tojeongActive);
+  useEffect(() => { if (tojeongActive) setTojeongExpanded(true); }, [tojeongActive]);
+
+  function openTojeong(event: MouseEvent<HTMLAnchorElement>, view: (typeof TOJEONG_VIEWS)[number]["id"]) {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    setTojeongExpanded(true);
+    if (tojeongActive) {
+      event.preventDefault();
+      openTojeongView(view);
+    }
+    onNavigate?.();
+  }
   const sajuActive = pathname === "/fortune/saju";
   const childrenActive = pathname === "/fortune/children";
   const [childrenExpanded, setChildrenExpanded] = useState(childrenActive);
@@ -290,7 +306,7 @@ function SidebarBody({
   const [wealthExpanded, setWealthExpanded] = useState(wealthActive);
   useEffect(() => { if (wealthActive) setWealthExpanded(true); }, [wealthActive]);
   const [todayExpanded, setTodayExpanded] = useState(todayActive);
-  const [activeTodayHash, setActiveTodayHash] = useState("today-map");
+  const [activeTodayHash, setActiveTodayHash] = useState("today-fortune");
   const [sajuExpanded, setSajuExpanded] = useState(sajuActive);
   const [openSajuGroups, setOpenSajuGroups] = useState<Set<number>>(
     () => new Set(),
@@ -318,7 +334,7 @@ function SidebarBody({
       setActiveTodayHash(
         TODAY_SUBMENUS.some((item) => item.hash === menuHash)
           ? menuHash
-          : "today-map",
+          : "today-fortune",
       );
     };
     syncTodayHash();
@@ -368,7 +384,7 @@ function SidebarBody({
       </div>
 
       <nav className="space-y-1.5" aria-label="운세 서비스 메뉴">
-        {MENUS.filter(menu => isFortuneServiceVisible(menu.href)).map((menu) => {
+        {MENUS.filter(menu => menu.href === TOJEONG_2027_PATH || isFortuneServiceVisible(menu.href)).map((menu) => {
           const active = pathname === menu.href;
           const menuClassName = `flex h-[72px] w-full items-center rounded-[15px] font-semibold transition ${open ? "gap-4 px-5" : "justify-center px-0"} ${active ? "bg-[#eef3ff] text-[#1760ee]" : menu.comingSoon ? "cursor-not-allowed text-[#8d98aa]" : "text-[#263149] hover:bg-[#f7f9fc]"}`;
 
@@ -406,19 +422,60 @@ function SidebarBody({
             </>
           );
 
+          if (menu.href === TOJEONG_2027_PATH) {
+            return (
+              <div key={menu.href}>
+                <div className="relative">
+                  <Link href={tojeongHref("months")} onClick={(event) => openTojeong(event, "months")}
+                    aria-label={menu.label} title={!open ? menu.label : undefined}
+                    aria-current={tojeongActive ? "page" : undefined}
+                    className={`${menuClassName} ${open ? "pr-12" : ""}`}>
+                    {menuContent}
+                  </Link>
+                  {open && (
+                    <button type="button" onClick={() => setTojeongExpanded((value) => !value)}
+                      aria-label={tojeongExpanded ? "토정비결 하위 메뉴 접기" : "토정비결 하위 메뉴 펼치기"}
+                      aria-expanded={tojeongExpanded}
+                      className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#66738a] transition hover:bg-white/70 hover:text-[#1760ee]">
+                      <ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform ${tojeongExpanded ? "rotate-180" : ""}`} />
+                    </button>
+                  )}
+                </div>
+                {open && tojeongExpanded && (
+                  <div className="relative mb-5 ml-6 mt-2 border-l border-[#d7e2f2] pb-2 pl-5">
+                    {TOJEONG_VIEWS.map(({ id, label }) => {
+                      const selected = tojeongActive && tojeongView === id;
+                      return (
+                        <Link key={id} href={tojeongHref(id)} onClick={(event) => openTojeong(event, id)}
+                          aria-current={selected ? "location" : undefined}
+                          className={`relative block min-h-12 rounded-[10px] px-4 py-3 font-semibold transition before:absolute before:-left-[25px] before:top-1/2 before:h-2 before:w-2 before:-translate-y-1/2 before:rounded-full ${selected ? "bg-[#f0f5ff] text-[#1760ee] before:bg-[#1760ee]" : "text-[#53627a] before:bg-[#cad8ed] hover:bg-[#f5f8ff] hover:text-[#1760ee]"}`}
+                          style={{ fontSize: "21px", lineHeight: 1.5 }}>
+                          {label}
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
           if (menu.href === "/fortune/today") {
             return (
               <div key={menu.href}>
                 <div className="relative">
                   <Link
-                    href={menu.href}
+                    href="/fortune/today#today-fortune"
                     onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                       setTodayExpanded(true);
-                      setActiveTodayHash("today-map");
+                      setActiveTodayHash("today-fortune");
                       if (todayActive) {
                         event.preventDefault();
-                        window.history.replaceState(null, "", "/fortune/today");
-                        window.scrollTo({ top: 0, behavior: "smooth" });
+                        window.history.replaceState(null, "", "/fortune/today#today-fortune");
+                        window.dispatchEvent(new Event("hashchange"));
+                        document.getElementById("today-content-tabs")
+                          ?.scrollIntoView({ behavior: "smooth", block: "start" });
                       }
                       onNavigate?.();
                     }}
@@ -729,7 +786,18 @@ function SidebarBody({
             </Link>
           );
         })}
-      </nav>
+      
+          <div data-consult-sidebar="true" style={{containerType:"inline-size"}}>
+            <a href="/consult/general" aria-label="1:1 운세상담" title="1:1 운세상담"
+              className="consultSidebarLink flex h-[72px] items-center gap-4 rounded-[15px] px-5 font-semibold text-[#263149] hover:bg-[#f7f9fc]">
+              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" aria-hidden="true">
+                <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V7a3 3 0 0 1 3-3Z"/><path d="M7 9h10M7 13h7"/>
+              </svg>
+              <span style={{fontSize:24}}>1:1 운세상담</span>
+            </a>
+            <style>{'@container (max-width: 110px){.consultSidebarLink{justify-content:center;padding:0}.consultSidebarLink span{display:none}}'}</style>
+          </div>
+        </nav>
 
       {open && isFortuneServiceVisible("/fortune/consultation") && (
         <Link

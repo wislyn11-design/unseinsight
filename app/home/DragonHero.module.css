@@ -1,0 +1,73 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: clamp(360px, 33.33vw, 640px);
+  overflow: hidden;
+  background-color: #0c2243;
+  color: white;
+}
+.artwork, .video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.artwork {
+  z-index: -2;
+  background: url("/brand/dragon-hero/poster.webp") 75% center / cover no-repeat;
+}
+.video {
+  object-fit: cover;
+  object-position: 75% center;
+  pointer-events: none;
+}
+.hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, #081a36b5 0%, #081a3626 43%, transparent 67%);
+}
+.content {
+  width: min(100%, 1520px);
+  margin: auto;
+  padding: 44px clamp(24px, 6.7vw, 100px);
+}
+.content h1 {
+  margin: 0;
+  font-size: clamp(27px, 3.52vw, 72px);
+  font-weight: 800;
+  line-height: 1.27;
+  letter-spacing: -.045em;
+  word-break: keep-all;
+  text-shadow: 0 2px 14px #091e40a3;
+}
+.cta {
+  display: inline-flex;
+  gap: .7em;
+  min-height: 48px;
+  align-items: center;
+  margin-top: clamp(18px, 3.1vw, 60px);
+  border-radius: 14px;
+  padding: .8em 1.35em;
+  background-color: #0959f5;
+  color: white;
+  font-size: clamp(16px, 1.7vw, 32px);
+  font-weight: 750;
+  text-decoration: none;
+}
+.cta:hover { background: #064ccb; }
+.cta:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+@media (max-width: 767px) {
+  .hero { min-height: 0; }
+  .artwork { height: 76%; background-position: 84% center; }
+  .video { object-position: 84% center; }
+  .hero::before {
+    background: linear-gradient(180deg, transparent 39%, #0c22435e 58%, #0c2243 77%);
+  }
+  .content {
+    padding: clamp(230px, 58vw, 340px) 20px 32px;
+  }
+  .content h1 { font-size: clamp(24px, 5.5vw, 39px); }
+}
