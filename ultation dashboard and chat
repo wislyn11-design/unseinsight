@@ -1,0 +1,56 @@
+ StaffLinks.jsx                                     |  28 [32m+++[m
+ app/admin/consult/page.jsx                         |   2 [32m+[m
+ app/api/consult/notify/route.js                    |  17 [32m++[m
+ app/api/consult/push.js                            |  50 [32m++++[m
+ app/api/consult/subscribe/route.js                 |  12 [32m+[m
+ app/components/common/SiteHeader.tsx               |  19 [32m+[m[31m-[m
+ .../SiteHeader.tsx.before-consult-button.bak       | 106 [32m++++++++[m
+ app/components/common/SiteHeader1.tsx              | 106 [32m++++++++[m
+ app/components/layout/site-header.jsx              |  16 [32m+[m[31m-[m
+ .../layout/site-header.jsx.before-brand-links      | 122 [32m+++++++++[m
+ .../site-header.jsx.before-consult-button.bak      | 113 [32m+++++++++[m
+ app/consult/ChatRoom.jsx                           |  64 [32m+++++[m
+ app/consult/Consult.jsx                            | 208 [32m++++++++++++++++[m
+ app/consult/Dashboard.jsx                          |  72 [32m++++++[m
+ app/consult/MessengerWindow.jsx                    |  55 [32m+++++[m
+ app/consult/StaffLinks.jsx                         |  28 [32m+++[m
+ app/consult/VipAccess.jsx                          |  30 [32m+++[m
+ app/consult/VipBrand.jsx                           |  47 [32m++++[m
+ app/consult/consult.css                            |  34 [32m+++[m
+ app/consult/dashboard.css                          |   8 [32m+[m
+ app/consult/general/page.jsx                       |   2 [32m+[m
+ app/consult/layout.jsx                             |   2 [32m+[m
+ app/consult/me/page.jsx                            |   2 [32m+[m
+ app/consult/messenger-window.css                   |   7 [32m+[m
+ app/consult/page.jsx                               |   2 [32m+[m
+ app/consult/room/page.jsx                          |   2 [32m+[m
+ app/fortune/wish-box/CandleSprite.tsx              |  14 [32m++[m
+ app/fortune/wish-box/WoodenWishSign.tsx            |  10 [32m+[m
+ app/fortune/wish-box/candle-sprite.module.css      |  16 [32m++[m
+ app/fortune/wish-box/page.tsx                      | 273 [32m++++++++++++++++++++[m[31m-[m
+ app/fortune/wish-box/placement.js                  |  34 [32m+++[m
+ app/fortune/wish-box/stand-attachment.js           |  59 [32m+++++[m
+ app/fortune/wish-box/useWishChime.ts               |  60 [32m+++++[m
+ app/fortune/wish-box/wish-island.module.css        |  31 [32m+++[m
+ app/fortune/wish-box/wooden-wish-sign.module.css   |   7 [32m+[m
+ fix-consult-header.mjs                             |  41 [32m++++[m
+ package-lock.json                                  | 106 [32m+++++++[m[31m-[m
+ package.json                                       |   3 [32m+[m[31m-[m
+ public/brand/unseinsight-logo.svg                  |   1 [32m+[m
+ public/brand/unseinsight-starlight.png             | Bin [31m48451[m -> [32m60468[m bytes
+ .../brand/unseinsight-starlight1.png               | Bin
+ public/brand/unseinsight-starlight2.png            | Bin [31m0[m -> [32m48451[m bytes
+ public/consult/dosa-symbol.png                     | Bin [31m0[m -> [32m117383[m bytes
+ public/consult/icon-192.png                        | Bin [31m0[m -> [32m67067[m bytes
+ public/consult/icon-512.png                        | Bin [31m0[m -> [32m336398[m bytes
+ public/consult/manifest.webmanifest                |   1 [32m+[m
+ public/consult/sw.js                               |  13 [32m+[m
+ public/wish/island.png                             | Bin [31m0[m -> [32m1116566[m bytes
+ public/wish/items/candle-body.png                  | Bin [31m0[m -> [32m547985[m bytes
+ public/wish/items/candle-flame.png                 | Bin [31m0[m -> [32m437738[m bytes
+ public/wish/items/candle-stand.png                 | Bin [31m0[m -> [32m769121[m bytes
+ public/wish/items/flower.png                       | Bin [31m0[m -> [32m961858[m bytes
+ public/wish/items/tree.png                         | Bin [31m0[m -> [32m916590[m bytes
+ public/wish/items/wish-sign-banner.png             | Bin [31m0[m -> [32m1449949[m bytes
+ scripts/connect-vip-chat.mjs                       |  16 [32m++[m
+ 55 files changed, 1803 insertions(+), 36 deletions(-)

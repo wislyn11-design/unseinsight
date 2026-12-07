@@ -29,7 +29,7 @@ function subscribe(onChange: () => void) {
 }
 
 function getDefaultView(): TojeongView {
-  return "months";
+  return "year";
 }
 
 function getView(): TojeongView {

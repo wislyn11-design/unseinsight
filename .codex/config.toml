@@ -1,0 +1,11 @@
+default_permissions = "unseinsight"
+
+[permissions.unseinsight]
+extends = ":workspace"
+
+[permissions.unseinsight.filesystem.":workspace_roots"]
+"app/api/saju" = "read"
+"app/lib/saju" = "read"
+
+".env.local" = "deny"
+"config/service-account-key.json" = "deny"

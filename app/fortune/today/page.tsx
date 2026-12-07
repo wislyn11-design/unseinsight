@@ -3,6 +3,8 @@
 import { isFortuneSectionVisible } from "@/app/lib/fortune/service-visibility";
 
 import Link from "next/link";
+import DailyFortuneWait from "@/app/components/fortune/DailyFortuneWait";
+import { recordTodayFortuneView } from "@/app/lib/operations/metrics";
 import { DAILY_PROMPT_VERSION } from "@/app/lib/fortune/daily-content-version";
 import { loadActiveSajuChart } from "@/app/lib/saju/chart-storage";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -87,12 +89,6 @@ type TodayFortune = {
   caution?: string;
   cautions?: TodayCaution[];
   advice?: string;
-};
-
-type StreamedSection = {
-  key: string;
-  title: string;
-  description: string;
 };
 
 type IntroProfile = {
@@ -188,6 +184,8 @@ const ALL_TODAY_CONTENT_TABS: Array<{
   { id: "today-report", label: "운세 리포트", disabled: true },
 ];
 const TODAY_CONTENT_TABS = ALL_TODAY_CONTENT_TABS.filter(item => isFortuneSectionVisible(item.id));
+const DEFAULT_TODAY_VIEW: TodayContentView =
+  TODAY_CONTENT_TABS.find((item) => !item.disabled)?.id ?? "today-fortune";
 
 function seoulToday() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -427,43 +425,6 @@ function FortuneAccordionRow({
   );
 }
 
-function LoadingState({
-  status,
-  sections,
-}: {
-  status: string;
-  sections: StreamedSection[];
-}) {
-  return (
-    <section className="min-h-[430px] rounded-2xl border border-[#e0e6ef] bg-white px-6 py-10 shadow-sm sm:px-10">
-      <div className="text-center">
-        <div className="mx-auto h-12 w-12 animate-spin rounded-full border-4 border-[#dbe5ff] border-t-[#2563eb]" />
-        <p className="today-loading-title mt-6 font-extrabold text-[#1a2542]">
-          {status || LOADING_MESSAGE}
-        </p>
-      </div>
-
-      {sections.length > 0 && (
-        <div className="mx-auto mt-8 grid max-w-4xl gap-4" aria-live="polite">
-          {sections.map((section) => (
-            <article
-              key={section.key}
-              className="rounded-2xl border border-[#e3e8f0] bg-[#f8f9fc] px-6 py-5 text-left"
-            >
-              <h2 className="fortune-reading-subtitle today-loading-section-title font-extrabold text-[#1d2537]">
-                {section.title}
-              </h2>
-              <p className="fortune-reading-body today-loading-section-body mt-3 whitespace-pre-wrap text-[#4f5b70]">
-                {section.description}
-              </p>
-            </article>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
 export default function TodayFortunePage() {
   const activeFortuneController = useRef<AbortController | null>(null);
   const [selectedDate, setSelectedDate] = useState("");
@@ -483,10 +444,8 @@ export default function TodayFortunePage() {
 
   const [, setIntroProfile] = useState<IntroProfile | null>(null);
 
-  const [streamStatus, setStreamStatus] = useState("");
-  const [streamSections, setStreamSections] = useState<StreamedSection[]>([]);
   const [activeTodayView, setActiveTodayView] =
-    useState<TodayContentView>("today-plan");
+    useState<TodayContentView>(DEFAULT_TODAY_VIEW);
   const [editingTaskIndex, setEditingTaskIndex] = useState<number | null>(null);
   const [taskDraft, setTaskDraft] = useState("");
   const [analyzedPlanText, setAnalyzedPlanText] = useState("");
@@ -507,8 +466,6 @@ export default function TodayFortunePage() {
       setError("");
       setNeedsBirthProfile(false);
       setActiveChartId("");
-      setStreamStatus(LOADING_MESSAGE);
-      setStreamSections([]);
       let showedCachedFortune = false;
 
       try {
@@ -593,14 +550,7 @@ export default function TodayFortunePage() {
                 cached?.chartId === chartId && cached?.promptVersion === DAILY_PROMPT_VERSION) {
               showedCachedFortune = true;
               setFortune(cached.fortune as TodayFortune);
-
-              setStreamSections([]);
-              setStreamStatus("");
-
-
-
-
-
+              void recordTodayFortuneView();
               setLoading(false);
               return;
             } else {
@@ -642,32 +592,6 @@ export default function TodayFortunePage() {
 
         const handleEvent = (event: any) => {
           if (signal.aborted) return;
-          if (event?.type === "status") {
-            setStreamStatus(LOADING_MESSAGE);
-            return;
-          }
-
-          if (event?.type === "reset") {
-            setStreamSections([]);
-            return;
-          }
-
-          if (event?.type === "section" && event?.value) {
-            setStreamSections((current) => {
-              if (signal.aborted) return current;
-              const next = current.filter((item) => item.key !== event.key);
-              return [
-                ...next,
-                {
-                  key: String(event.key || ""),
-                  title: String(event.value.title || ""),
-                  description: String(event.value.description || ""),
-                },
-              ];
-            });
-            return;
-          }
-
           if (event?.type === "complete" && event?.fortune) {
             if (event.promptVersion !== DAILY_PROMPT_VERSION) {
               throw new Error("오늘의 운세 업데이트가 아직 반영되지 않았습니다. 잠시 후 새로고침해 주세요.");
@@ -719,16 +643,9 @@ export default function TodayFortunePage() {
         }
 
         setFortune(completedFortune);
+        void recordTodayFortuneView();
 
         setLoading(false);
-
-        setStreamSections([]);
-        setStreamStatus("");
-
-
-
-
-
 
         try {
           sessionStorage.setItem(
@@ -834,6 +751,10 @@ export default function TodayFortunePage() {
   useEffect(() => {
     const syncTodayView = () => {
       const hash = window.location.hash.replace("#", "");
+      if (!hash) {
+        setActiveTodayView(DEFAULT_TODAY_VIEW);
+        return;
+      }
       const view = hash;
       if (view === "today-review" || view === "today-report") {
         setActiveTodayView("today-plan");
@@ -1122,9 +1043,7 @@ export default function TodayFortunePage() {
 
         </section>
 
-        {loading && (
-          <LoadingState status={streamStatus} sections={streamSections} />
-        )}
+        {loading && <DailyFortuneWait status={LOADING_MESSAGE} />}
 
         {!loading && error && (
           <section className="rounded-2xl border border-red-100 bg-white p-8 shadow-sm">

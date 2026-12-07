@@ -23,6 +23,6 @@ export default function StaffLinks(){
   const buttonClass="inline-flex items-center whitespace-nowrap rounded-full border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-bold text-indigo-800 hover:bg-indigo-100";
   return <div className="flex shrink-0 items-center gap-1.5">
     {roles.adviser&&<Link className={buttonClass} prefetch={false} href="/consult/me">상담 관리</Link>}
-    {roles.admin&&<Link className={buttonClass} prefetch={false} href="/admin/consult">운영 관리</Link>}
+    {roles.admin&&<Link className={buttonClass} prefetch={false} href="/admin/operations">운영 관리</Link>}
   </div>;
 }

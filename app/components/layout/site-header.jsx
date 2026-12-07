@@ -77,8 +77,8 @@ export function SiteHeader({ onUserChange } = {}) {
 
         <div className="mobile-header-auth flex shrink-0 items-center gap-3">
           <StaffLinks /><LoginButton onUserChange={handleUserChange} />
-          <Link href={primaryCtaHref} className="hidden h-11 items-center rounded-xl bg-[#2e63df] lg:flex px-6 font-bold text-white shadow-[0_7px_16px_rgba(46,99,223,.24)]">
-            {currentUser ? "내 운세 보기" : "무료로 시작하기"}
+          <Link href={currentUser ? "/mypage" : primaryCtaHref} className="hidden h-11 items-center rounded-xl bg-[#2e63df] lg:flex px-6 font-bold text-white shadow-[0_7px_16px_rgba(46,99,223,.24)]">
+            {currentUser ? "마이페이지" : "무료로 시작하기"}
           </Link>
         </div>
 

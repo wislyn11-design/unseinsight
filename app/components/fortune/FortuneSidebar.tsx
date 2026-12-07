@@ -4,7 +4,7 @@ import { isFortuneServiceVisible, isFortuneSectionVisible } from "@/app/lib/fort
 
 import { openTojeongView, TOJEONG_2027_PATH, TOJEONG_VIEWS, tojeongHref, useTojeongView } from "../../lib/fortune/tojeong-navigation";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -283,6 +283,7 @@ function SidebarBody({
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
   const todayActive = pathname === "/fortune/today";
   const tojeongActive = pathname === TOJEONG_2027_PATH;
   const tojeongView = useTojeongView();
@@ -292,10 +293,9 @@ function SidebarBody({
   function openTojeong(event: MouseEvent<HTMLAnchorElement>, view: (typeof TOJEONG_VIEWS)[number]["id"]) {
     if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     setTojeongExpanded(true);
-    if (tojeongActive) {
-      event.preventDefault();
-      openTojeongView(view);
-    }
+    event.preventDefault();
+    if (tojeongActive) openTojeongView(view);
+    else router.push(tojeongHref(view));
     onNavigate?.();
   }
   const sajuActive = pathname === "/fortune/saju";
@@ -321,9 +321,51 @@ function SidebarBody({
     });
   };
 
+  function dispatchSajuSelection(hash: string) {
+    if (hash === "#saju-life-map") {
+      window.dispatchEvent(new Event("saju:scroll-life-map"));
+      return;
+    }
+    const id = hash.match(/^#saju-insight-(\d+)$/)?.[1];
+    if (id) window.dispatchEvent(new CustomEvent("saju:open-insight", { detail: { id: Number(id) } }));
+  }
+
+  function openSajuSection(hash: string, event?: MouseEvent<HTMLAnchorElement>) {
+    if (event && (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)) return;
+    event?.preventDefault();
+    if (sajuActive) {
+      window.history.replaceState(window.history.state, "", hash);
+      dispatchSajuSelection(hash);
+    } else {
+      router.push(`/fortune/saju${hash}`);
+    }
+    if (event || !sajuActive) onNavigate?.();
+  }
+
   useEffect(() => {
-    if (sajuActive) setSajuExpanded(true);
-  }, [sajuActive]);
+    if (!sajuActive) return;
+    setSajuExpanded(true);
+    if (onNavigate) return;
+    const syncSelection = () => {
+      const hash = window.location.hash;
+      const groupIndex = SAJU_SUBMENU_GROUPS.findIndex((group) =>
+        group.items.some(({ id }) => hash === `#saju-insight-${id}`),
+      );
+      if (groupIndex >= 0) {
+        setOpenSajuGroups((previous) => previous.has(groupIndex) ? previous : new Set([...previous, groupIndex]));
+      }
+      dispatchSajuSelection(hash);
+    };
+    // Apply the fragment after the destination page has mounted its listeners.
+    const frame = window.requestAnimationFrame(syncSelection);
+    window.addEventListener("hashchange", syncSelection);
+    window.addEventListener("popstate", syncSelection);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", syncSelection);
+      window.removeEventListener("popstate", syncSelection);
+    };
+  }, [sajuActive, onNavigate]);
 
   useEffect(() => {
     if (!todayActive) return;
@@ -426,7 +468,7 @@ function SidebarBody({
             return (
               <div key={menu.href}>
                 <div className="relative">
-                  <Link href={tojeongHref("months")} onClick={(event) => openTojeong(event, "months")}
+                  <Link href={tojeongHref("year")} onClick={(event) => openTojeong(event, "year")}
                     aria-label={menu.label} title={!open ? menu.label : undefined}
                     aria-current={tojeongActive ? "page" : undefined}
                     className={`${menuClassName} ${open ? "pr-12" : ""}`}>
@@ -681,10 +723,7 @@ function SidebarBody({
                   <div className="mb-5 ml-6 mt-2 border-l border-[#d7e2f2] pb-2 pl-5">
                     <Link
                       href="/fortune/saju#saju-life-map"
-                      onClick={() => {
-                        window.dispatchEvent(new Event("saju:scroll-life-map"));
-                        onNavigate?.();
-                      }}
+                      onClick={(event) => openSajuSection("#saju-life-map", event)}
                       className="block rounded-[10px] px-3 py-3 font-semibold text-[#315b9f] transition hover:bg-[#f2f6ff] hover:text-[#1760ee]"
                       style={{ fontSize: "23px", lineHeight: 1.5 }}
                     >
@@ -699,16 +738,7 @@ function SidebarBody({
                             type="button"
                             onClick={() => {
                               toggleSajuGroup(groupIndex);
-                              window.history.replaceState(
-                                null,
-                                "",
-                                `/fortune/saju#saju-insight-${group.items[0].id}`,
-                              );
-                              window.dispatchEvent(
-                                new CustomEvent("saju:open-insight", {
-                                  detail: { id: group.items[0].id },
-                                }),
-                              );
+                              if (!groupOpen) openSajuSection(`#saju-insight-${group.items[0].id}`);
                             }}
                             className="flex min-h-14 w-full items-center justify-between rounded-[10px] px-3 py-3 text-left font-semibold text-[#263754] transition hover:bg-[#f5f7fb] hover:text-[#1760ee]"
                             style={{ fontSize: "23px", lineHeight: 1.5 }}
@@ -727,20 +757,7 @@ function SidebarBody({
                                 <Link
                                   key={item.id}
                                   href={`/fortune/saju#saju-insight-${item.id}`}
-                                  onClick={(event) => {
-                                    event.preventDefault();
-                                    window.history.replaceState(
-                                      null,
-                                      "",
-                                      `/fortune/saju#saju-insight-${item.id}`,
-                                    );
-                                    window.dispatchEvent(
-                                      new CustomEvent("saju:open-insight", {
-                                        detail: { id: item.id },
-                                      }),
-                                    );
-                                    onNavigate?.();
-                                  }}
+                                  onClick={(event) => openSajuSection(`#saju-insight-${item.id}`, event)}
                                   className="relative block min-h-11 rounded-[9px] px-3 py-3 text-[#53627a] transition before:absolute before:-left-[19px] before:top-1/2 before:h-2 before:w-2 before:-translate-y-1/2 before:rounded-full before:bg-[#cad8ed] hover:bg-[#f2f6ff] hover:text-[#1760ee] hover:before:bg-[#6c94df]"
                                   style={{ fontSize: "21px", lineHeight: 1.55 }}
                                 >

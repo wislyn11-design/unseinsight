@@ -1,0 +1,87 @@
+.card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-items: end;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 390px;
+  min-height: clamp(440px, 130vw, 520px);
+  margin-inline: auto;
+  border-radius: 24px;
+  background: #102032;
+  color: #fff;
+}
+
+.image, .shade {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+}
+
+.image {
+  object-fit: cover;
+  object-position: 67% center;
+  animation: drift 18s ease-in-out infinite alternate;
+}
+
+.shade {
+  background: linear-gradient(180deg, #08152300 0%, #08152310 32%, #081523bc 63%, #081523 100%);
+}
+
+.content {
+  padding: 100px clamp(18px, 6vw, 28px) 28px;
+  background: linear-gradient(180deg, transparent, #081523bb);
+}
+
+.content h2 {
+  margin: 12px 0 10px;
+  font-size: clamp(22px, 6vw, 28px);
+  line-height: 1.25;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #f9deb4;
+  font-size: .84rem;
+  line-height: 1.45;
+}
+
+.dot {
+  flex: 0 0 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e9bc74;
+}
+
+.story {
+  margin: 0;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+@keyframes drift {
+  from { transform: scale(1.015); }
+  to { transform: scale(1.06) translateX(-.5%); }
+}
+
+@media (min-width: 768px) {
+  .card {
+    max-width: 480px;
+    min-height: clamp(560px, 72svh, 640px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image { animation: none; }
+}
