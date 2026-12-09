@@ -138,30 +138,7 @@ export async function POST(request) {
     const d = Number(day);
     const h = Number(hour);
 
-    // 1. 시간 보정을 가장 먼저 실행합니다 (핵심 포인트!)
-    const rawHour = hourInput ? parseInt(hourInput.slice(0, hourInput.length - 2)) : h;
-    const rawMinute = hourInput ? parseInt(hourInput.slice(-2)) : 0;
-
-    let correctedHour = h;
-    let correctedMinute = 0;
-    
-    const noCorrection = (y === 1954 && (m > 3 || (m === 3 && d >= 21))) || (y > 1954 && y < 1961) || (y === 1961 && (m < 8 || (m === 8 && d <= 9)));
-
-    if (hourInput) {
-      if (noCorrection) {
-        correctedHour = rawHour;
-        correctedMinute = rawMinute;
-      } else {
-        const isDST = isDSTPeriod(y, m, d, rawHour, rawMinute);
-        const correctionMin = isDST ? 90 : 30;
-        let totalMin = rawHour * 60 + rawMinute - correctionMin;
-        if (totalMin < 0) totalMin += 24 * 60; // 날짜 오프셋은 아래 야자시/일주 로직과 별도로 처리
-        correctedHour = Math.floor(totalMin / 60);
-        correctedMinute = totalMin % 60;
-      }
-    }
-
-    // 2. 양력 날짜 변환
+    // 1. 양력 날짜 변환을 먼저 수행합니다.
     let baseYear = y, baseMonth = m, baseDay = d;
     if (calType === '음력') {
       const solarData = convertLunarToSolar(y, m, d, isLeap === true);
@@ -170,13 +147,48 @@ export async function POST(request) {
       baseDay = solarData.day;
     }
 
+    // 2. 시간 보정을 실행합니다 (자정 이전으로 넘어가면 dayOffset = -1 적용)
+    const rawHour = hourInput ? parseInt(hourInput.slice(0, hourInput.length - 2)) : h;
+    const rawMinute = hourInput ? parseInt(hourInput.slice(-2)) : 0;
+
+    let correctedHour = h;
+    let correctedMinute = 0;
+    let dayOffset = 0;
+
+    const noCorrection =
+      (baseYear === 1954 && (baseMonth > 3 || (baseMonth === 3 && baseDay >= 21))) ||
+      (baseYear > 1954 && baseYear < 1961) ||
+      (baseYear === 1961 && (baseMonth < 8 || (baseMonth === 8 && baseDay <= 9)));
+
+    if (hourInput) {
+      if (noCorrection) {
+        correctedHour = rawHour;
+        correctedMinute = rawMinute;
+      } else {
+        const isDST = isDSTPeriod(baseYear, baseMonth, baseDay, rawHour, rawMinute);
+        const correctionMin = isDST ? 90 : 30;
+        let totalMin = rawHour * 60 + rawMinute - correctionMin;
+        if (totalMin < 0) {
+          totalMin += 24 * 60;
+          dayOffset = -1;
+        }
+        correctedHour = Math.floor(totalMin / 60);
+        correctedMinute = totalMin % 60;
+      }
+    }
+
+    const adjustedDate = new Date(Date.UTC(baseYear, baseMonth - 1, baseDay + dayOffset));
+    const adjYear = adjustedDate.getUTCFullYear();
+    const adjMonth = adjustedDate.getUTCMonth() + 1;
+    const adjDay = adjustedDate.getUTCDate();
+
     // 💡 3. 정확한 '시간'과 '분'을 포함하여 태양력 객체 생성!
     // 이렇게 하면 lunar-typescript가 1995년 청명 진입 시각(15:05)을 정확히 인식합니다.
     
     const solar = Solar.fromYmdHms(
-      baseYear,
-      baseMonth,
-      baseDay,
+      adjYear,
+      adjMonth,
+      adjDay,
       correctedHour,
       correctedMinute,
       0
@@ -348,7 +360,7 @@ daeun.daeuns = daeun.daeuns.map(d => {
       metadata: {
         lunarInput: calType === '음력' ? `${y}년 ${m}월 ${d}일 (음력)` : null,
         convertedSolar: `${solar.getYear()}년 ${solar.getMonth()}월 ${solar.getDay()}일 (양력)`,
-        isDST: isDSTPeriod(y, m, d, rawHour, rawMinute),
+        isDST: isDSTPeriod(baseYear, baseMonth, baseDay, rawHour, rawMinute),
         yajasi: yajasi || false,
       }
     });

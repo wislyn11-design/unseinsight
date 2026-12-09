@@ -26,8 +26,26 @@ export function getDaeun(lunar, solar, gender, monthGan, monthJi) {
 
     let jieqiDays = 0;
 
-    // 💡 다음 또는 이전 '진짜 12절기'까지의 날짜를 계산합니다.
-    if (isForward) {
+    // 💡 시·분까지 반영한 정밀 절기 거리 계산
+    const targetJie = isForward ? lunar.getNextJie() : lunar.getPrevJie();
+    if (targetJie) {
+      const jieSolar = targetJie.getSolar();
+      const birthTime = new Date(
+        solar.getYear(),
+        solar.getMonth() - 1,
+        solar.getDay(),
+        solar.getHour(),
+        solar.getMinute()
+      ).getTime();
+      const jieTime = new Date(
+        jieSolar.getYear(),
+        jieSolar.getMonth() - 1,
+        jieSolar.getDay(),
+        jieSolar.getHour(),
+        jieSolar.getMinute()
+      ).getTime();
+      jieqiDays = Math.abs(jieTime - birthTime) / (1000 * 60 * 60 * 24);
+    } else if (isForward) {
       let nextSolar = solar;
       for (let i = 1; i <= 60; i++) {
         nextSolar = nextSolar.next(1);
