@@ -97,8 +97,12 @@ function ChildIcon({ className = "h-12 w-12" }: IconProps) {
   return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><circle cx="24" cy="15" r="7"/><path d="M14 42v-7c0-7 4.5-12 10-12s10 5 10 12v7M16 29 8 35M32 29l8 6M20 42v-8M28 42v-8"/><path d="M21 15h.1M27 15h.1M21 19c1.8 1.5 4.2 1.5 6 0"/></svg>;
 }
 
-function HealthIcon({ className = "h-12 w-12" }: IconProps) {
-  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="M40 11.8a10 10 0 0 0-14.2 0L24 13.6l-1.8-1.8A10 10 0 0 0 8 26l2 2 14 13 14-13 2-2a10 10 0 0 0 0-14.2Z"/><path d="M12 25h7l3-6 5 12 3-6h6"/></svg>;
+function FaceIcon({ className = "h-12 w-12" }: IconProps) {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><rect x="10" y="7" width="28" height="34" rx="14"/><path d="M18 21h.1M30 21h.1M23 23l-1 4h3M19 32c2.7 2 7.3 2 10 0"/></svg>;
+}
+
+function ConsultationIcon({ className = "h-12 w-12" }: IconProps) {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="M13 10h22a6 6 0 0 1 6 6v12a6 6 0 0 1-6 6H21l-9 7v-7a6 6 0 0 1-5-6V16a6 6 0 0 1 6-6Z"/><path d="M15 20h18M15 26h11"/></svg>;
 }
 
 function HeartIcon({ className = "h-12 w-12" }: IconProps) {
@@ -110,24 +114,23 @@ function PeopleIcon({ className = "h-12 w-12" }: IconProps) {
 }
 
 function DocumentIcon({ className = "h-12 w-12" }: IconProps) {
-  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="M12 5h19l8 8v30H12z"/><path d="M31 5v9h8"/><text x="16" y="32" fill="currentColor" stroke="none" fontSize="12" fontWeight="800">2026</text></svg>;
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="M12 5h19l8 8v30H12z"/><path d="M31 5v9h8"/><path d="M18 23h14M18 29h14M18 35h10"/></svg>;
 }
 
 
 type ServiceItem = {
   title: string;
   description: string;
-  href: string;
+  href: string | null;
   icon: ReactNode;
   color: string;
   badge?: string;
-  comingSoon?: boolean;
 };
 const services: ServiceItem[] = [
-  { title:"오늘의 운세", description:"하루의 흐름을\n한눈에 확인하세요", href:"/fortune/today", icon:<CalendarIcon/>, color:"text-[#2873e6]" },
+  { title:"오늘의운세", description:"하루의 흐름을\n한눈에 확인하세요", href:"/fortune/today", icon:<CalendarIcon/>, color:"text-[#2873e6]" },
   
   {
-    title: "사주 총평",
+    title: "사주총평",
     description: "나의 성향과 운세 흐름을\n종합적으로 분석해드려요",
     href: "/fortune/saju",
     icon: <ClipboardIcon />,
@@ -136,11 +139,11 @@ const services: ServiceItem[] = [
   },
   
   { title:"재물운", description:"재물 흐름과 기회를\n미리 살펴보세요", href:"/fortune/wealth", icon:<ChartIcon/>, color:"text-[#2774dd]" },
-  { title:"자녀운", description:"자녀와의 인연과 성장의\n흐름을 살펴보세요", href:"/fortune/children", icon:<ChildIcon/>, color:"text-[#4d77df]", badge:"준비중", comingSoon:true },
-  { title:"건강운", description:"몸과 마음의 흐름을\n미리 살펴보세요", href:"/fortune/health", icon:<HealthIcon/>, color:"text-[#28a17b]", badge:"준비중", comingSoon:true },
-  { title:"연애운", description:"연애 흐름과 인연의\n타이밍을 알려드려요", href:"/fortune/love", icon:<HeartIcon/>, color:"text-[#8a63dc]" },
+  { title:"자녀운", description:"자녀와의 인연과 성장의\n흐름을 살펴보세요", href:"/fortune/children", icon:<ChildIcon/>, color:"text-[#4d77df]" },
   { title:"궁합", description:"두 사람의 조화와\n궁합을 확인해보세요", href:"/fortune/compatibility", icon:<PeopleIcon/>, color:"text-[#3177db]" },
-  { title:"2027년 토정비결", description:"다가오는 한 해의 흐름을\n미리 준비하세요", href:"/fortune/tojeong/2027", icon:<DocumentIcon/>, color:"text-[#2873df]" },
+  { title:"관상", description:"관상 서비스를 준비하고 있어요", href:null, icon:<FaceIcon/>, color:"text-[#8068ba]" },
+  { title:"토정비결", description:"다가오는 한 해의 흐름을\n미리 준비하세요", href:"/fortune/tojeong/2027", icon:<DocumentIcon/>, color:"text-[#2873df]" },
+  { title:"1:1운세상담", description:"운세에 대한 고민을\n상담으로 풀어보세요", href:"/consult/general", icon:<ConsultationIcon/>, color:"text-[#4d67ba]" },
 ];
 export default function HomePage() {
   const [supabase] = useState(() => createClient());
@@ -217,21 +220,23 @@ export default function HomePage() {
           <h2 className="text-[20px] font-extrabold tracking-[-.035em] sm:text-[27px]">가장 많이 찾는 운세</h2>
           <div className="mt-4 grid grid-cols-2 gap-3 sm:mt-5 sm:gap-5 lg:grid-cols-4">
             {services.map((service) => {
-              const cardClassName = `group relative flex min-h-[172px] min-w-0 flex-col items-center justify-center rounded-[14px] border bg-white px-2 py-5 sm:min-h-[248px] sm:px-4 sm:py-6 text-center transition ${service.comingSoon ? "cursor-not-allowed border-[#d8e0ed] bg-[#fbfcfe]" : service.badge ? "border-[#2862e3] shadow-[0_8px_23px_rgba(47,91,193,.09)] hover:-translate-y-1 hover:shadow-lg" : "border-[#d8e0ed] hover:-translate-y-1 hover:shadow-lg"}`;
+              const comingSoon = service.href === null;
+              const badge = comingSoon ? "준비중" : service.badge;
+              const cardClassName = `group relative flex min-h-[172px] min-w-0 flex-col items-center justify-center rounded-[14px] border bg-white px-2 py-5 sm:min-h-[248px] sm:px-4 sm:py-6 text-center transition ${comingSoon ? "cursor-not-allowed border-[#d8e0ed] bg-[#fbfcfe]" : badge ? "border-[#2862e3] shadow-[0_8px_23px_rgba(47,91,193,.09)] hover:-translate-y-1 hover:shadow-lg" : "border-[#d8e0ed] hover:-translate-y-1 hover:shadow-lg"}`;
               const cardContent = (
                 <>
-                  {service.badge && (
-                    <span className={`absolute right-2 top-2 rounded px-1.5 py-0.5 text-[10px] sm:right-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-xs font-bold ${service.comingSoon ? "bg-[#eef1f6] text-[#778295]" : "bg-[#2862e3] text-white"}`}>
-                      {service.badge}
+                  {badge && (
+                    <span className={`absolute right-2 top-2 rounded px-1.5 py-0.5 text-[10px] sm:right-3 sm:top-3 sm:px-2.5 sm:py-1 sm:text-xs font-bold ${comingSoon ? "bg-[#eef1f6] text-[#778295]" : "bg-[#2862e3] text-white"}`}>
+                      {badge}
                     </span>
                   )}
-                  <span className={`[&>svg]:h-8 [&>svg]:w-8 sm:[&>svg]:h-12 sm:[&>svg]:w-12 ${service.comingSoon ? "text-[#9aa8bc]" : service.color}`}>{service.icon}</span>
-                  <h3 className={`mt-3 text-[16px] font-extrabold sm:mt-5 sm:text-[21px] tracking-[-.035em] ${service.comingSoon ? "text-[#667085]" : ""}`}>{service.title}</h3>
+                  <span className={`[&>svg]:h-8 [&>svg]:w-8 sm:[&>svg]:h-12 sm:[&>svg]:w-12 ${comingSoon ? "text-[#9aa8bc]" : service.color}`}>{service.icon}</span>
+                  <h3 className={`mt-3 text-[16px] font-extrabold sm:mt-5 sm:text-[21px] tracking-[-.035em] ${comingSoon ? "text-[#667085]" : ""}`}>{service.title}</h3>
                   <p className="mt-2 whitespace-pre-line break-keep text-[12px] leading-5 sm:mt-3 sm:text-[14px] sm:leading-6 text-[#536078]">{service.description}</p>
                 </>
               );
 
-              if (service.comingSoon) {
+              if (service.href === null) {
                 return (
                   <div key={service.title} className={cardClassName} aria-disabled="true" title={`${service.title} (준비중)`}>
                     {cardContent}

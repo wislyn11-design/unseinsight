@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useId, useRef, useState, type PointerEvent } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type PointerEvent } from "react";
 import styles from "./MonthlyRemedyCard.module.css";
 import holo from "./TalismanHologram.module.css";
 
@@ -65,9 +65,9 @@ export default function MonthlyRemedyCard({ data }: { data: MonthlyRemedyData })
   const [image, setImage] = useState<{ key: string; url: string; theme: string } | { key: string; error: true }>();
   const { remedy, elementCounts, lackingElement, primaryCaution } = data;
   const month = Number(data.monthId.slice(-2));
-  const total = elements.reduce((sum, element) => sum + elementCounts[element], 0);
   const max = Math.max(1, ...Object.values(elementCounts));
-  const missionSteps = remedy.freeMission.trim().split(/(?<=[.!?。！？])\s+/u);
+  const talismanLabel = `${remedy.hanja}(${remedy.hanjaReading})`;
+  const missionSteps =remedy.freeMission.trim().split(/(?<=[.!?。！？])\s+/u);
   const missionTitle = missionTitles[primaryCaution?.code ?? ""];
   const request = {
     monthId: data.monthId,
@@ -176,7 +176,7 @@ export default function MonthlyRemedyCard({ data }: { data: MonthlyRemedyData })
         <p className={styles.month}>{data.monthId.slice(0, 4)}년 {month}월 · 열두 달의 흐름</p>
         <h3 id={headingId}>이달의 기운과 개운 가이드</h3>
       </div>
-      <p className={styles.meta}>원국·대운·세운·월운 {total}글자 기준</p>
+      <p className={styles.meta}>사주 원국과 이달의 운세 흐름 종합 분석</p>
     </div>
     <div>
       <div className={styles.grid}>
@@ -194,7 +194,7 @@ export default function MonthlyRemedyCard({ data }: { data: MonthlyRemedyData })
               <span>{elementNames[element]}</span>
             </li>)}
           </ul>
-          <p className={styles.note}>{total}글자 중 {elementNames[lackingElement]}의 기운은 {elementCounts[lackingElement]}개입니다.</p>
+          <p className={styles.note}>당신의 사주로 본 {month}월의 부족한 오행은 {elementNames[lackingElement]} 기운으로, 현재 {elementCounts[lackingElement]}개입니다.</p>
         </div>
         <div className={`${styles.panel} ${styles.mission}`}>
           <div className={styles.panelHeading}>
@@ -207,7 +207,9 @@ export default function MonthlyRemedyCard({ data }: { data: MonthlyRemedyData })
       </div>
       <section className={`${styles.basis} ${holo.recommendation}`}>
         <h4>이달 당신을 지켜줄 맞춤 부적 글자</h4>
-        <p>{remedy.basisSummary}</p>
+        <p>{remedy.basisSummary.split(talismanLabel).map((part, index) => <Fragment key={index}>
+          {index > 0 && <strong>{talismanLabel}</strong>}{part}
+        </Fragment>)}</p>
         <div className={`${styles.banner} ${holo.banner}`}>
           <div>
             <p className={styles.bannerLabel} style={{ fontSize: "clamp(1.125rem, 2.5vw, 1.375rem)" }}>{month}월 맞춤 부적</p>

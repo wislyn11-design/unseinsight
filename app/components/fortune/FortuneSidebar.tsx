@@ -1,8 +1,9 @@
 "use client";
 
-import { isFortuneServiceVisible, isFortuneSectionVisible } from "@/app/lib/fortune/service-visibility";
+import { isFortuneSectionVisible } from "@/app/lib/fortune/service-visibility";
 
 import { openTojeongView, TOJEONG_2027_PATH, TOJEONG_VIEWS, tojeongHref, useTojeongView } from "../../lib/fortune/tojeong-navigation";
+import { COMPATIBILITY_PATH, COMPATIBILITY_VIEWS, compatibilityHref, useCompatibilityView } from "../../lib/fortune/compatibility-navigation";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -19,9 +20,8 @@ import { ChevronDown, ChevronLeft, ChevronRight, Menu } from "lucide-react";
 
 type MenuItem = {
   label: string;
-  href: string;
+  href: string | null;
   icon: ReactNode;
-  comingSoon?: boolean;
 };
 
 function Icon({ name }: { name: string }) {
@@ -51,14 +51,17 @@ function Icon({ name }: { name: string }) {
         <path d="M7.2 21v-3.3c0-3 2.1-5.4 4.8-5.4s4.8 2.4 4.8 5.4V21M8.2 15.1 4.5 18M15.8 15.1l3.7 2.9M10 21v-3M14 21v-3" />
       </>
     ),
-    health: (
+    face: (
       <>
-        <path d="M20 5.8a5 5 0 0 0-7.1 0L12 6.7l-.9-.9A5 5 0 0 0 4 12.9L12 21l8-8.1a5 5 0 0 0 0-7.1Z" />
-        <path d="M6.8 12h3l1.3-2.5 2.1 5 1.2-2.5h2.8" />
+        <rect x="5" y="3" width="14" height="18" rx="7" />
+        <path d="M9 10h.1M15 10h.1M12 11l-.5 2h1M10 16c1.2 1 2.8 1 4 0" />
       </>
     ),
-    heart: (
-      <path d="M20 5.8a5 5 0 0 0-7.1 0L12 6.7l-.9-.9A5 5 0 0 0 4 12.9L12 21l8-8.1a5 5 0 0 0 0-7.1Z" />
+    consult: (
+      <>
+        <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V7a3 3 0 0 1 3-3Z" />
+        <path d="M7 9h10M7 13h7" />
+      </>
     ),
     people: (
       <>
@@ -101,18 +104,13 @@ const MENUS: MenuItem[] = [
     icon: <Icon name="child" />,
   },
   {
-    label: "건강운",
-    href: "/fortune/health",
-    icon: <Icon name="health" />,
-    comingSoon: true,
-  },
-  { label: "연애운", href: "/fortune/love", icon: <Icon name="heart" /> },
-  {
     label: "궁합",
-    href: "/fortune/compatibility",
+    href: COMPATIBILITY_PATH,
     icon: <Icon name="people" />,
   },
-  { label: "2027년 토정비결", href: TOJEONG_2027_PATH, icon: <Icon name="doc" /> },
+  { label: "관상", href: null, icon: <Icon name="face" /> },
+  { label: "토정비결", href: TOJEONG_2027_PATH, icon: <Icon name="doc" /> },
+  { label: "1:1 운세상담", href: "/consult/general", icon: <Icon name="consult" /> },
 ];
 
 const CHILDREN_SUBMENUS = [
@@ -298,6 +296,10 @@ function SidebarBody({
     else router.push(tojeongHref(view));
     onNavigate?.();
   }
+  const compatibilityActive = pathname === COMPATIBILITY_PATH;
+  const compatibilityView = useCompatibilityView();
+  const [compatibilityExpanded, setCompatibilityExpanded] = useState(compatibilityActive);
+  useEffect(() => { if (compatibilityActive) setCompatibilityExpanded(true); }, [compatibilityActive]);
   const sajuActive = pathname === "/fortune/saju";
   const childrenActive = pathname === "/fortune/children";
   const [childrenExpanded, setChildrenExpanded] = useState(childrenActive);
@@ -426,9 +428,10 @@ function SidebarBody({
       </div>
 
       <nav className="space-y-1.5" aria-label="운세 서비스 메뉴">
-        {MENUS.filter(menu => menu.href === TOJEONG_2027_PATH || isFortuneServiceVisible(menu.href)).map((menu) => {
-          const active = pathname === menu.href;
-          const menuClassName = `flex h-[72px] w-full items-center rounded-[15px] font-semibold transition ${open ? "gap-4 px-5" : "justify-center px-0"} ${active ? "bg-[#eef3ff] text-[#1760ee]" : menu.comingSoon ? "cursor-not-allowed text-[#8d98aa]" : "text-[#263149] hover:bg-[#f7f9fc]"}`;
+        {MENUS.map((menu) => {
+          const comingSoon = menu.href === null;
+          const active = !comingSoon && pathname === menu.href;
+          const menuClassName = `flex h-[72px] w-full items-center rounded-[15px] font-semibold transition ${open ? "gap-4 px-5" : "justify-center px-0"} ${active ? "bg-[#eef3ff] text-[#1760ee]" : comingSoon ? "cursor-not-allowed text-[#8d98aa]" : "text-[#263149] hover:bg-[#f7f9fc]"}`;
 
           const menuContent = (
             <>
@@ -436,7 +439,7 @@ function SidebarBody({
                 className={
                   active
                     ? "text-[#1760ee]"
-                    : menu.comingSoon
+                    : comingSoon
                       ? "text-[#9aa5b6]"
                       : "text-[#23314c]"
                 }
@@ -451,7 +454,7 @@ function SidebarBody({
                   >
                     {menu.label}
                   </span>
-                  {menu.comingSoon && (
+                  {comingSoon && (
                     <span
                       className="ml-auto rounded-full bg-[#eef1f6] px-2 py-0.5 font-bold text-[#7f8999]"
                       style={{ fontSize: "15px", lineHeight: 1.35 }}
@@ -603,6 +606,45 @@ function SidebarBody({
                 )}
               </div>
             );
+          }
+
+          if (menu.href === COMPATIBILITY_PATH) {
+            return <div key={menu.href}>
+              <div className="relative">
+                <Link href={compatibilityHref("basic")} onClick={event => {
+                  if (compatibilityActive && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+                    event.preventDefault();
+                    window.location.hash = new URL(event.currentTarget.href).hash;
+                    document.getElementById("compatibility-menu")?.scrollIntoView({ block: "start" });
+                  }
+                  setCompatibilityExpanded(true);
+                  onNavigate?.();
+                }}
+                  aria-current={active ? "page" : undefined} title={!open ? menu.label : undefined}
+                  className={`${menuClassName} ${open ? "pr-12" : ""}`}>{menuContent}</Link>
+                {open && <button type="button" onClick={() => setCompatibilityExpanded(value => !value)}
+                  className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#66738a] hover:text-[#1760ee]"
+                  aria-label={compatibilityExpanded ? "궁합 하위 메뉴 접기" : "궁합 하위 메뉴 펼치기"} aria-expanded={compatibilityExpanded}>
+                  <ChevronDown className={`h-5 w-5 transition-transform ${compatibilityExpanded ? "rotate-180" : ""}`} aria-hidden="true" />
+                </button>}
+              </div>
+              {open && compatibilityExpanded && <div className="mb-5 ml-6 mt-2 border-l border-[#d7e2f2] pb-2 pl-5">
+                {COMPATIBILITY_VIEWS.map(item => {
+                  const current = compatibilityActive && item.id === compatibilityView;
+                  return <Link key={item.id} href={compatibilityHref(item.id)} scroll={false} onClick={event => {
+                      if (compatibilityActive && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
+                        event.preventDefault();
+                        window.location.hash = new URL(event.currentTarget.href).hash;
+                        document.getElementById("compatibility-menu")?.scrollIntoView({ block: "start" });
+                      }
+                      onNavigate?.();
+                    }}
+                    aria-current={current ? "location" : undefined}
+                    className={`block min-h-12 rounded-[10px] px-4 py-3 font-semibold ${current ? "bg-[#f0f5ff] text-[#1760ee]" : "text-[#53627a] hover:bg-[#f5f8ff] hover:text-[#1760ee]"}`}
+                    style={{ fontSize: "21px", lineHeight: 1.5 }}>{item.label}</Link>;
+                })}
+              </div>}
+            </div>;
           }
 
           if (menu.href === "/fortune/wealth") {
@@ -775,10 +817,11 @@ function SidebarBody({
             );
           }
 
-          if (menu.comingSoon) {
+          if (menu.href === null) {
             return (
               <button
-                key={menu.href}
+                key={menu.label}
+                aria-label={`${menu.label} (준비 중)`}
                 type="button"
                 disabled
                 aria-disabled="true"
@@ -803,39 +846,7 @@ function SidebarBody({
             </Link>
           );
         })}
-      
-          <div data-consult-sidebar="true" style={{containerType:"inline-size"}}>
-            <a href="/consult/general" aria-label="1:1 운세상담" title="1:1 운세상담"
-              className="consultSidebarLink flex h-[72px] items-center gap-4 rounded-[15px] px-5 font-semibold text-[#263149] hover:bg-[#f7f9fc]">
-              <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" aria-hidden="true">
-                <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V7a3 3 0 0 1 3-3Z"/><path d="M7 9h10M7 13h7"/>
-              </svg>
-              <span style={{fontSize:24}}>1:1 운세상담</span>
-            </a>
-            <style>{'@container (max-width: 110px){.consultSidebarLink{justify-content:center;padding:0}.consultSidebarLink span{display:none}}'}</style>
-          </div>
-        </nav>
-
-      {open && isFortuneServiceVisible("/fortune/consultation") && (
-        <Link
-          href="/fortune/consultation"
-          onClick={onNavigate}
-          className="mt-5 rounded-[12px] border border-[#a58cff] bg-[#f8f7ff] p-4 text-[#2d3551] transition hover:-translate-y-0.5 hover:shadow-md"
-        >
-          <div className="flex items-center gap-3">
-            <span className="text-2xl text-[#6c56e8]">✦</span>
-            <strong style={{ fontSize: "21px", lineHeight: 1.4 }}>
-              도사님 1:1 상담
-            </strong>
-          </div>
-          <p
-            className="mt-2 pl-9 font-semibold text-[#7968aa]"
-            style={{ fontSize: "16px", lineHeight: 1.4 }}
-          >
-            <span className="mr-1 text-[#7b61ff]">●</span> 상담 가능
-          </p>
-        </Link>
-      )}
+      </nav>
     </div>
   );
 }

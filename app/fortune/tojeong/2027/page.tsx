@@ -269,12 +269,6 @@ export default function Tojeong2027Page() {
         {view === "year" && (
           <div className={styles.annualHeading}>
             <h2 id="annual-title">{profileName ? `${profileName}님의 올해 총운` : "올해 총운"}</h2>
-            {chartId && (
-              <button type="button" className={styles.deleteButton} onClick={deleteReading}
-                disabled={starting || progress.loading || resetting}>
-                {resetting ? "삭제 중…" : "저장된 풀이 삭제"}
-              </button>
-            )}
           </div>
         )}
         {error && <p role="alert">{error}</p>}

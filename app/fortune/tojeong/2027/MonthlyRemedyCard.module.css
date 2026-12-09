@@ -28,7 +28,7 @@
 .bars li[data-low="true"] .track { background: #ecf5ed; outline: 1px solid #bbd7c4; }
 .bars li[data-low="true"] .track > span { background: #74a98a; }
 .bars li[data-low="true"] .track[data-zero="true"]::after { content: ""; position: absolute; inset: auto 6px 5px; border-bottom: 2px dashed #447e60; }
-.note { padding-top: 11px; border-top: 1px solid #ebeeeb; color: #586477; font-size: clamp(1rem, 1.4vw, 1.1875rem); line-height: 1.6; }
+.note { padding-top: 11px; border-top: 1px solid #ebeeeb; color: #586477; font-size: clamp(1rem, 1.4vw, 1.1875rem); line-height: 1.7; word-break: keep-all; }
 .mission { border-color: #eee3d2; background: #fffbf4; }
 .mission .missionTitle { margin-top: 17px; font-size: clamp(1.375rem, 2.55vw, 1.875rem); font-weight: 800; line-height: 1.4; letter-spacing: -.045em; word-break: keep-all; }
 .missionSteps { font-size: clamp(1.0625rem, 1.5vw, 1.25rem); line-height: 1.65; }
