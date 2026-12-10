@@ -97,12 +97,7 @@ function getRelBetween(myPillar, targetPillar, allPillars) {
     newResult.push('파,귀문');
   }
 
-  const finalResult = [...newResult, ...result];
-
-  let filteredResult = finalResult;
-  if (targetPillar.label === '년주' || targetPillar.label === '연주') {
-    filteredResult = finalResult.filter(r => r !== '충');
-  }
+  const filteredResult = [...newResult, ...result];
 
   // 💡 [여기 추가!] 천을귀인 앱과 동일한 출력 순서를 강제하는 정렬 로직
   const SORT_ORDER = ['삼합', '방합', '육합', '충', '원진', '귀문', '형', '파', '해', '암합'];
@@ -139,13 +134,20 @@ export default function SajuTable({ saju, form }) {
 
   };
 
-  // 💡 [새로 추가] 배열이든 문자열이든 안전하게 한자로 변환해주는 도우미 함수
-  const toHanja = (data) => {
+  // 💡 지지(공망·천을귀인)와 천간(월령)의 '신(申/辛)' 충돌을 막기 위해 한자 변환 분리
+  const toJiHanja = (data) => {
     if (!data) return '';
-    // 데이터가 배열(Array)이면 글자로 합치고, 아니면 그냥 문자열로 만듭니다.
     const str = Array.isArray(data) ? data.join('') : String(data);
     const map = {
-      '자':'子','축':'丑','인':'寅','묘':'卯','진':'辰','사':'巳','오':'午','미':'未','신':'申','유':'酉','술':'戌','해':'亥',
+      '자':'子','축':'丑','인':'寅','묘':'卯','진':'辰','사':'巳','오':'午','미':'未','신':'申','유':'酉','술':'戌','해':'亥'
+    };
+    return str.split('').map(c => map[c] || c).join('');
+  };
+
+  const toGanHanja = (data) => {
+    if (!data) return '';
+    const str = Array.isArray(data) ? data.join('') : String(data);
+    const map = {
       '갑':'甲','을':'乙','병':'丙','정':'丁','무':'戊','기':'己','경':'庚','신':'辛','임':'壬','계':'癸'
     };
     return str.split('').map(c => map[c] || c).join('');
@@ -245,10 +247,10 @@ export default function SajuTable({ saju, form }) {
       {/* 2. 공망 및 천을귀인/월령 출력 (안전한 한자 변환 필터 적용) */}
       <div style={{ borderTop: '1px solid #e5ebf4', padding: '12px', textAlign: 'center', fontSize: 18, background: '#fff', lineHeight: '1.8' }}>
         <div>
-          空亡: [年]{toHanja(saju?.yearGongmang)} [日]{toHanja(saju?.dayGongmang)}
+          空亡: [年]{toJiHanja(saju?.yearGongmang)} [日]{toJiHanja(saju?.dayGongmang)}
         </div>
         <div>
-          天乙貴人: {toHanja(saju?.cheonEul)}, 月令: {toHanja(saju?.wolRyeong)}
+          天乙貴人: {toJiHanja(saju?.cheonEul)}, 月令: {toGanHanja(saju?.wolRyeong)}
         </div>
       </div>
 

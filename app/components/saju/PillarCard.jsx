@@ -63,11 +63,15 @@ export default function PillarCell({ type, pillar, dayGan, isUnknown, rowIndex, 
         return indexA - indexB;
       });
 
+      const seenGans = new Set();
+
       sortedOthers.forEach(otherPillar => {
         // 자기 자신은 제외
         if (otherPillar.label !== pillar.label && otherPillar.gan && otherPillar.gan !== '?') {
           const a = pillar.gan;
           const b = otherPillar.gan;
+          if (seenGans.has(b)) return;
+          seenGans.add(b);
           
           if (isPairMatch(hapPairs, a, b)) {
             results.push('합');

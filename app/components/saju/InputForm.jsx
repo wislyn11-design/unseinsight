@@ -57,6 +57,7 @@ export function SajuForm({ currentUser, onSubmitData }) {
   const [subjectType, setSubjectType] = useState("self");
   const [gender, setGender] = useState("male");
   const [calendar, setCalendar] = useState("solar");
+  const [isLeap, setIsLeap] = useState(false);
   const [year, setYear] = useState("");
   const [month, setMonth] = useState("");
   const [day, setDay] = useState("");
@@ -80,12 +81,14 @@ export function SajuForm({ currentUser, onSubmitData }) {
     const [birthYear = "", birthMonth = "", birthDay = ""] = String(
       profile.birthDate || "",
     ).split("-");
+    const savedCalendar = profile.calendarType === "lunar" ? "lunar" : "solar";
 
     setSelectedProfileId(profile.id);
     setSubjectType(profile.relationship === "self" ? "self" : "other");
     setProfileName(profile.profileName || "");
     setGender(profile.gender === "female" ? "female" : "male");
-    setCalendar(profile.calendarType === "lunar" ? "lunar" : "solar");
+    setCalendar(savedCalendar);
+    setIsLeap(savedCalendar === "lunar" ? Boolean(profile.isLeapMonth) : false);
     setYear(birthYear);
     setMonth(birthMonth);
     setDay(birthDay);
@@ -200,6 +203,7 @@ export function SajuForm({ currentUser, onSubmitData }) {
     setProfileName("");
     setGender("male");
     setCalendar("solar");
+    setIsLeap(false);
     setYear("");
     setMonth("");
     setDay("");
@@ -333,7 +337,7 @@ export function SajuForm({ currentUser, onSubmitData }) {
       day,
       // 💡 핵심 수정 1: "lunar"를 백엔드가 아는 "음력"으로 번역해서 보냅니다.
       calType: calendar === "lunar" ? "음력" : "양력",
-      isLeap: false,
+      isLeap: calendar === "lunar" ? isLeap : false,
       // 💡 핵심 수정 2: "female"을 백엔드가 아는 "여"로 번역해서 보냅니다.
       gender: gender === "female" ? "여" : "남",
       yajasi: applyYaja,
@@ -507,7 +511,10 @@ export function SajuForm({ currentUser, onSubmitData }) {
           <div className="flex gap-2">
             <SegButton
               active={calendar === "solar"}
-              onClick={() => setCalendar("solar")}
+              onClick={() => {
+                setCalendar("solar");
+                setIsLeap(false);
+              }}
             >
               양력
             </SegButton>
@@ -576,25 +583,49 @@ export function SajuForm({ currentUser, onSubmitData }) {
         </Field>
       </div>
 
-      {/* 명리학 필수 로직: 야자시 적용 체크박스 (v0 디자인 톤에 맞게 세련되게 추가) */}
-      <div className="mt-4 flex items-center gap-2 px-1">
-        <button
-          type="button"
-          onClick={() => setApplyYaja(!applyYaja)}
-          className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors ${
-            applyYaja
-              ? "bg-primary border-primary text-primary-foreground"
-              : "border-input bg-background"
-          }`}
-        >
-          {applyYaja && <Check className="h-3.5 w-3.5" />}
-        </button>
-        <span
-          className="text-sm font-medium text-muted-foreground cursor-pointer select-none"
-          onClick={() => setApplyYaja(!applyYaja)}
-        >
-          야자시(夜子時) 적용하기
-        </span>
+      {/* 명리학 필수 로직: 음력 윤달 및 야자시 적용 체크박스 */}
+      <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2 px-1">
+        {calendar === "lunar" && (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setIsLeap(!isLeap)}
+              className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors ${
+                isLeap
+                  ? "bg-primary border-primary text-primary-foreground"
+                  : "border-input bg-background"
+              }`}
+            >
+              {isLeap && <Check className="h-3.5 w-3.5" />}
+            </button>
+            <span
+              className="text-sm font-medium text-muted-foreground cursor-pointer select-none"
+              onClick={() => setIsLeap(!isLeap)}
+            >
+              윤달
+            </span>
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setApplyYaja(!applyYaja)}
+            className={`flex h-5 w-5 items-center justify-center rounded-md border transition-colors ${
+              applyYaja
+                ? "bg-primary border-primary text-primary-foreground"
+                : "border-input bg-background"
+            }`}
+          >
+            {applyYaja && <Check className="h-3.5 w-3.5" />}
+          </button>
+          <span
+            className="text-sm font-medium text-muted-foreground cursor-pointer select-none"
+            onClick={() => setApplyYaja(!applyYaja)}
+          >
+            야자시(夜子時) 적용하기
+          </span>
+        </div>
       </div>
 
       <button
