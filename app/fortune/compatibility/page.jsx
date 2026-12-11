@@ -10,8 +10,11 @@ import {
   compatibilityRelations as relations, compatibilityPeopleEndpoint, compatibilityHistoryEndpoint,
   compatibilityDuplicateMessage, normalizeCompatibilityPair, normalizeCompatibilityPerson,
   normalizeSavedCompatibility, readCompatibilityResponse,
+  compatibilityReadingEndpoint, compatibilityReasonPrefix,
 } from "../../lib/fortune/compatibility-history.js";
 import styles from "./Compatibility.module.css";
+
+const readingLoadingMessage = "두 분의 궁합 풀이를 쓰고 있어요. 30초~1분 정도 걸려요.";
 
 const romance = relation => ["배우자", "연인"].includes(relation);
 
@@ -71,7 +74,7 @@ function BirthForm({ onSave, current, onCancel, selfExists, busy, setBusy, accou
     if (busy) return;
     const values = new FormData(event.currentTarget);
     if (values.get("relation") === "본인" && selfExists) {
-      setError("본인은 한 명만 등록할 수 있습니다. 목록에서 기존 본인 사주를 편집해 주세요.");
+      setError("본인은 한 명만 등록할 수 있습니다. 목록에서 기존 본인 사주의 수정 버튼을 눌러주세요.");
       return;
     }
     const epoch = accountEpoch.current;
@@ -92,24 +95,72 @@ function BirthForm({ onSave, current, onCancel, selfExists, busy, setBusy, accou
     <form className={styles.form} onSubmit={submit} autoComplete="off">
       <fieldset disabled={busy}>
         <div className={styles.fields}>
-          <label>이름 또는 별명<input name="name" autoFocus={Boolean(current)} maxLength={24} required placeholder="예: 지우" defaultValue={current?.name} /></label>
-          <label>나와의 관계<select name="relation" defaultValue={current?.relation ?? ""} required>
-            <option value="" disabled>관계 선택</option>
-            {relations.map(relation => <option key={relation} disabled={relation === "본인" && selfExists}>{relation}</option>)}
-          </select></label>
-          <label>생년월일{calendar === "양력"
-            ? <input name="birthDate" type="date" min="1900-01-01" max="2099-12-31" value={date} onChange={event => setDate(event.target.value)} required />
-            : <input name="birthDate" type="text" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" title="YYYY-MM-DD" placeholder="YYYY-MM-DD" value={date} onChange={event => setDate(event.target.value)} required />}</label>
-          <label>양력 · 음력<select name="calType" value={calendar} onChange={event => setCalendar(event.target.value)}><option>양력</option><option>음력</option></select></label>
-          <label>태어난 시간<input name="time" type="time" defaultValue={current?.birth.time} disabled={unknown} required={!unknown} /></label>
-          <label>성별<select name="gender" defaultValue={current?.gender ?? "여"}><option value="여">여성</option><option value="남">남성</option></select></label>
-          <button className={styles.primary} type="submit">{busy ? "계산 중…" : current ? "수정 저장" : "사주 추가"}</button>
+          <label className={styles.field}>
+            <span>이름 또는 별명</span>
+            <input name="name" autoFocus={Boolean(current)} maxLength={24} required placeholder="예: 지우" defaultValue={current?.name} />
+          </label>
+          <label className={styles.field}>
+            <span>나와의 관계</span>
+            <select name="relation" defaultValue={current?.relation ?? ""} required>
+              <option value="" disabled>관계 선택</option>
+              {relations.map(relation => <option key={relation} disabled={relation === "본인" && selfExists}>{relation}</option>)}
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>성별</span>
+            <select name="gender" defaultValue={current?.gender ?? "여"}>
+              <option value="여">여성</option>
+              <option value="남">남성</option>
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>양력 · 음력</span>
+            <select name="calType" value={calendar} onChange={event => setCalendar(event.target.value)}>
+              <option>양력</option>
+              <option>음력</option>
+            </select>
+          </label>
+          <label className={styles.field}>
+            <span>생년월일</span>
+            {calendar === "양력"
+              ? <input name="birthDate" type="date" min="1900-01-01" max="2099-12-31" value={date} onChange={event => setDate(event.target.value)} required />
+              : <input name="birthDate" type="text" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" title="YYYY-MM-DD" placeholder="예: 1990-05-10" value={date} onChange={event => setDate(event.target.value)} required />}
+          </label>
+          <label className={styles.field}>
+            <span>태어난 시간</span>
+            <input name="time" type="time" defaultValue={current?.birth.time} disabled={unknown} required={!unknown} />
+          </label>
         </div>
-        <div className={styles.options}>
-          <label><input name="unknownTime" type="checkbox" checked={unknown} onChange={event => setUnknown(event.target.checked)} /> 태어난 시간 모름</label>
-          {calendar === "음력" && <label><input name="isLeap" type="checkbox" defaultChecked={current?.birth.isLeap} /> 윤달</label>}
-          {!unknown && <label><input name="yajasi" type="checkbox" defaultChecked={current?.birth.yajasi} /> 야자시 적용</label>}
-          {onCancel && <button className={styles.secondary} type="button" onClick={onCancel}>취소</button>}
+
+        <div className={styles.formFooter}>
+          <div className={styles.options}>
+            <label className={styles.checkPill}>
+              <input name="unknownTime" type="checkbox" checked={unknown} onChange={event => setUnknown(event.target.checked)} />
+              <span>태어난 시간 모름</span>
+            </label>
+            {calendar === "음력" && (
+              <label className={styles.checkPill}>
+                <input name="isLeap" type="checkbox" defaultChecked={current?.birth.isLeap} />
+                <span>윤달</span>
+              </label>
+            )}
+            {!unknown && (
+              <label className={styles.checkPill}>
+                <input name="yajasi" type="checkbox" defaultChecked={current?.birth.yajasi} />
+                <span>야자시 적용</span>
+              </label>
+            )}
+          </div>
+          <div className={styles.formButtons}>
+            {onCancel && (
+              <button className={styles.secondary} type="button" onClick={onCancel}>
+                수정 취소
+              </button>
+            )}
+            <button className={styles.primary} type="submit">
+              {busy ? "만세력 계산 중…" : current ? "수정 내용 저장" : "+ 사주 추가"}
+            </button>
+          </div>
         </div>
       </fieldset>
       {error && <p role="alert" className={styles.error}>{error}</p>}
@@ -148,6 +199,35 @@ function GenderIcon({ female }) {
   );
 }
 
+function ScoreRing({ score, grade }) {
+  const clamped = Math.max(0, Math.min(100, Number(score) || 0));
+  const radius = 50;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - clamped / 100);
+  return (
+    <div className={styles.scoreBox}>
+      <div className={styles.scoreRingWrap}>
+        <svg className={styles.scoreSvg} viewBox="0 0 120 120" aria-hidden="true">
+          <circle className={styles.scoreTrack} cx="60" cy="60" r={radius} />
+          <circle
+            className={styles.scoreProgress}
+            cx="60"
+            cy="60"
+            r={radius}
+            strokeDasharray={circumference}
+            strokeDashoffset={offset}
+          />
+        </svg>
+        <div className={styles.scoreCenter}>
+          <strong>{clamped}</strong>
+          <span>점</span>
+        </div>
+      </div>
+      <span className={styles.scoreGrade}>{grade}</span>
+    </div>
+  );
+}
+
 function savedStrengths(analysis) {
   if (analysis.basis) return analysis.basis.dayStrengths;
   return analysis.sections.find(section => section.id === "temperament")?.sentences.slice(0, 2).map(sentence => ({
@@ -160,47 +240,84 @@ function CompatibilityResult({ reading, onSave, saveStatus }) {
   const { grade, titles } = getCompatibilityPresentation(analysis.relationBadge.replace(/ 궁합$/, ""), analysis.score);
   const strengths = savedStrengths(analysis);
   const goodPoint = compatibilityStrengthSummary(strengths.map(item => item.strength)) || analysis.goodPoint;
+
   return (
-    <div className={styles.inlineResult}>
-      <div className={styles.panelHeading}>
-        <h3>{pairTitle(names)}</h3>
-        <div className={styles.actions}>
-          <span className={styles.badge}>{analysis.relationBadge}</span>
-          {onSave && <button type="button" onClick={() => onSave(reading)} className={styles.secondary}
-            disabled={["saving", "saved"].includes(saveStatus?.state)}>
-            {saveStatus?.state === "saving" ? "저장 중" : saveStatus?.state === "saved" ? "저장 완료" : saveStatus?.state === "error" ? "다시 저장" : "결과 저장"}
-          </button>}
+    <article className={styles.inlineResult}>
+      <div className={styles.reportHero}>
+        <div className={styles.reportHeroMain}>
+          <div className={styles.reportHeroTop}>
+            <span className={styles.heroRelationBadge}>{analysis.relationBadge}</span>
+            <span className={styles.heroPairName}>{pairTitle(names)}</span>
+            {onSave && (
+              <button
+                type="button"
+                onClick={() => onSave(reading)}
+                className={styles.heroSaveBtn}
+                disabled={["saving", "saved"].includes(saveStatus?.state)}
+              >
+                {saveStatus?.state === "saving" ? "저장 중…"
+                  : saveStatus?.state === "saved" ? "저장 완료"
+                    : saveStatus?.state === "error" ? "다시 저장" : "결과 저장"}
+              </button>
+            )}
+          </div>
+          <h3 className={styles.reportHeadline}>{analysis.headline}</h3>
+          <p className={styles.reportSummary}>{analysis.summary}</p>
         </div>
+        <ScoreRing score={analysis.score} grade={grade} />
       </div>
+
       {saveStatus?.message && <p className={styles.saveStatus} role="status">{saveStatus.message}</p>}
-      <div className={styles.resultHero}>
-        <div>
-          <h3>{analysis.headline}</h3>
-          <p>{analysis.summary}</p>
-        </div>
-        <div className={styles.score}>
-          <p><strong>{analysis.score}</strong>점</p>
-          <span>{grade}</span>
-        </div>
-      </div>
+
       <dl className={styles.keywords}>
-        <div><dt>잘 맞는 점</dt><dd>{goodPoint}</dd></div>
-        <div><dt>맞춰갈 점</dt><dd>{analysis.adjustPoint}</dd></div>
-        <div><dt>함께 해볼 일</dt><dd>{analysis.togetherAction}</dd></div>
+        <div className={styles.keywordCard} data-accent="good">
+          <dt><span className={styles.keywordDot} aria-hidden="true" />잘 맞는 점</dt>
+          <dd>{goodPoint}</dd>
+        </div>
+        <div className={styles.keywordCard} data-accent="adjust">
+          <dt><span className={styles.keywordDot} aria-hidden="true" />맞춰갈 점</dt>
+          <dd>{analysis.adjustPoint}</dd>
+        </div>
+        <div className={styles.keywordCard} data-accent="action">
+          <dt><span className={styles.keywordDot} aria-hidden="true" />함께 해볼 일</dt>
+          <dd>{analysis.togetherAction}</dd>
+        </div>
       </dl>
+
       <div className={styles.reading}>
-        <h3>자세한 궁합 풀이</h3>
-        {analysis.sections.map((section, index) => (
-          <details key={section.id} open={index === 0}>
-            <summary>{section.title || titles[index]}</summary>
-            {section.subtitle && <p>{section.subtitle}</p>}
-            {section.sentences.map((sentence, index) => <p key={index}>{sentence}</p>)}
-          </details>
-        ))}
-        {(unknownTime) && <p className={styles.note}>출생 시간이 미상인 사람의 시주는 분석에서 제외했습니다.</p>}
+        <div className={styles.readingHeading}>
+          <h3>자세한 궁합 풀이</h3>
+          <p>항목을 눌러 두 사람의 기운 흐름을 자세히 살펴보세요.</p>
+        </div>
+        <div className={styles.sectionList}>
+          {analysis.sections.map((section, index) => (
+            <details key={section.id} className={styles.sectionCard} open={index === 0}>
+              <summary className={styles.sectionSummary}>
+                <span className={styles.sectionIndex}>{String(index + 1).padStart(2, "0")}</span>
+                <span className={styles.sectionTitleText}>{section.title || titles[index]}</span>
+                <span className={styles.sectionChevron} aria-hidden="true" />
+              </summary>
+              <div className={styles.sectionBody}>
+                {section.subtitle && <p className={styles.sectionSubtitle}>{section.subtitle}</p>}
+                {section.sentences.map((sentence, sentenceIdx) => sentence.startsWith(compatibilityReasonPrefix)
+                  ? (
+                    <div key={sentenceIdx} className={styles.sectionReason}>
+                      <strong>이렇게 풀이했어요</strong>
+                      <p>{sentence.slice(compatibilityReasonPrefix.length)}</p>
+                    </div>
+                  )
+                  : <p key={sentenceIdx} className={styles.sectionParagraph}>{sentence}</p>)}
+              </div>
+            </details>
+          ))}
+        </div>
+        {unknownTime && (
+          <p className={styles.note}>출생 시간이 미상인 분의 시주는 분석에서 제외하고 연·월·일주 중심으로 풀이했습니다.</p>
+        )}
       </div>
+
       <CompatibilityBasis reading={reading} strengths={strengths} />
-    </div>
+    </article>
   );
 }
 
@@ -211,19 +328,28 @@ function CompatibilityBasis({ reading, strengths }) {
   );
   return (
     <section className={styles.resultBasis}>
-      <h4>두 분의 궁합은 이렇게 풀이했어요</h4>
-      {(basis || availableStrengths.length > 0) && <dl>
-        {availableStrengths.length > 0 && <div>
-          <dt>각자의 일간 강점</dt>
-          <dd>{availableStrengths.map((value, index) => <span key={index}>{value}</span>)}</dd>
-        </div>}
-        {basis && <>
-          <div><dt>일지의 합·충</dt><dd>{basis.dayBranches}</dd></div>
-          <div><dt>보완 오행</dt><dd>{basis.complementary}</dd></div>
-          <div><dt>공통 부족 오행</dt><dd>{basis.sharedLow}</dd></div>
-        </>}
-      </dl>}
-      {!basis && <p>이 기록에는 일지와 오행의 상세 근거가 별도로 저장되어 있지 않아요.</p>}
+      <div className={styles.basisHeading}>
+        <span className={styles.basisTag}>명리 분석 근거</span>
+        <h4>두 분의 궁합은 이렇게 풀이했어요</h4>
+      </div>
+      {(basis || availableStrengths.length > 0) && (
+        <dl className={styles.basisGrid}>
+          {availableStrengths.length > 0 && (
+            <div className={styles.basisItem}>
+              <dt>각자의 일간 강점</dt>
+              <dd>{availableStrengths.map((value, index) => <span key={index}>{value}</span>)}</dd>
+            </div>
+          )}
+          {basis && (
+            <>
+              <div className={styles.basisItem}><dt>일지의 합·충</dt><dd>{basis.dayBranches}</dd></div>
+              <div className={styles.basisItem}><dt>보완 오행</dt><dd>{basis.complementary}</dd></div>
+              <div className={styles.basisItem}><dt>공통 부족 오행</dt><dd>{basis.sharedLow}</dd></div>
+            </>
+          )}
+        </dl>
+      )}
+      {!basis && <p className={styles.basisEmpty}>이 기록에는 일지와 오행의 상세 근거가 별도로 저장되어 있지 않아요.</p>}
     </section>
   );
 }
@@ -298,66 +424,123 @@ function CompatibilityHistory({ revision, page, setPage, draft, setDraft, expand
   return (
     <section className={styles.panel} aria-labelledby="saved-title">
       <div className={styles.panelHeading}>
-        <h2 id="saved-title" tabIndex={-1} ref={heading}>저장한 궁합</h2>
-        {Number.isInteger(current?.total) && <p className={styles.count}>총 {current.total}건</p>}
-      </div>
-      {!current && <p className={styles.basisText} role="status">불러오는 중이에요.</p>}
-      {current?.error && <div className={styles.boardNotice}>
-        <p role="status">{current.error}</p>
-        <button type="button" className={styles.secondary}
-          onClick={() => { setHistory(null); setRetry(value => value + 1); }}>다시 불러오기</button>
-      </div>}
-      {current?.records && !entries.length && <p className={styles.basisText}>아직 저장한 궁합이 없어요. 로그인해서 궁합을 보면 여기에 저장돼요.</p>}
-      {entries.length > 0 && <div className={styles.historyList}>
-        <div className={styles.historyLabels} aria-hidden="true"><span>번호</span><span>궁합</span><span>저장 날짜</span><span>관리</span></div>
-        {entries.map((record, index) => {
-          const key = record.reading.requestId ?? record.id;
-          const open = expanded === key;
-          const title = pairTitle(record.reading.names);
-          const number = record.id ? (current?.total ?? 0) - (current?.offset ?? 0) - index + Number(Boolean(showDraft)) : "—";
-          return <div key={key} className={styles.historyEntry}>
-            <div className={styles.historyRow}>
-              <h3>
-                <button id={`reading-button-${key}`} type="button" className={styles.historyToggle}
-                  aria-expanded={open} aria-controls={`reading-${key}`} onClick={() => setExpanded(open ? null : key)}>
-                  <span className={styles.historyNumber}>{number}</span>
-                  <span className={styles.historyTitle}>
-                    <strong>{title}</strong>
-                    <span className={styles.historyBadges}>
-                      <span className={styles.relationChip} data-tone={relationTone(record.reading.analysis.relationBadge.replace(/ 궁합$/, ""))}>{record.reading.analysis.relationBadge}</span>
-                      <span className={styles.scoreChip}>{record.reading.analysis.score}점</span>
-                    </span>
-                  </span>
-                  {record.created_at && <time dateTime={record.created_at}>{dateFormat.format(new Date(record.created_at))}</time>}
-                  <span className={styles.historyView}>{open ? "접기" : "보기"}</span>
-                </button>
-              </h3>
-              {record.id && <button type="button" className={styles.secondary} disabled={deleting}
-                aria-label={`${title} 삭제`}
-                onClick={event => { deleteTrigger.current = event.currentTarget; setPending(record); setNotice(""); }}>삭제</button>}
-            </div>
-            <div id={`reading-${key}`} aria-labelledby={`reading-button-${key}`} hidden={!open}>
-              {open && <CompatibilityResult reading={record.reading}
-                saveStatus={record.id ? undefined : record.saveStatus}
-                onSave={record.id || !onSave ? undefined : onSave} />}
-            </div>
-          </div>;
-        })}
-      </div>}
-      {pending && <div className={styles.confirm} role="group" aria-label="궁합 기록 삭제 확인">
-        <p><strong>{pairTitle(pending.reading.names)}</strong> 기록을 삭제할까요?</p>
-        <div className={styles.actions}>
-          <button type="button" className={styles.secondary} autoFocus disabled={deleting}
-            onClick={() => { setPending(null); setNotice(""); deleteTrigger.current?.focus(); }}>취소</button>
-          <button type="button" className={styles.danger} disabled={deleting}
-            onClick={removeReading}>{deleting ? "삭제 중" : "삭제 확인"}</button>
+        <div className={styles.panelTitleGroup}>
+          <h2 id="saved-title" tabIndex={-1} ref={heading}>저장한 궁합</h2>
+          {Number.isInteger(current?.total) && <span className={styles.countPill}>총 {current.total}건</span>}
         </div>
-      </div>}
-      {notice && <p className={styles.basisText} role="status">{notice}</p>}
+      </div>
+
+      {!current && <p className={styles.basisText} role="status">저장한 궁합을 불러오는 중이에요…</p>}
+      {current?.error && (
+        <div className={styles.boardNotice}>
+          <p role="status">{current.error}</p>
+          <button
+            type="button"
+            className={styles.secondary}
+            onClick={() => { setHistory(null); setRetry(value => value + 1); }}
+          >
+            다시 불러오기
+          </button>
+        </div>
+      )}
+      {current?.records && !entries.length && (
+        <div className={styles.empty}>
+          <span className={styles.emptyIcon} aria-hidden="true">✦</span>
+          <p>아직 저장한 궁합이 없어요. 위에서 두 사람을 선택해 궁합을 확인해 보세요.</p>
+        </div>
+      )}
+
+      {pending && (
+        <div className={styles.confirm} role="group" aria-label="궁합 기록 삭제 확인">
+          <p><strong>{pairTitle(pending.reading.names)}</strong> 기록을 정말 삭제할까요?</p>
+          <div className={styles.actions}>
+            <button
+              type="button"
+              className={styles.secondary}
+              autoFocus
+              disabled={deleting}
+              onClick={() => { setPending(null); setNotice(""); deleteTrigger.current?.focus(); }}
+            >
+              취소
+            </button>
+            <button type="button" className={styles.danger} disabled={deleting} onClick={removeReading}>
+              {deleting ? "삭제 중…" : "삭제 확인"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {entries.length > 0 && (
+        <div className={styles.historyList}>
+          {entries.map((record, index) => {
+            const key = record.reading.requestId ?? record.id;
+            const open = expanded === key;
+            const title = pairTitle(record.reading.names);
+            const number = record.id ? (current?.total ?? 0) - (current?.offset ?? 0) - index + Number(Boolean(showDraft)) : "NEW";
+            const relationText = record.reading.analysis.relationBadge;
+            const tone = relationTone(relationText.replace(/ 궁합$/, ""));
+            return (
+              <div key={key} className={styles.historyCard} data-open={open}>
+                <div className={styles.historyCardHeader}>
+                  <button
+                    id={`reading-button-${key}`}
+                    type="button"
+                    className={styles.historyToggle}
+                    aria-expanded={open}
+                    aria-controls={`reading-${key}`}
+                    onClick={() => setExpanded(open ? null : key)}
+                  >
+                    <span className={styles.historyNumber}>{number}</span>
+                    <span className={styles.historyInfo}>
+                      <span className={styles.historyTitleRow}>
+                        <strong className={styles.historyTitleText}>{title}</strong>
+                        <span className={styles.historyBadges}>
+                          <span className={styles.relationChip} data-tone={tone}>{relationText}</span>
+                          <span className={styles.scoreChip}>{record.reading.analysis.score}점</span>
+                        </span>
+                      </span>
+                      {record.created_at && (
+                        <time className={styles.historyDate} dateTime={record.created_at}>
+                          저장일 {dateFormat.format(new Date(record.created_at))}
+                        </time>
+                      )}
+                    </span>
+                    <span className={styles.historyViewBtn} data-open={open}>
+                      {open ? "풀이 접기" : "풀이 보기"}
+                    </span>
+                  </button>
+                  {record.id && (
+                    <button
+                      type="button"
+                      className={styles.historyDeleteBtn}
+                      disabled={deleting}
+                      aria-label={`${title} 삭제`}
+                      onClick={event => { deleteTrigger.current = event.currentTarget; setPending(record); setNotice(""); }}
+                    >
+                      삭제
+                    </button>
+                  )}
+                </div>
+                <div id={`reading-${key}`} aria-labelledby={`reading-button-${key}`} hidden={!open} className={styles.historyBody}>
+                  {open && (
+                    <CompatibilityResult
+                      reading={record.reading}
+                      saveStatus={record.id ? undefined : record.saveStatus}
+                      onSave={record.id || !onSave ? undefined : onSave}
+                    />
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {notice && <p className={styles.notice} role="status">{notice}</p>}
       {current && !current.error && (page > 0 || current.hasMore) && (
-        <div className={styles.actions}>
-          <button type="button" className={styles.secondary} disabled={page === 0 || deleting} onClick={() => move(page - 1)}>이전</button>
-          <button type="button" className={styles.secondary} disabled={!current.hasMore || deleting} onClick={() => move(page + 1)}>다음</button>
+        <div className={styles.pagination}>
+          <button type="button" className={styles.secondary} disabled={page === 0 || deleting} onClick={() => move(page - 1)}>이전 목록</button>
+          <button type="button" className={styles.secondary} disabled={!current.hasMore || deleting} onClick={() => move(page + 1)}>다음 목록</button>
         </div>
       )}
     </section>
@@ -377,16 +560,16 @@ export default function CompatibilityPage() {
   const [reloadPeople, setReloadPeople] = useState(0);
   const accountEpoch = useRef(0);
   const [selectedIds, setSelectedIds] = useState([]);
-  const [mode, setMode] = useState("choose");
   const [editing, setEditing] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [formVersion, setFormVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState(null);
   const [notice, setNotice] = useState("");
+  const [testNotice, setTestNotice] = useState("");
   const formSection = useRef(null);
-  const deleteButton = useRef(null);
-  const editButton = useRef(null);
+  const deleteTriggerRef = useRef(null);
+  const editTriggerRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -426,7 +609,6 @@ export default function CompatibilityPage() {
       setGuestReadings([]);
       setExpanded(null);
       setHistoryPage(0);
-      setMode("choose");
       setNotice("");
       setFormVersion(version => version + 1);
       setPeopleStatus({ state: "loading" });
@@ -438,27 +620,25 @@ export default function CompatibilityPage() {
   const canEnter = peopleStatus.state === "ready" || peopleStatus.state === "guest";
   const self = entries.find(entry => entry.relation === "본인");
   const people = self ? [self, ...entries.filter(entry => entry.id !== self.id)] : entries;
-  const pair = selectedIds.map(id => entries.find(entry => entry.id === id));
+  const pair = selectedIds.map(id => entries.find(entry => entry.id === id)).filter(Boolean);
   const [anchor, person] = pair[1]?.relation === "본인" ? [pair[1], pair[0]] : pair;
-  const instruction = mode === "edit" ? "수정할 사람의 버튼을 눌러주세요."
-    : mode === "delete" ? "삭제할 사람의 버튼을 눌러주세요."
-      : "목록에서 두 사람을 골라주세요.";
+  const isGeneratingReading = busy && notice === readingLoadingMessage;
 
   async function saveEntry(entry) {
     const epoch = accountEpoch.current;
-    const person = normalizeCompatibilityPerson({ ...entry, id: editing?.id ?? entry.id });
-    if (!person) throw new Error("저장할 사주 정보를 확인해 주세요.");
+    const normalized = normalizeCompatibilityPerson({ ...entry, id: editing?.id ?? entry.id });
+    if (!normalized) throw new Error("저장할 사주 정보를 확인해 주세요.");
     if (peopleStatus.state === "ready") {
       const response = await fetch(compatibilityPeopleEndpoint, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(person),
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(normalized),
       });
       const data = await readCompatibilityResponse(response, "사주를 저장하지 못했어요.");
-      if (data?.person?.id !== person.id) throw new Error("사주 저장이 확인되지 않았어요. 새 저장 API를 확인해 주세요.");
+      if (data?.person?.id !== normalized.id) throw new Error("사주 저장이 확인되지 않았어요. 새 저장 API를 확인해 주세요.");
     }
     if (epoch !== accountEpoch.current) return;
     setEntries(items => editing
-      ? items.map(item => item.id === editing.id ? person : item)
-      : [...items, person]);
+      ? items.map(item => item.id === editing.id ? normalized : item)
+      : [...items, normalized]);
     setNotice(peopleStatus.state === "ready"
       ? `${entry.name}님의 사주를 계정에 저장했어요.`
       : `${entry.name}님의 사주를 이 화면에만 추가했어요. 계속 보관하려면 로그인해 주세요.`);
@@ -467,33 +647,32 @@ export default function CompatibilityPage() {
     setFormVersion(version => version + 1);
   }
 
-  function changeMode(next) {
-    setMode(mode === next ? "choose" : next);
-    setPendingDelete(null);
+  function toggleSelect(entry) {
     setNotice("");
-  }
-
-  function activate(entry) {
-    setNotice("");
-    if (mode === "edit") {
-      setEditing(entry);
-      setMode("choose");
-      formSection.current?.scrollIntoView({ block: "start" });
-      return;
-    }
-    if (mode === "delete") {
-      setPendingDelete(entry);
-      return;
-    }
     if (selectedIds.includes(entry.id)) {
       setSelectedIds(ids => ids.filter(id => id !== entry.id));
     } else if (selectedIds.length < 2) {
       setSelectedIds(ids => [...ids, entry.id]);
     } else {
-      setNotice("이미 두 명을 선택했습니다. 바꾸려면 선택된 사람을 한 번 더 눌러 해제해 주세요.");
+      setNotice("이미 두 명을 선택했어요. 다른 분으로 바꾸려면 선택된 분을 한 번 더 눌러 해제해 주세요.");
       return;
     }
     setOutcome(null);
+  }
+
+  function startEdit(entry, trigger) {
+    editTriggerRef.current = trigger;
+    setPendingDelete(null);
+    setNotice("");
+    setEditing(entry);
+    formSection.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function requestDelete(entry, trigger) {
+    deleteTriggerRef.current = trigger;
+    setEditing(null);
+    setNotice("");
+    setPendingDelete(entry);
   }
 
   async function removeEntry() {
@@ -524,9 +703,7 @@ export default function CompatibilityPage() {
       setFormVersion(version => version + 1);
     }
     setPendingDelete(null);
-    setMode("choose");
     setNotice(`${entry.name}님의 사주를 삭제했습니다.`);
-    deleteButton.current?.focus();
   }
 
   async function saveReading(reading) {
@@ -541,7 +718,7 @@ export default function CompatibilityPage() {
       });
       const data = await readCompatibilityResponse(response, "궁합 결과를 저장하지 못했어요.");
       if (!data?.saved) throw new Error("궁합 결과가 저장되지 않았어요.");
-      saveStatus = { state: "saved", message: "계정에 저장했어요. 저장한 궁합 목록에서 다시 볼 수 있어요." };
+      saveStatus = { state: "saved", message: "계정에 저장했어요. 저장한 궁합 목록에서 언제든 다시 볼 수 있어요." };
       if (epoch === accountEpoch.current) setHistoryRevision(value => value + 1);
     } catch (error) {
       if (epoch === accountEpoch.current && error.status === 409) {
@@ -554,6 +731,34 @@ export default function CompatibilityPage() {
     }
     setDraft(current => current?.reading === reading ? { ...current, saveStatus } : current);
     return true;
+  }
+
+  // 테스트 기간용: 저장한 궁합 결과만 모두 지우고 처음부터 다시 볼 수 있게 한다.
+  async function clearReadings() {
+    if (busy || draft?.saveStatus?.state === "saving") return;
+    if (!window.confirm("저장한 궁합 결과를 모두 삭제할까요?\n등록한 사람 목록은 그대로 남아요.")) return;
+    const epoch = accountEpoch.current;
+    setBusy(true);
+    setTestNotice("");
+    try {
+      if (peopleStatus.state === "ready") {
+        const response = await fetch(`${compatibilityHistoryEndpoint}?all=1`, { method: "DELETE" });
+        const data = await readCompatibilityResponse(response, "저장한 궁합을 삭제하지 못했어요.");
+        if (!data?.deleted) throw new Error("저장한 궁합 삭제가 확인되지 않았어요.");
+      }
+      if (epoch !== accountEpoch.current) return;
+      setGuestReadings([]);
+      setDraft(null);
+      setExpanded(null);
+      setOutcome(null);
+      setHistoryPage(0);
+      setHistoryRevision(value => value + 1);
+      setTestNotice("저장한 궁합을 모두 삭제했어요. 사람을 골라 궁합을 다시 볼 수 있어요.");
+    } catch (error) {
+      if (epoch === accountEpoch.current) setTestNotice(error.message);
+    } finally {
+      if (epoch === accountEpoch.current) setBusy(false);
+    }
   }
 
   async function showCompatibility() {
@@ -578,10 +783,25 @@ export default function CompatibilityPage() {
       if (epoch !== accountEpoch.current) return;
 
       const names = [anchor.name, person.name];
-      const analysis = analyzeCompatibility(anchor.chart, person.chart, {
-        relationType: anchor.relation === "본인" ? person.relation : undefined,
-        names,
-      });
+      let analysis;
+      if (signedIn) {
+        // 로그인한 경우: 서버가 저장된 두 사람의 만세력으로 다시 계산하고 Gemini가 풀이를 쓴다.
+        setNotice(readingLoadingMessage);
+        const response = await fetch(compatibilityReadingEndpoint, {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ anchorId: anchor.id, personId: person.id }),
+        });
+        const data = await readCompatibilityResponse(response, "궁합 풀이를 만들지 못했어요.");
+        if (!Array.isArray(data?.analysis?.sections)) throw new Error("궁합 풀이 형식을 확인하지 못했어요.");
+        if (epoch !== accountEpoch.current) return;
+        analysis = data.analysis;
+      } else {
+        // 로그인하지 않은 경우: 저장된 사람이 없어 기존 기본 풀이를 보여 준다.
+        analysis = analyzeCompatibility(anchor.chart, person.chart, {
+          relationType: anchor.relation === "본인" ? person.relation : undefined,
+          names,
+        });
+      }
       const reading = {
         requestId: crypto.randomUUID(), personIds, names, analysis,
         unknownTime: Boolean(anchor.chart.unknownTime || person.chart.unknownTime),
@@ -598,14 +818,17 @@ export default function CompatibilityPage() {
       requestAnimationFrame(() => {
         const row = document.getElementById(`reading-button-${reading.requestId}`);
         row?.focus({ preventScroll: true });
-        row?.scrollIntoView({ block: "start" });
+        row?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
     } catch (cause) {
       if (epoch !== accountEpoch.current) return;
       if (cause?.status === 409) window.alert(compatibilityDuplicateMessage);
       else setOutcome({ error: cause instanceof Error ? cause.message : "궁합을 불러오지 못했습니다." });
     } finally {
-      if (epoch === accountEpoch.current) setBusy(false);
+      if (epoch === accountEpoch.current) {
+        setBusy(false);
+        setNotice(current => current === readingLoadingMessage ? "" : current);
+      }
     }
   }
 
@@ -613,95 +836,258 @@ export default function CompatibilityPage() {
     <main className={styles.page}>
       <div className={styles.wrap}>
         <header className={styles.header}>
+          <span className={styles.eyebrow}>두 사람의 기운 비교</span>
           <h1>궁합</h1>
-          <p><span className={styles.eyebrow}>두 사람의 기운 비교</span><span>사주를 등록하고, 두 사람이 서로에게 어떤 힘이 되는지 살펴보세요.</span></p>
+          <p>사주를 등록하고, 두 사람이 서로에게 어떤 힘과 인연이 되는지 정통 명리로 살펴보세요.</p>
         </header>
-        <nav id="compatibility-menu" className={styles.subnav} aria-label="궁합 메뉴">
-          {COMPATIBILITY_VIEWS.map(item => <a key={item.id} href={compatibilityHref(item.id)}
-            aria-current={item.id === view ? "location" : undefined}>{item.label}</a>)}
-        </nav>
-        {view !== "basic" && <section className={styles.panel} aria-labelledby="planned-title">
-          <h2 id="planned-title">{currentView.label} <span className={styles.badge}>준비 중</span></h2>
-          <p className={styles.basisText}>{currentView.description}</p>
-        </section>}
-        <div hidden={view !== "basic"}>
-        <section className={styles.panel} aria-labelledby="birth-title" ref={formSection} data-variant="input">
-          <h2 id="birth-title">{editing ? `${editing.name} · 사주 편집` : "사주 입력"}</h2>
-          {peopleStatus.state === "loading" && <p className={styles.saveStatus} role="status">사주 목록을 불러오는 중이에요.</p>}
-          {peopleStatus.state === "guest" && <p className={styles.saveStatus}>로그인하면 입력한 사주와 궁합 결과를 계정에 보관할 수 있어요.</p>}
-          {peopleStatus.state === "error" && <div className={styles.actions}>
-            <p role="alert">{peopleStatus.message}</p>
-            <button type="button" className={styles.secondary} onClick={() => {
-              setPeopleStatus({ state: "loading" });
-              setReloadPeople(value => value + 1);
-            }}>다시 불러오기</button>
-          </div>}
-          <BirthForm key={editing?.id ?? formVersion} current={editing} onSave={saveEntry}
-            onCancel={editing ? () => { setEditing(null); editButton.current?.focus(); } : undefined}
-            selfExists={Boolean(self && self.id !== editing?.id)} busy={busy || !canEnter} setBusy={setBusy} accountEpoch={accountEpoch} />
-        </section>
-        <section className={styles.panel} aria-labelledby="choose-title" data-variant="people">
-          <div className={styles.panelHeading}>
-            <h2 id="choose-title">궁합 볼 사람 선택 <span className={styles.count}>{people.length}명</span></h2>
-            <div className={styles.actions}>
-              <button ref={editButton} type="button" className={styles.secondary} aria-pressed={mode === "edit"}
-                disabled={busy || Boolean(editing) || !entries.length} onClick={() => changeMode("edit")}>편집</button>
-              <button ref={deleteButton} type="button" className={styles.secondary} aria-pressed={mode === "delete"}
-                disabled={busy || Boolean(editing) || !entries.length} onClick={() => changeMode("delete")}>삭제</button>
-            </div>
-          </div>
-          <p className={styles.instruction}>{instruction}</p>
-          {pendingDelete && <div className={styles.confirm} role="group" aria-label="사주 삭제 확인">
-            <p><strong>{pendingDelete.name}</strong>님의 사주를 목록에서 삭제할까요?</p>
-            <div className={styles.actions}>
-              <button type="button" className={styles.secondary} onClick={() => { setPendingDelete(null); setMode("choose"); deleteButton.current?.focus(); }}>취소</button>
-              <button type="button" className={styles.danger} disabled={busy} onClick={removeEntry}>삭제 확인</button>
-            </div>
-          </div>}
-          {people.length ? <ol className={styles.people} aria-label="등록한 사람 목록">
-            {people.map((entry, index) => {
-              const selected = selectedIds.includes(entry.id);
-              const female = entry.gender === "여";
-              const number = entry.relation === "본인" ? 1 : index + (self ? 1 : 2);
-              return <li key={entry.id}>
-                <button type="button" className={styles.person} data-tone={relationTone(entry.relation)}
-                  aria-pressed={mode === "choose" ? selected : undefined}
-                  disabled={busy || Boolean(editing) || Boolean(pendingDelete)} onClick={() => activate(entry)}>
-                  <span className={styles.number}>{number}</span>
-                  <GenderIcon female={female} />
-                  <span className={styles.personText}>
-                    <strong className={styles.personName} title={entry.name}>{entry.name}</strong>
-                    <span className={styles.personDate}>{entry.birth.date.replaceAll("-", ".")} · {entry.birth.calType}{entry.birth.isLeap && " 윤달"}</span>
-                    <span className={styles.relationChip}>{entry.relation}</span>
-                  </span>
-                  {selected && <span className={styles.tick} aria-hidden="true">✓</span>}
-                </button>
-              </li>;
-            })}
-          </ol> : <div className={styles.empty}><span aria-hidden="true">＋</span><p>사주를 추가하면 여기에 이름 버튼이 나타납니다.</p></div>}
-          <div className={styles.view}>
-            <div className={styles.selectedPeople}>
-              <p aria-live="polite">{pair.length === 2 ? "선택한 두 사람" : pair.length === 1 ? "선택한 사람" : "선택 0/2"}</p>
-              {pair.filter(Boolean).map(entry => (
-                <button key={entry.id} type="button" className={styles.selectedChip}
-                  aria-label={`${entry.name} 선택 해제`}
-                  disabled={mode !== "choose" || busy || Boolean(editing)} onClick={() => activate(entry)}>
-                  {entry.name} <span aria-hidden="true">×</span>
-                </button>
-              ))}
-            </div>
-            <button type="button" className={styles.primary} disabled={!anchor || !person || mode !== "choose" || Boolean(editing) || busy || draft?.saveStatus?.state === "saving"} onClick={showCompatibility}>
-              <span className={styles.sparkle} aria-hidden="true">✦</span> 궁합 보기 <span aria-hidden="true">→</span>
+
+        {view === "basic" && peopleStatus.state !== "loading" && (
+          <div className={styles.testBar} role="group" aria-label="테스트용 관리">
+            <p><span className={styles.testTag}>테스트용</span>저장한 궁합을 모두 지우고 처음부터 다시 볼 수 있어요.</p>
+            <button type="button" className={styles.danger} disabled={busy} onClick={clearReadings}>
+              {busy ? "처리 중…" : "저장한 궁합 모두 삭제"}
             </button>
+            {testNotice && <p className={styles.testNotice} role="status">{testNotice}</p>}
           </div>
-          <p className={styles.notice} role="status">{notice}</p>
-          {outcome?.error && <p className={styles.error} role="alert">{outcome.error}</p>}
-        </section>
-        {peopleStatus.state !== "loading" && <CompatibilityHistory key={reloadPeople}
-          revision={historyRevision} page={historyPage} setPage={setHistoryPage} draft={draft} setDraft={setDraft}
-          expanded={expanded} setExpanded={setExpanded}
-          guestReadings={peopleStatus.state === "guest" ? guestReadings : null} setGuestReadings={setGuestReadings}
-          onSave={peopleStatus.state === "ready" ? saveReading : undefined} />}
+        )}
+
+        <nav id="compatibility-menu" className={styles.subnav} aria-label="궁합 메뉴">
+          {COMPATIBILITY_VIEWS.map(item => (
+            <a key={item.id} href={compatibilityHref(item.id)} aria-current={item.id === view ? "location" : undefined}>
+              {item.label}
+            </a>
+          ))}
+        </nav>
+
+        {view !== "basic" && (
+          <section className={styles.panel} aria-labelledby="planned-title">
+            <div className={styles.panelTitleGroup}>
+              <h2 id="planned-title">{currentView.label}</h2>
+              <span className={styles.badge}>준비 중</span>
+            </div>
+            <p className={styles.basisText}>{currentView.description}</p>
+          </section>
+        )}
+
+        <div hidden={view !== "basic"}>
+          <section
+            className={styles.panel}
+            aria-labelledby="birth-title"
+            ref={formSection}
+            data-variant="input"
+            data-editing={Boolean(editing)}
+          >
+            <div className={styles.panelHeading}>
+              <div className={styles.panelTitleGroup}>
+                <h2 id="birth-title">{editing ? `${editing.name}님 사주 수정` : "사주 입력"}</h2>
+                {editing && <span className={styles.editingBadge}>수정 중</span>}
+              </div>
+            </div>
+            {peopleStatus.state === "loading" && <p className={styles.saveStatus} role="status">사주 목록을 불러오는 중이에요…</p>}
+            {peopleStatus.state === "guest" && <p className={styles.saveStatus}>로그인하면 입력한 사주와 궁합 결과를 계정에 안전하게 보관할 수 있어요.</p>}
+            {peopleStatus.state === "error" && (
+              <div className={styles.boardNotice}>
+                <p role="alert">{peopleStatus.message}</p>
+                <button
+                  type="button"
+                  className={styles.secondary}
+                  onClick={() => {
+                    setPeopleStatus({ state: "loading" });
+                    setReloadPeople(value => value + 1);
+                  }}
+                >
+                  다시 불러오기
+                </button>
+              </div>
+            )}
+            <BirthForm
+              key={editing?.id ?? formVersion}
+              current={editing}
+              onSave={saveEntry}
+              onCancel={editing ? () => { setEditing(null); editTriggerRef.current?.focus(); } : undefined}
+              selfExists={Boolean(self && self.id !== editing?.id)}
+              busy={busy || !canEnter}
+              setBusy={setBusy}
+              accountEpoch={accountEpoch}
+            />
+          </section>
+
+          <section className={styles.panel} aria-labelledby="choose-title" data-variant="people">
+            <div className={styles.panelHeading}>
+              <div className={styles.panelTitleGroup}>
+                <h2 id="choose-title">궁합 볼 사람 선택</h2>
+                <span className={styles.countPill}>{people.length}명 등록됨</span>
+              </div>
+            </div>
+            <p className={styles.instruction}>
+              궁합을 볼 <strong>두 사람의 카드</strong>를 눌러 선택해 주세요. 정보 변경이나 삭제는 각 카드 아래 버튼에서 바로 할 수 있어요.
+            </p>
+
+            {pendingDelete && (
+              <div className={styles.confirm} role="group" aria-label="사주 삭제 확인">
+                <p><strong>{pendingDelete.name}</strong>님의 사주를 목록에서 삭제할까요?</p>
+                <div className={styles.actions}>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    autoFocus
+                    onClick={() => { setPendingDelete(null); deleteTriggerRef.current?.focus(); }}
+                  >
+                    취소
+                  </button>
+                  <button type="button" className={styles.danger} disabled={busy} onClick={removeEntry}>
+                    삭제 확인
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {people.length ? (
+              <ol className={styles.people} aria-label="등록한 사람 목록">
+                {people.map((entry, index) => {
+                  const selectedOrder = selectedIds.indexOf(entry.id) + 1;
+                  const selected = selectedOrder > 0;
+                  const isBeingEdited = editing?.id === entry.id;
+                  const female = entry.gender === "여";
+                  const number = entry.relation === "본인" ? 1 : index + (self ? 1 : 2);
+                  return (
+                    <li
+                      key={entry.id}
+                      className={styles.personCard}
+                      data-tone={relationTone(entry.relation)}
+                      data-selected={selected}
+                      data-editing={isBeingEdited}
+                    >
+                      <button
+                        type="button"
+                        className={styles.personSelect}
+                        aria-pressed={selected}
+                        disabled={busy || Boolean(editing) || Boolean(pendingDelete)}
+                        onClick={() => toggleSelect(entry)}
+                      >
+                        <div className={styles.personCardTop}>
+                          <span className={styles.number}>#{number}</span>
+                          {selected && <span className={styles.selectedOrderBadge}>{selectedOrder}번째 선택</span>}
+                          {!selected && isBeingEdited && <span className={styles.editingCardBadge}>수정 중</span>}
+                        </div>
+                        <div className={styles.personMain}>
+                          <GenderIcon female={female} />
+                          <span className={styles.personText}>
+                            <strong className={styles.personName} title={entry.name}>{entry.name}</strong>
+                            <span className={styles.personDate}>
+                              {entry.birth.date.replaceAll("-", ".")} · {entry.birth.calType}{entry.birth.isLeap && " 윤달"}
+                            </span>
+                            <span className={styles.relationChip}>{entry.relation}</span>
+                          </span>
+                        </div>
+                      </button>
+
+                      <div className={styles.personCardActions}>
+                        <button
+                          type="button"
+                          className={styles.cardActionEdit}
+                          disabled={busy || Boolean(pendingDelete)}
+                          onClick={event => startEdit(entry, event.currentTarget)}
+                        >
+                          수정
+                        </button>
+                        <button
+                          type="button"
+                          className={styles.cardActionDelete}
+                          disabled={busy || Boolean(editing) || Boolean(pendingDelete)}
+                          onClick={event => requestDelete(entry, event.currentTarget)}
+                        >
+                          삭제
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            ) : (
+              <div className={styles.empty}>
+                <span className={styles.emptyIcon} aria-hidden="true">＋</span>
+                <p>위에서 사주를 추가하면 여기에 사람 카드가 나타납니다.</p>
+              </div>
+            )}
+
+            <div className={styles.view}>
+              <div className={styles.selectedDock} aria-live="polite">
+                <span className={styles.selectedCountLabel}>선택 {pair.length}/2</span>
+                <div className={styles.pairSlots}>
+                  {pair[0] ? (
+                    <button
+                      type="button"
+                      className={styles.selectedChip}
+                      aria-label={`${pair[0].name} 선택 해제`}
+                      disabled={busy || Boolean(editing)}
+                      onClick={() => toggleSelect(pair[0])}
+                    >
+                      <span>{pair[0].name}</span>
+                      <span className={styles.chipRemove} aria-hidden="true">×</span>
+                    </button>
+                  ) : (
+                    <span className={styles.slotPlaceholder}>첫 번째 사람</span>
+                  )}
+                  <span className={styles.pairHeart} aria-hidden="true">♥</span>
+                  {pair[1] ? (
+                    <button
+                      type="button"
+                      className={styles.selectedChip}
+                      aria-label={`${pair[1].name} 선택 해제`}
+                      disabled={busy || Boolean(editing)}
+                      onClick={() => toggleSelect(pair[1])}
+                    >
+                      <span>{pair[1].name}</span>
+                      <span className={styles.chipRemove} aria-hidden="true">×</span>
+                    </button>
+                  ) : (
+                    <span className={styles.slotPlaceholder}>두 번째 사람</span>
+                  )}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className={styles.ctaPrimary}
+                disabled={!anchor || !person || Boolean(editing) || busy || draft?.saveStatus?.state === "saving"}
+                onClick={showCompatibility}
+              >
+                <span className={styles.sparkle} aria-hidden="true">✦</span>
+                {isGeneratingReading ? "궁합 풀이 작성 중…" : "궁합 보기"}
+                <span aria-hidden="true">→</span>
+              </button>
+            </div>
+
+            {isGeneratingReading ? (
+              <div className={styles.loadingBanner} role="status">
+                <span className={styles.spinner} aria-hidden="true" />
+                <div>
+                  <strong>{readingLoadingMessage}</strong>
+                  <p>두 분의 일간·일지·오행 조화를 정밀하게 분석하고 있어요. 잠시만 기다려 주세요.</p>
+                </div>
+              </div>
+            ) : (
+              notice && <p className={styles.notice} role="status">{notice}</p>
+            )}
+            {outcome?.error && <p className={styles.error} role="alert">{outcome.error}</p>}
+          </section>
+
+          {peopleStatus.state !== "loading" && (
+            <CompatibilityHistory
+              key={reloadPeople}
+              revision={historyRevision}
+              page={historyPage}
+              setPage={setHistoryPage}
+              draft={draft}
+              setDraft={setDraft}
+              expanded={expanded}
+              setExpanded={setExpanded}
+              guestReadings={peopleStatus.state === "guest" ? guestReadings : null}
+              setGuestReadings={setGuestReadings}
+              onSave={peopleStatus.state === "ready" ? saveReading : undefined}
+            />
+          )}
         </div>
       </div>
     </main>
