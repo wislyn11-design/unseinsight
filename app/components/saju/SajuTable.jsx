@@ -334,8 +334,8 @@ export default function SajuTable({ saju, form }) {
         style={{
           display: 'flex',
           alignItems: 'center',
-          gap: 16,
-          padding: '18px 22px',
+          gap: 18,
+          padding: '22px 24px',
           background: 'linear-gradient(135deg, #1f3c88 0%, #2d55b8 100%)',
           color: '#ffffff',
         }}
@@ -344,8 +344,8 @@ export default function SajuTable({ saju, form }) {
           className="saju-profile-header__avatar"
           aria-hidden="true"
           style={{
-            width: 52,
-            height: 52,
+            width: 58,
+            height: 58,
             borderRadius: '50%',
             background: 'rgba(255, 255, 255, 0.16)',
             border: '1.5px solid rgba(255, 255, 255, 0.35)',
@@ -355,7 +355,7 @@ export default function SajuTable({ saju, form }) {
             flexShrink: 0,
           }}
         >
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
             <circle cx="12" cy="8" r="4" />
             <path d="M4 20c0-4 3.6-6 8-6s8 2 8 6" />
           </svg>
@@ -368,10 +368,11 @@ export default function SajuTable({ saju, form }) {
               display: 'flex',
               alignItems: 'center',
               flexWrap: 'wrap',
-              gap: 8,
-              fontSize: 20,
+              gap: 10,
+              fontSize: 25,
               fontWeight: 800,
-              lineHeight: 1.35,
+              lineHeight: 1.3,
+              letterSpacing: '-0.01em',
             }}
           >
             <span>
@@ -382,12 +383,12 @@ export default function SajuTable({ saju, form }) {
               <span
                 className="saju-profile-header__badge"
                 style={{
-                  fontSize: 13,
+                  fontSize: 15,
                   fontWeight: 700,
-                  padding: '2px 9px',
+                  padding: '3px 11px',
                   borderRadius: 999,
                   background: headerInfo.isFemale ? 'rgba(255, 196, 214, 0.25)' : 'rgba(255, 255, 255, 0.2)',
-                  border: '1px solid rgba(255, 255, 255, 0.3)',
+                  border: '1px solid rgba(255, 255, 255, 0.35)',
                   color: '#ffffff',
                 }}
               >
@@ -400,10 +401,10 @@ export default function SajuTable({ saju, form }) {
             <div
               className="saju-profile-header__line"
               style={{
-                marginTop: 4,
-                fontSize: 15,
-                fontWeight: 500,
-                color: 'rgba(255, 255, 255, 0.94)',
+                marginTop: 6,
+                fontSize: 19,
+                fontWeight: 600,
+                color: '#ffffff',
                 lineHeight: 1.45,
               }}
             >
@@ -416,10 +417,10 @@ export default function SajuTable({ saju, form }) {
             <div
               className="saju-profile-header__line"
               style={{
-                marginTop: 2,
-                fontSize: 15,
-                fontWeight: 500,
-                color: 'rgba(255, 255, 255, 0.88)',
+                marginTop: 4,
+                fontSize: 19,
+                fontWeight: 600,
+                color: 'rgba(255, 255, 255, 0.94)',
                 lineHeight: 1.45,
               }}
             >
@@ -557,21 +558,21 @@ export default function SajuTable({ saju, form }) {
             border-radius: 14px !important;
           }
           .saju-profile-header {
-            padding: 14px 14px !important;
+            padding: 16px 14px !important;
             gap: 12px !important;
           }
           .saju-profile-header__avatar {
-            width: 42px !important;
-            height: 42px !important;
+            width: 46px !important;
+            height: 46px !important;
           }
           .saju-profile-header__name {
-            font-size: 16px !important;
+            font-size: 20px !important;
           }
           .saju-profile-header__badge {
-            font-size: 11px !important;
+            font-size: 13px !important;
           }
           .saju-profile-header__line {
-            font-size: 13px !important;
+            font-size: 16px !important;
           }
           .saju-original-table .saju-original-table__pillars {
             min-width: 0 !important;
