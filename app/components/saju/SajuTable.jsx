@@ -13,6 +13,137 @@ function Row({ children, style }) {
 
 const ROW_TARGET = ['day', 'month', 'hour', 'year'];
 
+// 서머타임(일광절약시간제) 적용 기간 (상단 시간 보정 표기용)
+const DST_PERIODS = [
+  { start: new Date(1948, 5, 1, 0, 0).getTime(),  end: new Date(1948, 8, 13, 0, 0).getTime() },
+  { start: new Date(1949, 3, 3, 0, 0).getTime(),  end: new Date(1949, 8, 11, 0, 0).getTime() },
+  { start: new Date(1950, 3, 1, 0, 0).getTime(),  end: new Date(1950, 8, 10, 0, 0).getTime() },
+  { start: new Date(1951, 4, 6, 0, 0).getTime(),  end: new Date(1951, 8, 9, 0, 0).getTime() },
+  { start: new Date(1955, 4, 5, 0, 0).getTime(),  end: new Date(1955, 8, 9, 0, 0).getTime() },
+  { start: new Date(1956, 4, 20, 0, 0).getTime(), end: new Date(1956, 8, 30, 0, 0).getTime() },
+  { start: new Date(1957, 4, 5, 0, 0).getTime(),  end: new Date(1957, 8, 22, 0, 0).getTime() },
+  { start: new Date(1958, 4, 4, 0, 0).getTime(),  end: new Date(1958, 8, 21, 0, 0).getTime() },
+  { start: new Date(1959, 4, 3, 0, 0).getTime(),  end: new Date(1959, 8, 20, 0, 0).getTime() },
+  { start: new Date(1960, 4, 1, 0, 0).getTime(),  end: new Date(1960, 8, 18, 0, 0).getTime() },
+  { start: new Date(1987, 4, 10, 2, 0).getTime(), end: new Date(1987, 9, 11, 3, 0).getTime() },
+  { start: new Date(1988, 4, 8, 2, 0).getTime(),  end: new Date(1988, 9, 9, 3, 0).getTime() },
+];
+
+function isDSTPeriod(year, month, day, hour, minute) {
+  const t = new Date(year, month - 1, day, hour, minute).getTime();
+  return DST_PERIODS.some(p => t >= p.start && t < p.end);
+}
+
+function parseDateParts(value) {
+  if (!value) return null;
+  const parts = String(value).split('-').map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  return { year: parts[0], month: parts[1], day: parts[2] };
+}
+
+function addDays(parts, delta) {
+  if (!parts) return null;
+  const d = new Date(Date.UTC(parts.year, parts.month - 1, parts.day + delta));
+  return {
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+  };
+}
+
+function formatKoreanDate(parts) {
+  if (!parts) return '';
+  return `${parts.year}년 ${String(parts.month).padStart(2, '0')}월 ${String(parts.day).padStart(2, '0')}일`;
+}
+
+function buildProfileHeaderInfo(saju, form) {
+  const safeForm = form || {};
+  const name = safeForm.profileName || saju?.profileName || '사주 정보';
+
+  const rawGender = String(safeForm.gender || saju?.gender || '').trim().toLowerCase();
+  const isFemale = ['여', '여자', '여성', 'female', 'f'].includes(rawGender);
+  const isMale = ['남', '남자', '남성', 'male', 'm'].includes(rawGender);
+  const genderLabel = isFemale ? '여' : isMale ? '남' : '';
+
+  const rawCal = String(safeForm.calType || safeForm.calendarType || '').trim().toLowerCase();
+  const isLunarInput = ['음력', 'lunar', 'l'].includes(rawCal);
+  const isSolarInput = ['양력', 'solar', 's'].includes(rawCal);
+
+  const formDate = (safeForm.year && safeForm.month && safeForm.day)
+    ? { year: Number(safeForm.year), month: Number(safeForm.month), day: Number(safeForm.day) }
+    : parseDateParts(safeForm.birthDate);
+
+  const rawTimeDigits = String(safeForm.hourInput || safeForm.birthTime || saju?.birthTime || '').replace(/\D/g, '');
+  const isHourUnknown = Number(safeForm.hour) === -1 || (!rawTimeDigits && (safeForm.hour === undefined || safeForm.hour === ''));
+
+  let birthHour = null;
+  let birthMinute = null;
+  if (!isHourUnknown) {
+    if (rawTimeDigits.length >= 3) {
+      birthHour = parseInt(rawTimeDigits.slice(0, rawTimeDigits.length - 2), 10);
+      birthMinute = parseInt(rawTimeDigits.slice(-2), 10);
+    } else if (safeForm.hour !== undefined && safeForm.hour !== '' && Number(safeForm.hour) >= 0) {
+      birthHour = Number(safeForm.hour);
+      birthMinute = 0;
+    }
+  }
+
+  const solarFromSaju = parseDateParts(saju?.solarDate);
+  const refSolar = (isSolarInput && formDate) ? formDate : solarFromSaju;
+
+  let correctionMin = 0;
+  if (birthHour !== null && refSolar) {
+    const { year: by, month: bm, day: bd } = refSolar;
+    const noCorrection =
+      (by === 1954 && (bm > 3 || (bm === 3 && bd >= 21))) ||
+      (by > 1954 && by < 1961) ||
+      (by === 1961 && (bm < 8 || (bm === 8 && bd <= 9)));
+
+    if (!noCorrection) {
+      correctionMin = isDSTPeriod(by, bm, bd, birthHour, birthMinute) ? 90 : 30;
+    }
+  }
+
+  // 00:00~00:29(서머타임 시 ~01:29) 보정으로 saju.solarDate가 하루 앞당겨진 경우 원래 양력 날짜 복원
+  const wasShiftedPrevDay = birthHour !== null && (birthHour * 60 + birthMinute - correctionMin) < 0;
+
+  let displaySolar = solarFromSaju;
+  if (isSolarInput && formDate) {
+    displaySolar = formDate;
+  } else if (wasShiftedPrevDay && solarFromSaju) {
+    displaySolar = addDays(solarFromSaju, 1);
+  }
+
+  const displayLunar = (isLunarInput && formDate) ? formDate : parseDateParts(saju?.lunarDate);
+  const isLeap = isLunarInput
+    ? Boolean(safeForm.isLeap || safeForm.isLeapMonth)
+    : Boolean(saju?.lunarIsLeap);
+  const isYajasi = Boolean(safeForm.yajasi || safeForm.usesEarlyRatHour);
+
+  const birthYearForAge = displaySolar?.year || formDate?.year || null;
+  const age = birthYearForAge ? (new Date().getFullYear() - birthYearForAge + 1) : null;
+
+  let timeText = '';
+  if (birthHour !== null) {
+    const corrLabel = correctionMin > 0 ? `(-${correctionMin})` : '';
+    timeText = `${String(birthHour).padStart(2, '0')}시 ${String(birthMinute).padStart(2, '0')}분${corrLabel}`;
+  } else if (isHourUnknown) {
+    timeText = '시간 미상';
+  }
+
+  return {
+    name,
+    age,
+    genderLabel,
+    isFemale,
+    solarText: formatKoreanDate(displaySolar),
+    lunarText: formatKoreanDate(displayLunar),
+    timeText,
+    isLeap,
+    isYajasi,
+  };
+}
+
 
 function getRelBetween(myPillar, targetPillar, allPillars) {
   const myJi = myPillar.ji;
@@ -125,6 +256,7 @@ function getRelBetween(myPillar, targetPillar, allPillars) {
 export default function SajuTable({ saju, form }) {
 
   const [showAllSinsal, setShowAllSinsal] = useState(false);
+  const headerInfo = buildProfileHeaderInfo(saju, form);
 
   const pillars = {
     hour:  { label: '시주', ...saju.hour },
@@ -156,7 +288,7 @@ export default function SajuTable({ saju, form }) {
 
   const pillarOrder = ['hour', 'day', 'month', 'year'];
   const pillarList = pillarOrder.map(k => pillars[k]);
-  const isHourUnknown = Number(form.hour) === -1;
+  const isHourUnknown = Number(form?.hour) === -1;
   const dayGan = saju.day.gan;
 
   const maxJJG = Math.max(...pillarList.map(p => (p.jijanggan || []).length));
@@ -194,12 +326,115 @@ export default function SajuTable({ saju, form }) {
       border: '1px solid #dfe7f3',
       boxShadow: '0 12px 32px rgba(35, 61, 112, 0.06)', 
       width: '100%',      
-      overflowX: 'auto'
+      overflow: 'hidden'
       }}>
-      {/* ... (상단 정보창 영역) ... */}
+      {/* 상단 사주 기본 정보 배너 (이름·나이·성별·양력/음력·시간보정·윤달·야자시) */}
+      <div
+        className="saju-profile-header"
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 16,
+          padding: '18px 22px',
+          background: 'linear-gradient(135deg, #1f3c88 0%, #2d55b8 100%)',
+          color: '#ffffff',
+        }}
+      >
+        <div
+          className="saju-profile-header__avatar"
+          aria-hidden="true"
+          style={{
+            width: 52,
+            height: 52,
+            borderRadius: '50%',
+            background: 'rgba(255, 255, 255, 0.16)',
+            border: '1.5px solid rgba(255, 255, 255, 0.35)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 20c0-4 3.6-6 8-6s8 2 8 6" />
+          </svg>
+        </div>
+
+        <div className="saju-profile-header__info" style={{ minWidth: 0, flex: 1 }}>
+          <div
+            className="saju-profile-header__name"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 8,
+              fontSize: 20,
+              fontWeight: 800,
+              lineHeight: 1.35,
+            }}
+          >
+            <span>
+              {headerInfo.name}
+              {headerInfo.age !== null ? `(${headerInfo.age})` : ''}
+            </span>
+            {headerInfo.genderLabel && (
+              <span
+                className="saju-profile-header__badge"
+                style={{
+                  fontSize: 13,
+                  fontWeight: 700,
+                  padding: '2px 9px',
+                  borderRadius: 999,
+                  background: headerInfo.isFemale ? 'rgba(255, 196, 214, 0.25)' : 'rgba(255, 255, 255, 0.2)',
+                  border: '1px solid rgba(255, 255, 255, 0.3)',
+                  color: '#ffffff',
+                }}
+              >
+                {headerInfo.genderLabel}
+              </span>
+            )}
+          </div>
+
+          {headerInfo.solarText && (
+            <div
+              className="saju-profile-header__line"
+              style={{
+                marginTop: 4,
+                fontSize: 15,
+                fontWeight: 500,
+                color: 'rgba(255, 255, 255, 0.94)',
+                lineHeight: 1.45,
+              }}
+            >
+              (양) {headerInfo.solarText}
+              {headerInfo.timeText ? `, ${headerInfo.timeText}` : ''}
+            </div>
+          )}
+
+          {headerInfo.lunarText && (
+            <div
+              className="saju-profile-header__line"
+              style={{
+                marginTop: 2,
+                fontSize: 15,
+                fontWeight: 500,
+                color: 'rgba(255, 255, 255, 0.88)',
+                lineHeight: 1.45,
+              }}
+            >
+              (음) {headerInfo.lunarText}
+              {headerInfo.isLeap ? ' 윤달' : ''}
+              {headerInfo.isYajasi ? ' (야자시)' : ''}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div style={{ width: '100%', overflowX: 'auto' }}>
       <div className="saju-original-table__pillars" style={{ 
         border: '0', 
-        borderRadius: 20, 
+        borderRadius: 0, 
         overflow: 'hidden', 
         width: '100%',
         minWidth: '720px'
@@ -208,7 +443,7 @@ export default function SajuTable({ saju, form }) {
 
 
 
-        <Row style={{ background: '#f4f7fc' }}>{cell('label')}</Row>
+        <Row style={{ background: '#f4f7fc', borderTop: 'none' }}>{cell('label')}</Row>
         <Row>{cell('name')}</Row>
         <Row>{cell('chung')}</Row>
         <Row>{cell('sipseong')}</Row>
@@ -235,6 +470,7 @@ export default function SajuTable({ saju, form }) {
             })}
           </div>
         ))}
+      </div>
       </div>
 
 {/* ======================================================= */}
@@ -320,10 +556,27 @@ export default function SajuTable({ saju, form }) {
             max-width: 100%;
             border-radius: 14px !important;
           }
+          .saju-profile-header {
+            padding: 14px 14px !important;
+            gap: 12px !important;
+          }
+          .saju-profile-header__avatar {
+            width: 42px !important;
+            height: 42px !important;
+          }
+          .saju-profile-header__name {
+            font-size: 16px !important;
+          }
+          .saju-profile-header__badge {
+            font-size: 11px !important;
+          }
+          .saju-profile-header__line {
+            font-size: 13px !important;
+          }
           .saju-original-table .saju-original-table__pillars {
             min-width: 0 !important;
             width: 100% !important;
-            border-radius: 14px !important;
+            border-radius: 0 !important;
           }
           .saju-original-table [style*="grid-template-columns"] {
             grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
@@ -332,7 +585,8 @@ export default function SajuTable({ saju, form }) {
             min-width: 0;
             overflow-wrap: anywhere;
           }
-          .saju-original-table [style*="font-size"] {
+          .saju-original-table__pillars [style*="font-size"],
+          .saju-original-table > div:not(.saju-profile-header) [style*="font-size"] {
             font-size: 13px !important;
             line-height: 1.5 !important;
           }

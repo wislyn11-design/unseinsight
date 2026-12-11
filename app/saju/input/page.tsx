@@ -213,16 +213,9 @@ export default function Page() {
         onUserChange={handleUserChange}
       />
 
-
-
-
-      {authReady && !isResuming && (
+      {authReady && !isResuming && !currentUser && (
         <div className="mx-auto flex w-full max-w-[1400px] justify-end px-4 pt-4 sm:px-8">
-          {currentUser ? (
-            <a href="/home" className="inline-flex min-h-11 items-center rounded-full border border-[#dbe5f5] bg-white px-5 text-sm font-semibold text-[#245bc3] hover:bg-[#f1f5ff]">메인으로 이동 →</a>
-          ) : (
-            <button type="button" onClick={handleOpenLogin} className="inline-flex min-h-11 items-center rounded-full bg-[#edf3ff] px-5 text-sm font-bold text-[#245bc3] transition hover:bg-[#dfeaff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2862e3]">간편 로그인창 열기 →</button>
-          )}
+          <button type="button" onClick={handleOpenLogin} className="inline-flex min-h-11 items-center rounded-full bg-[#edf3ff] px-5 text-sm font-bold text-[#245bc3] transition hover:bg-[#dfeaff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2862e3]">간편 로그인창 열기 →</button>
         </div>
       )}
 

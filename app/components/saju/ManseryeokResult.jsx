@@ -54,8 +54,8 @@ export function ManseryeokResult({
   onRequireLogin,
 }) {
   
-  const [view, setView] = useState("reading");
-  const previousViewRef = useRef("reading");
+  const [view, setView] = useState("chart");
+  const previousViewRef = useRef("chart");
   const readingScrollRef = useRef(0);
   const chartHeadingRef = useRef(null);
   const chartButtonRef = useRef(null);
@@ -313,14 +313,39 @@ export function ManseryeokResult({
 
   return (
     <div className="mx-auto w-full min-w-0 max-w-[1400px] px-4 pb-16 pt-7 sm:px-8 sm:pt-10">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-sm font-bold text-[#2e63df]">나를 알아가는 첫 이야기</p>
-          <h1 className="mt-2 text-[28px] font-extrabold tracking-tight text-[#152849] sm:text-[36px]">나의 무료 사주풀이</h1>
-          <p className="mt-3 text-[15px] leading-7 text-[#53617a]">타고난 성향과 가능성을 쉬운 이야기로 만나보세요.</p>
+      {view === "reading" && (
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-bold text-[#2e63df]">나를 알아가는 첫 이야기</p>
+            <h1 className="mt-2 text-[28px] font-extrabold tracking-tight text-[#152849] sm:text-[36px]">나의 무료 사주풀이</h1>
+            <p className="mt-3 text-[15px] leading-7 text-[#53617a]">타고난 성향과 가능성을 쉬운 이야기로 만나보세요.</p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onReset}
+              className="min-h-11 rounded-xl border border-[#cdd8ed] bg-white px-4 py-2.5 text-sm font-bold text-[#152849] transition hover:bg-[#f4f7fc]"
+            >
+              사주입력
+            </button>
+            <button
+              type="button"
+              onClick={openChart}
+              className="min-h-11 rounded-xl border border-[#cdd8ed] bg-white px-4 py-2.5 text-sm font-bold text-[#152849] transition hover:bg-[#f4f7fc]"
+            >
+              만세력
+            </button>
+            <button
+              type="button"
+              disabled={chartSaving}
+              onClick={() => handleGoHome("/home")}
+              className="min-h-11 rounded-xl bg-[#2e63df] px-4 py-2.5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-50"
+            >
+              홈페이지
+            </button>
+          </div>
         </div>
-        <button type="button" onClick={onReset} className="min-h-11 px-2 text-sm font-bold text-[#63718a] underline">다시 입력하기</button>
-      </div>
+      )}
       <div style={{ display: view === "reading" ? "grid" : "none" }} className="min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)]">
         <section id="free-saju-reading" aria-label="무료 사주 해석 및 질문" className="min-w-0">
           <AIResult
@@ -352,20 +377,42 @@ export function ManseryeokResult({
         </aside>
       </div>
       <section id="free-reading-chart" aria-label="내 만세력" style={{ display: view === "chart" ? "block" : "none" }} className="mx-auto w-full min-w-0 max-w-[1040px]">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 ref={chartHeadingRef} tabIndex={-1} className="scroll-mt-24 text-[24px] font-extrabold text-[#152849] sm:text-[30px]">내 만세력</h2>
-          <button type="button" onClick={() => setView("reading")} className="min-h-11 rounded-xl border border-[#cdd8ed] bg-white px-4 py-3 text-sm font-bold text-[#2e63df]">← 사주풀이로 돌아가기</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onReset}
+              className="min-h-11 rounded-xl border border-[#cdd8ed] bg-white px-4 py-2.5 text-sm font-bold text-[#152849] transition hover:bg-[#f4f7fc]"
+            >
+              사주입력
+            </button>
+            <button
+              type="button"
+              disabled={chartSaving}
+              onClick={() => handleGoHome("/home")}
+              className="min-h-11 rounded-xl border border-[#cdd8ed] bg-white px-4 py-2.5 text-sm font-bold text-[#152849] transition hover:bg-[#f4f7fc] disabled:opacity-50"
+            >
+              홈페이지
+            </button>
+            <button
+              type="button"
+              onClick={() => setView("reading")}
+              className="min-h-11 rounded-xl bg-[#2e63df] px-4 py-2.5 text-sm font-bold text-white transition hover:brightness-110"
+            >
+              사주풀이
+            </button>
+          </div>
         </div>
-        <p className="mb-4 text-sm leading-6 text-[#63718a]">무료 풀이와 질문 내용은 그대로 유지됩니다.</p>
-            <div className="mt-3 min-w-0"><SajuTable saju={saju} form={data} /></div>
-            <p className="mt-4 text-[14px] leading-6 text-[#53617a]">대운·세운·월운 표는 좌우로 밀어서 확인하세요.</p>
-            <div className="mt-3 min-w-0 space-y-3">
-              <div className="min-w-0 overflow-hidden"><Daeun daeun={saju.daeun} dayGan={saju.day.gan} birthYear={data.year} /></div>
-              <div className="min-w-0 overflow-hidden"><SeunSinsalView saju={saju} /></div>
-              <div className="min-w-0 overflow-hidden"><WolunSinsalView saju={saju} /></div>
-            </div>
-
-        <button type="button" onClick={() => setView("reading")} className="mt-6 min-h-12 rounded-xl bg-[#2e63df] px-5 py-3 text-sm font-bold text-white">← 사주풀이로 돌아가기</button>
+        {chartSaveError && <p role="alert" className="mb-3 rounded-xl bg-red-50 p-4 text-sm text-red-600">{chartSaveError}</p>}
+        {chartSaveNotice && <p role="status" className="mb-3 rounded-xl bg-[#f2f7ff] p-4 text-sm text-[#2456bd]">{chartSaveNotice}</p>}
+        <div className="min-w-0"><SajuTable saju={saju} form={data} /></div>
+        <p className="mt-4 text-[14px] leading-6 text-[#53617a]">대운·세운·월운 표는 좌우로 밀어서 확인하세요.</p>
+        <div className="mt-3 min-w-0 space-y-3">
+          <div className="min-w-0 overflow-hidden"><Daeun daeun={saju.daeun} dayGan={saju.day.gan} birthYear={data.year} /></div>
+          <div className="min-w-0 overflow-hidden"><SeunSinsalView saju={saju} /></div>
+          <div className="min-w-0 overflow-hidden"><WolunSinsalView saju={saju} /></div>
+        </div>
       </section>
     </div>
   );

@@ -219,6 +219,31 @@ export async function POST(request: Request) {
       ...(isChild ? { profile_kind: "child" } : {}),
     };
 
+    const findExistingByBirthInfo = async (relaxed = false) => {
+      let query = supabase
+        .from("birth_profiles")
+        .select("id, is_primary, relationship")
+        .eq("user_id", user.id)
+        .eq("calendar_type", profilePayload.calendar_type)
+        .eq("birth_date", profilePayload.birth_date)
+        .eq("is_leap_month", profilePayload.is_leap_month);
+
+      if (!relaxed) {
+        query = query
+          .eq("gender", profilePayload.gender)
+          .eq("birth_time_unknown", profilePayload.birth_time_unknown)
+          .eq("timezone", profilePayload.timezone);
+      }
+
+      query = profilePayload.birth_time
+        ? query.eq("birth_time", profilePayload.birth_time)
+        : query.is("birth_time", null);
+
+      const { data, error } = await query.limit(1).maybeSingle();
+      if (error) throw error;
+      return data;
+    };
+
     if (isChild) {
       // 기존 타인과 출생정보가 같으면 같은 프로필을 재사용하되 대표 본인은 보호합니다.
       let query = supabase.from("birth_profiles").select("id, is_primary")
@@ -238,14 +263,51 @@ export async function POST(request: Request) {
       if (match) entry.birthProfileId = match.id;
     }
 
-    let savedProfile: { id: string } | null = null;
-    let profileError: { message?: string } | null = null;
+    const { data: existingPrimary, error: primaryLookupError } = await supabase
+      .from("birth_profiles")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("is_primary", true)
+      .limit(1);
 
-    // 3단계에서 기존 대상자를 선택해 다시 계산할 때는 같은 행을 갱신합니다.
-    if (typeof entry.birthProfileId === "string" && entry.birthProfileId) {
+    if (primaryLookupError) throw primaryLookupError;
+    const primaryId = existingPrimary?.[0]?.id ?? null;
+
+    const existingMatch = await findExistingByBirthInfo(false);
+    if (isChild && existingMatch?.is_primary) {
+      throw new Error("본인의 대표 사주는 자녀로 변경할 수 없습니다.");
+    }
+
+    let savedProfile: { id: string } | null = null;
+    let profileError: { code?: string; message?: string } | null = null;
+
+    // 동일한 출생정보 행이 이미 있으면 중복 INSERT/UPDATE 대신 해당 행을 안전하게 갱신합니다.
+    if (existingMatch) {
+      const keepPrimary = Boolean(existingMatch.is_primary) || (relationship === "self" && !primaryId);
       const result = await supabase
         .from("birth_profiles")
-        .update(profilePayload)
+        .update({
+          ...profilePayload,
+          is_primary: keepPrimary,
+          relationship: keepPrimary ? "self" : profilePayload.relationship,
+        })
+        .eq("id", existingMatch.id)
+        .eq("user_id", user.id)
+        .select("id")
+        .single();
+
+      savedProfile = result.data;
+      profileError = result.error;
+    } else if (typeof entry.birthProfileId === "string" && entry.birthProfileId) {
+      // 3단계에서 기존 대상자를 선택해 다시 계산할 때는 같은 행을 갱신합니다.
+      const keepPrimary = primaryId === entry.birthProfileId || (relationship === "self" && !primaryId);
+      const result = await supabase
+        .from("birth_profiles")
+        .update({
+          ...profilePayload,
+          is_primary: keepPrimary,
+          relationship: keepPrimary ? "self" : profilePayload.relationship,
+        })
         .eq("id", entry.birthProfileId)
         .eq("user_id", user.id)
         .select("id")
@@ -253,54 +315,53 @@ export async function POST(request: Request) {
 
       savedProfile = result.data;
       profileError = result.error;
-    } else if (relationship === "self") {
+    } else if (relationship === "self" && primaryId) {
       // 본인 사주는 사용자당 하나만 유지하고 입력값이 바뀌면 기존 대표 행을 갱신합니다.
-      const { data: existingPrimary, error: primaryLookupError } = await supabase
-        .from("birth_profiles")
-        .select("id")
-        .eq("user_id", user.id)
-        .eq("is_primary", true)
-        .limit(1);
-
-      if (primaryLookupError) throw primaryLookupError;
-
-      const primaryId = existingPrimary?.[0]?.id;
-
-      if (primaryId) {
-        const result = await supabase
-          .from("birth_profiles")
-          .update(profilePayload)
-          .eq("id", primaryId)
-          .eq("user_id", user.id)
-          .select("id")
-          .single();
-
-        savedProfile = result.data;
-        profileError = result.error;
-      } else {
-        const result = await supabase
-          .from("birth_profiles")
-          .upsert(profilePayload, {
-            onConflict: "user_id,gender,calendar_type,birth_date,birth_time,birth_time_unknown,is_leap_month,timezone",
-          })
-          .select("id")
-          .single();
-
-        savedProfile = result.data;
-        profileError = result.error;
-      }
-    } else {
-      // 다른 사람은 출생정보가 다르면 별도의 프로필 행으로 저장됩니다.
       const result = await supabase
         .from("birth_profiles")
-        .upsert(profilePayload, {
-          onConflict: "user_id,gender,calendar_type,birth_date,birth_time,birth_time_unknown,is_leap_month,timezone",
-        })
+        .update(profilePayload)
+        .eq("id", primaryId)
+        .eq("user_id", user.id)
         .select("id")
         .single();
 
       savedProfile = result.data;
       profileError = result.error;
+    } else {
+      // 다른 사람 또는 첫 본인 사주는 새 행으로 저장합니다.
+      const result = await supabase
+        .from("birth_profiles")
+        .insert(profilePayload)
+        .select("id")
+        .single();
+
+      savedProfile = result.data;
+      profileError = result.error;
+    }
+
+    // 제약조건 컬럼 구성 차이 등으로 23505 중복 충돌이 발생하면 기존 행을 찾아 갱신합니다.
+    if (profileError?.code === "23505") {
+      const fallbackMatch = await findExistingByBirthInfo(true);
+      if (fallbackMatch) {
+        if (isChild && fallbackMatch.is_primary) {
+          throw new Error("본인의 대표 사주는 자녀로 변경할 수 없습니다.");
+        }
+        const keepPrimary = Boolean(fallbackMatch.is_primary) || (relationship === "self" && !primaryId);
+        const retryResult = await supabase
+          .from("birth_profiles")
+          .update({
+            ...profilePayload,
+            is_primary: keepPrimary,
+            relationship: keepPrimary ? "self" : profilePayload.relationship,
+          })
+          .eq("id", fallbackMatch.id)
+          .eq("user_id", user.id)
+          .select("id")
+          .single();
+
+        savedProfile = retryResult.data;
+        profileError = retryResult.error;
+      }
     }
 
     if (profileError) throw profileError;
