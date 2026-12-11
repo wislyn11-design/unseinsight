@@ -94,17 +94,17 @@ function buildProfileHeaderInfo(saju, form) {
   let correctionMin = 0;
   if (birthHour !== null && refSolar) {
     const { year: by, month: bm, day: bd } = refSolar;
-    const noCorrection =
+    const noLongitudeCorrection =
       (by === 1954 && (bm > 3 || (bm === 3 && bd >= 21))) ||
       (by > 1954 && by < 1961) ||
       (by === 1961 && (bm < 8 || (bm === 8 && bd <= 9)));
 
-    if (!noCorrection) {
-      correctionMin = isDSTPeriod(by, bm, bd, birthHour, birthMinute) ? 90 : 30;
-    }
+    const longitudeMin = noLongitudeCorrection ? 0 : 30;
+    const dstMin = isDSTPeriod(by, bm, bd, birthHour, birthMinute) ? 60 : 0;
+    correctionMin = longitudeMin + dstMin;
   }
 
-  // 00:00~00:29(서머타임 시 ~01:29) 보정으로 saju.solarDate가 하루 앞당겨진 경우 원래 양력 날짜 복원
+  // 자정 직후 보정(-30/-60/-90)으로 saju.solarDate가 하루 앞당겨진 경우 원래 양력 날짜 복원
   const wasShiftedPrevDay = birthHour !== null && (birthHour * 60 + birthMinute - correctionMin) < 0;
 
   let displaySolar = solarFromSaju;

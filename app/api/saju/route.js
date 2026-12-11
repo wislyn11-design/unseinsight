@@ -147,7 +147,7 @@ export async function POST(request) {
       baseDay = solarData.day;
     }
 
-    // 2. 시간 보정을 실행합니다 (자정 이전으로 넘어가면 dayOffset = -1 적용)
+    // 2. 시간 보정을 실행합니다 (경도 보정과 서머타임 보정을 분리해 합산: 0 / 30 / 60 / 90분)
     const rawHour = hourInput ? parseInt(hourInput.slice(0, hourInput.length - 2)) : h;
     const rawMinute = hourInput ? parseInt(hourInput.slice(-2)) : 0;
 
@@ -155,26 +155,24 @@ export async function POST(request) {
     let correctedMinute = 0;
     let dayOffset = 0;
 
-    const noCorrection =
+    const noLongitudeCorrection =
       (baseYear === 1954 && (baseMonth > 3 || (baseMonth === 3 && baseDay >= 21))) ||
       (baseYear > 1954 && baseYear < 1961) ||
       (baseYear === 1961 && (baseMonth < 8 || (baseMonth === 8 && baseDay <= 9)));
 
+    const isDST = isDSTPeriod(baseYear, baseMonth, baseDay, rawHour, rawMinute);
+
     if (hourInput) {
-      if (noCorrection) {
-        correctedHour = rawHour;
-        correctedMinute = rawMinute;
-      } else {
-        const isDST = isDSTPeriod(baseYear, baseMonth, baseDay, rawHour, rawMinute);
-        const correctionMin = isDST ? 90 : 30;
-        let totalMin = rawHour * 60 + rawMinute - correctionMin;
-        if (totalMin < 0) {
-          totalMin += 24 * 60;
-          dayOffset = -1;
-        }
-        correctedHour = Math.floor(totalMin / 60);
-        correctedMinute = totalMin % 60;
+      const longitudeMin = noLongitudeCorrection ? 0 : 30;
+      const dstMin = isDST ? 60 : 0;
+      const correctionMin = longitudeMin + dstMin;
+      let totalMin = rawHour * 60 + rawMinute - correctionMin;
+      if (totalMin < 0) {
+        totalMin += 24 * 60;
+        dayOffset = -1;
       }
+      correctedHour = Math.floor(totalMin / 60);
+      correctedMinute = totalMin % 60;
     }
 
     const adjustedDate = new Date(Date.UTC(baseYear, baseMonth - 1, baseDay + dayOffset));
@@ -184,7 +182,6 @@ export async function POST(request) {
 
     // 💡 3. 정확한 '시간'과 '분'을 포함하여 태양력 객체 생성!
     // 이렇게 하면 lunar-typescript가 1995년 청명 진입 시각(15:05)을 정확히 인식합니다.
-    
     const solar = Solar.fromYmdHms(
       adjYear,
       adjMonth,
@@ -193,28 +190,22 @@ export async function POST(request) {
       correctedMinute,
       0
     );
-    
+
     const lunar = Lunar.fromSolar(solar);
-    
 
+    // 화면 표시용 음력 날짜는 시간 보정으로 전날로 넘어가기 전의 실제 출생 양력 날짜 기준으로 산출합니다.
+    const civilLunar = Lunar.fromSolar(Solar.fromYmd(baseYear, baseMonth, baseDay));
+    const lunarMonth = civilLunar.getMonth();
 
-    
-    // 음력 월은 윤달일 경우 음수로 반환될 수 있습니다.
-    const lunarMonth = lunar.getMonth();
-    
     const lunarDate = [
-      lunar.getYear(),
+      civilLunar.getYear(),
       String(Math.abs(lunarMonth)).padStart(2, '0'),
-      String(lunar.getDay()).padStart(2, '0'),
+      String(civilLunar.getDay()).padStart(2, '0'),
     ].join('-');
-    
+
     const lunarIsLeap = lunarMonth < 0;
-    
+
     const bazi = lunar.getEightChar();
-
-
-
-
 
     // 💡 4. JSON 파일 비교 없이, 정밀 계산된 라이브러리에서 년주/월주를 다이렉트로 가져옵니다.
     const yearGan = ganMap[bazi.getYearGan()] || bazi.getYearGan();
@@ -222,35 +213,33 @@ export async function POST(request) {
     const monthGan = ganMap[bazi.getMonthGan()] || bazi.getMonthGan();
     const monthJi  = jiMap[bazi.getMonthZhi()] || bazi.getMonthZhi();
 
-   // 5. 일주 계산 (선생님의 기존 원본 날짜 유지 로직)
-   let { gan: dayGan, ji: dayJi } = getDayPillarDirect(solar);
-   let dayGanIdxForHour = cheongan.indexOf(dayGan); // 시주를 계산할 때 쓸 '기준 일간'
+    // 5. 일주 계산 (선생님의 기존 원본 날짜 유지 로직)
+    let { gan: dayGan, ji: dayJi } = getDayPillarDirect(solar);
+    let dayGanIdxForHour = cheongan.indexOf(dayGan); // 시주를 계산할 때 쓸 '기준 일간'
 
-   // 💡 [야자시/조자시 완벽 처리 로직]
-   // 23시는 자시(子時)의 시작입니다.
-   if (correctedHour === 23) {
-     if (yajasi === true) {
-       // [야자시 적용 (현대)]: 일주는 '오늘'을 유지하지만, 시주는 '내일'의 일간을 기준으로 도출합니다.
-       dayGanIdxForHour = (dayGanIdxForHour + 1) % 10;
-     } else {
-       // [야자시 미적용 (고전)]: 밤 11시가 넘으면 일주와 시주 모두 '내일'로 아예 넘겨버립니다.
-       const nextDayIdx = (cheongan.indexOf(dayGan) + 1) % 10;
-       const nextJiIdx = (jiji.indexOf(dayJi) + 1) % 12;
-       dayGan = cheongan[nextDayIdx];
-       dayJi = jiji[nextJiIdx];
-       dayGanIdxForHour = nextDayIdx; // 시주도 내일 일간 기준
-     }
-   }
+    // 💡 [야자시/조자시 완벽 처리 로직]
+    // 23시는 자시(子時)의 시작입니다.
+    if (correctedHour === 23) {
+      if (yajasi === true) {
+        // [야자시 적용 (현대)]: 일주는 '오늘'을 유지하지만, 시주는 '내일'의 일간을 기준으로 도출합니다.
+        dayGanIdxForHour = (dayGanIdxForHour + 1) % 10;
+      } else {
+        // [야자시 미적용 (고전)]: 밤 11시가 넘으면 일주와 시주 모두 '내일'로 아예 넘겨버립니다.
+        const nextDayIdx = (cheongan.indexOf(dayGan) + 1) % 10;
+        const nextJiIdx = (jiji.indexOf(dayJi) + 1) % 12;
+        dayGan = cheongan[nextDayIdx];
+        dayJi = jiji[nextJiIdx];
+        dayGanIdxForHour = nextDayIdx; // 시주도 내일 일간 기준
+      }
+    }
 
-   // 6. 시주 계산
-   const dayGanIdx = cheongan.indexOf(dayGan); // 실제 화면에 출력될 일주
-   const hourJiIdx = getHourJi(correctedHour);
-   // 💡 시주를 계산할 때는 'dayGanIdxForHour(시주 전용 기준 일간)'을 사용합니다.
-   const hourGanIdx = hourJiIdx === -1 ? -1 : getHourGan(dayGanIdxForHour, hourJiIdx); 
-   const hourGan = hourGanIdx === -1 ? '' : cheongan[hourGanIdx];
-   const hourJi = hourJiIdx === -1 ? '' : jiji[hourJiIdx];
-
-
+    // 6. 시주 계산
+    const dayGanIdx = cheongan.indexOf(dayGan); // 실제 화면에 출력될 일주
+    const hourJiIdx = getHourJi(correctedHour);
+    // 💡 시주를 계산할 때는 'dayGanIdxForHour(시주 전용 기준 일간)'을 사용합니다.
+    const hourGanIdx = hourJiIdx === -1 ? -1 : getHourGan(dayGanIdxForHour, hourJiIdx); 
+    const hourGan = hourGanIdx === -1 ? '' : cheongan[hourGanIdx];
+    const hourJi = hourJiIdx === -1 ? '' : jiji[hourJiIdx];
 
     function buildPillar(gan, ji, isDay) {
       const jjg = getJijanggan(ji);
@@ -300,16 +289,14 @@ export async function POST(request) {
     const sinsal = getSinsal(yearGan, yearJi, monthGan, monthJi, dayGan, dayJi, hourGan, hourJi, { gender });
     const daeun = getDaeun(lunar, solar, gender || '남', monthGan, monthJi);
 
-// 💡 [새로 추가] 만들어진 대운 배열을 하나씩 돌면서 신살을 계산해 붙여줍니다!
-daeun.daeuns = daeun.daeuns.map(d => {
-  // 대운의 글자(d.gan, d.ji)를 마치 시주(hour)인 것처럼 넣어서 3단콤보 신살 공장을 돌립니다.
-  const dSinsal = getSinsal(yearGan, yearJi, monthGan, monthJi, dayGan, dayJi, d.gan, d.ji);
-  return {
-    ...d,
-    sinsal: dSinsal.hour // 시주 자리에 맺힌 결과를 대운의 신살로 빼옵니다.
-  };
-});
-
+    // 💡 만들어진 대운 배열을 하나씩 돌면서 신살을 계산해 붙여줍니다!
+    daeun.daeuns = daeun.daeuns.map(d => {
+      const dSinsal = getSinsal(yearGan, yearJi, monthGan, monthJi, dayGan, dayJi, d.gan, d.ji);
+      return {
+        ...d,
+        sinsal: dSinsal.hour
+      };
+    });
 
     function getRelationMap(jis, chungHyung, excludeJi = null) {
       const relationTypes = ['충','형','파','해','삼합','육합','원진','방합','반합','귀문','지망','암합','천라'];
@@ -329,12 +316,8 @@ daeun.daeuns = daeun.daeuns.map(d => {
     chungHyung[dayJi] = [];
     const relationMap = getRelationMap(jis, chungHyung, dayJi);
 
-    
-   // 💡 [여기에 꼭 추가해야 합니다!] 천을귀인과 월령을 계산하는 로직
-   const cheonEul = getCheonEulGwiin(dayGan);
-   // 💡 날짜를 계산하는 새로운 정밀 사령 함수 적용!
-   const wolRyeong = getSaryeong(solar, lunar, monthJi);
-
+    const cheonEul = getCheonEulGwiin(dayGan);
+    const wolRyeong = getSaryeong(solar, lunar, monthJi);
 
     const saju = {
       year:  { ...yearPillar,  chungHyung: chungHyung[yearJi]  || [], relationMap: relationMap[yearJi]  || {}, sinsal: sinsal.year },
@@ -342,16 +325,14 @@ daeun.daeuns = daeun.daeuns.map(d => {
       day:   { ...dayPillar,   chungHyung: [], relationMap: {}, sinsal: sinsal.day },
       hour:  { ...hourPillar,  chungHyung: chungHyung[hourJi]  || [], relationMap: relationMap[hourJi]  || {}, sinsal: sinsal.hour },
       solarDate: solar.toYmd(),
-      // 아래 두 줄 추가
       lunarDate,
       lunarIsLeap,
-
       yearGongmang,
       dayGongmang,
       ohaengCount,
       daeun,
-      cheonEul,   // 👈 철자 확인 (대소문자 구분)
-      wolRyeong,  // 👈 철자 확인 (대소문자 구분)
+      cheonEul,
+      wolRyeong,
     };
 
     return NextResponse.json({ 
@@ -360,7 +341,7 @@ daeun.daeuns = daeun.daeuns.map(d => {
       metadata: {
         lunarInput: calType === '음력' ? `${y}년 ${m}월 ${d}일 (음력)` : null,
         convertedSolar: `${solar.getYear()}년 ${solar.getMonth()}월 ${solar.getDay()}일 (양력)`,
-        isDST: isDSTPeriod(baseYear, baseMonth, baseDay, rawHour, rawMinute),
+        isDST,
         yajasi: yajasi || false,
       }
     });
