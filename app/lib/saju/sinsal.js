@@ -10,7 +10,7 @@
  *
 - 주요 출전
 - - 『삼명통회』 권3: 천을·태극·학당/사관·양인/비인·금여 등
-- - 『삼명통회』 권5~6: 천복·천주·복성귀인
+- - 『삼명통회』 권5~6: 천복·천주·복성귀인·괴강격
 - - 『오행정기』 권13: 문창귀·복성귀인 계열 조견
 - - 『연해자평』: 고란살
  *
@@ -226,6 +226,11 @@ const BAEKHO_JU_LIST = Object.freeze([
   '갑진', '을미', '병술', '정축', '무진', '임술', '계축',
 ]);
 
+/* 『삼명통회』 권6 괴강격 4대 일주. */
+const GOEGANG_JU_LIST = Object.freeze([
+  '경진', '경술', '임진', '임술',
+]);
+
 /* 『삼명통회』·『연해자평』에 열거된 8개 일주. */
 const GORAN_JU_LIST = Object.freeze([
   '갑인', '을사', '정사', '무신', '신해', '병오', '무오', '임자',
@@ -257,7 +262,7 @@ const NON_TWELVE_ORDER = Object.freeze([
   '천을귀인', '태극귀인', '암록', '금여', '건록', '문창귀인',
   '천주귀인', '천복귀인', '복성귀인', '관귀학당', '관귀사관',
   '천덕귀인', '월덕귀인', '홍염살', '양인살', '비인살',
-  '백호살', '고란살', '귀문관살', '원진살', '현침살',
+  '백호살', '괴강살', '고란살', '귀문관살', '원진살', '현침살',
 ]);
 
 function normalizeGender(gender) {
@@ -539,9 +544,17 @@ export function getSinsalDetailed(
     );
   }
 
+  /* 백호살은 원국 4기둥 전체에서 7대 백호 간지를 확인한다. */
+  PILLAR_KEYS.forEach((key) => {
+    const pillarGanji = ganjiOf(pillars[key]);
+    if (BAEKHO_JU_LIST.includes(pillarGanji)) {
+      add(key, '백호살', `원국 ${key} 기둥 ${pillarGanji}`, 'pillarGanji', 'pillarGanji.baekho');
+    }
+  });
+
   const dayGanji = `${dayGan || ''}${dayJi || ''}`;
-  if (BAEKHO_JU_LIST.includes(dayGanji)) {
-    add('day', '백호살', `원국 일주 ${dayGanji}`, 'dayPillar', 'dayPillar.baekho');
+  if (GOEGANG_JU_LIST.includes(dayGanji)) {
+    add('day', '괴강살', `원국 일주 ${dayGanji}`, 'dayPillar', 'dayPillar.goegang');
   }
   if (GORAN_JU_LIST.includes(dayGanji)) {
     add('day', '고란살', `원국 일주 ${dayGanji}`, 'dayPillar', 'dayPillar.goran');
@@ -829,6 +842,7 @@ export const SINSAL_REFERENCE_TABLES = Object.freeze({
   chundeok: CHUNDEOK_MAP,
   woldeok: WOLDEOK_MAP,
   baekhoDayPillars: BAEKHO_JU_LIST,
+  goegangDayPillars: GOEGANG_JU_LIST,
   goranDayPillars: GORAN_JU_LIST,
   gwimunPairs: GWIMUN_PAIRS,
 });

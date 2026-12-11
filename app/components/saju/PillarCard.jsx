@@ -2,8 +2,16 @@ import { GanTile, JiTile, EmptyTile, GAN_HAN } from './Tiles.jsx';
 
 const CHEONGAN = ['갑','을','병','정','무','기','경','신','임','계'];
 const SIPSEONG_LIST = ['비견','겁재','식신','상관','편재','정재','편관','정관','편인','정인'];
-export const GILSIN = ['천을귀인','천덕귀인','월덕귀인','태극귀인','암록','금여','학당귀인','문창귀인'];
-export const HYUNGSIN = ['겁살','재살','천살','지살','년살','월살','망신살','장성살','반안살','역마살','화개살','백호살','양인살','홍염살','도화살','고란살','귀문관살','원진살'];
+export const GILSIN = [
+  '천을귀인','태극귀인','암록','금여','건록','문창귀인',
+  '천주귀인','천복귀인','복성귀인','관귀학당','관귀사관',
+  '천덕귀인','월덕귀인','학당귀인',
+];
+export const HYUNGSIN = [
+  '겁살','재살','천살','지살','년살','월살','망신살','장성살',
+  '반안살','역마살','육해살','화개살','홍염살','양인살','비인살',
+  '백호살','고란살','귀문관살','원진살','현침살','도화살',
+];
 
 const JI_TO_GAN = {
   '자': '계', '축': '기', '인': '갑', '묘': '을', '진': '무',
@@ -43,7 +51,6 @@ export default function PillarCell({ type, pillar, dayGan, isUnknown, rowIndex, 
     </div>
   );
 
-  
   if (type === 'chung') {
     if (isUnknown) return <div style={{ ...CELL, color: '#596981', fontWeight: 400, minHeight: 38 }}>-</div>;
 
@@ -55,7 +62,6 @@ export default function PillarCell({ type, pillar, dayGan, isUnknown, rowIndex, 
     let results = [];
 
     if (allPillars && allPillars.length > 0) {
-      // 시주 -> 일주 -> 월주 -> 연주 순서로 모든 천간 합·충 관계를 누락 없이 표시(명리학 정석)
       const order = ['시주', '일주', '월주', '년주', '연주']; 
       const sortedOthers = [...allPillars].sort((a, b) => {
         const indexA = order.indexOf(a.label) !== -1 ? order.indexOf(a.label) : 99;
@@ -64,7 +70,6 @@ export default function PillarCell({ type, pillar, dayGan, isUnknown, rowIndex, 
       });
 
       sortedOthers.forEach(otherPillar => {
-        // 자기 자신은 제외
         if (otherPillar.label !== pillar.label && otherPillar.gan && otherPillar.gan !== '?') {
           const a = pillar.gan;
           const b = otherPillar.gan;
@@ -86,7 +91,6 @@ export default function PillarCell({ type, pillar, dayGan, isUnknown, rowIndex, 
       </div>
     );
   }
-
 
   if (type === 'sipseong') return (
     <div style={{

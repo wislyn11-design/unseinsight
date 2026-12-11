@@ -297,7 +297,7 @@ export async function POST(request) {
       { gan: hourGan, ji: hourJi },
     ]);
 
-    const sinsal = getSinsal(yearGan, yearJi, monthGan, monthJi, dayGan, dayJi, hourGan, hourJi);
+    const sinsal = getSinsal(yearGan, yearJi, monthGan, monthJi, dayGan, dayJi, hourGan, hourJi, { gender });
     const daeun = getDaeun(lunar, solar, gender || '남', monthGan, monthJi);
 
 // 💡 [새로 추가] 만들어진 대운 배열을 하나씩 돌면서 신살을 계산해 붙여줍니다!
