@@ -55,7 +55,7 @@ export default function PillarCell({ type, pillar, dayGan, isUnknown, rowIndex, 
     let results = [];
 
     if (allPillars && allPillars.length > 0) {
-      // 💡 [핵심 수정] 천을귀인 앱과 똑같이 '왼쪽(시주) -> 오른쪽(년주/연주)' 방향으로 검사 순서를 강력하게 고정
+      // 시주 -> 일주 -> 월주 -> 연주 순서로 모든 천간 합·충 관계를 누락 없이 표시(명리학 정석)
       const order = ['시주', '일주', '월주', '년주', '연주']; 
       const sortedOthers = [...allPillars].sort((a, b) => {
         const indexA = order.indexOf(a.label) !== -1 ? order.indexOf(a.label) : 99;
@@ -63,15 +63,11 @@ export default function PillarCell({ type, pillar, dayGan, isUnknown, rowIndex, 
         return indexA - indexB;
       });
 
-      const seenGans = new Set();
-
       sortedOthers.forEach(otherPillar => {
         // 자기 자신은 제외
         if (otherPillar.label !== pillar.label && otherPillar.gan && otherPillar.gan !== '?') {
           const a = pillar.gan;
           const b = otherPillar.gan;
-          if (seenGans.has(b)) return;
-          seenGans.add(b);
           
           if (isPairMatch(hapPairs, a, b)) {
             results.push('합');

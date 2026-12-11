@@ -1,25 +1,25 @@
 /**
- * 운세인사이트 신살 계산 정책 v1
+- 운세인사이트 신살 계산 정책 v1
  *
- * 원칙
- * 1. 출전이 확인되는 고전 규칙을 우선한다.
- * 2. 서로 다른 조견표를 한 신살에 섞지 않는다.
- * 3. 지지만 보는 규칙과 간지 전체를 보는 규칙을 구분한다.
- * 4. 원국과 운(대운·세운·월운·일진)을 별도 함수로 계산한다.
- * 5. 신살은 보조 지표이며 단독으로 사건을 단정하지 않는다.
+- 원칙
+- 1. 출전이 확인되는 고전 규칙을 우선한다.
+- 2. 서로 다른 조견표를 한 신살에 섞지 않는다.
+- 3. 지지만 보는 규칙과 간지 전체를 보는 규칙을 구분한다.
+- 4. 원국과 운(대운·세운·월운·일진)을 별도 함수로 계산한다.
+- 5. 신살은 보조 지표이며 단독으로 사건을 단정하지 않는다.
  *
- * 주요 출전
- * - 『삼명통회』 권3: 천을·태극·학당/사관·양인/비인·금여 등
- * - 『삼명통회』 권5~6: 천복·천주·복성귀인
- * - 『오행정기』 권13: 문창귀·복성귀인 계열 조견
- * - 『연해자평』: 고란살
+- 주요 출전
+- - 『삼명통회』 권3: 천을·태극·학당/사관·양인/비인·금여 등
+- - 『삼명통회』 권5~6: 천복·천주·복성귀인
+- - 『오행정기』 권13: 문창귀·복성귀인 계열 조견
+- - 『연해자평』: 고란살
  *
- * 주의
- * - 원진살(元辰)은 성별과 연간 음양이 필요한 고전식으로만 계산한다.
- *   options.gender가 없으면 추측하지 않고 원진살을 생략한다.
- * - 고전식 학당 정위는 납음까지 필요하므로 이 파일에서는 억지로
- *   단순화하지 않는다. 대신 관성의 장생/임관을 보는 관귀학당과
- *   관귀사관을 명확히 분리한다.
+- 주의
+- - 원진살(元辰)은 성별과 연간 음양이 필요한 고전식으로만 계산한다.
+-   options.gender가 없으면 추측하지 않고 원진살을 생략한다.
+- - 고전식 학당 정위는 납음까지 필요하므로 이 파일에서는 억지로
+-   단순화하지 않는다. 대신 관성의 장생/임관을 보는 관귀학당과
+-   관귀사관을 명확히 분리한다.
  */
 
 export const SINSAL_POLICY_VERSION = 'sinsal-v1.1.0';
@@ -65,9 +65,9 @@ const JIJI = Object.freeze([
 const PILLAR_KEYS = Object.freeze(['year', 'month', 'day', 'hour']);
 
 /*
- * 실제 60갑자만 허용한다. 천간·지지를 각각 따로 검증하면 병사(丙巳)처럼
- * 음양이 맞지 않아 존재하지 않는 기둥도 통과하므로 반드시 간지 전체를
- * 이 집합과 대조해야 한다.
+- 실제 60갑자만 허용한다. 천간·지지를 각각 따로 검증하면 병사(丙巳)처럼
+- 음양이 맞지 않아 존재하지 않는 기둥도 통과하므로 반드시 간지 전체를
+- 이 집합과 대조해야 한다.
  */
 const SIXTY_GANJI = Object.freeze(
   Array.from({ length: 60 }, (_, index) =>
@@ -99,9 +99,9 @@ const JI_CHUNG_MAP = Object.freeze({
 });
 
 /*
- * 『삼명통회』 권6 자평식 양인: 甲·丙·戊·庚·壬 다섯 양간만 적용한다.
- * 음간까지 확장하는 별도 학설은 이 정책에 섞지 않는다.
- * 비인(飛刃)은 채택한 양인의 대충지이다.
+- 『삼명통회』 권6 자평식 양인: 甲·丙·戊·庚·壬 다섯 양간만 적용한다.
+- 음간까지 확장하는 별도 학설은 이 정책에 섞지 않는다.
+- 비인(飛刃)은 채택한 양인의 대충지이다.
  */
 const YANGIN_MAP = Object.freeze({
   갑: '묘', 병: '오', 무: '오', 경: '유', 임: '자',
@@ -136,10 +136,10 @@ const DAY_GAN_JI_RULES = Object.freeze({
     갑: '유', 을: '신', 병: '자', 정: '해', 무: '묘',
     기: '인', 경: '오', 신: '사', 임: '오', 계: '사',
   }),
-  /* 『삼명통회』: 甲乙午, 丙寅, 丁未, 戊子, 己辰, 庚戌, 辛酉, 壬巳, 癸申. */
+  /* 『삼명통회』: 甲乙午, 丙寅, 丁未, 戊辰, 己辰, 庚戌, 辛酉, 壬子, 癸申. */
   홍염살: Object.freeze({
-    갑: '오', 을: '오', 병: '인', 정: '미', 무: '자',
-    기: '진', 경: '술', 신: '유', 임: '사', 계: '신',
+    갑: '오', 을: '오', 병: '인', 정: '미', 무: '진',
+    기: '진', 경: '술', 신: '유', 임: '자', 계: '신',
   }),
   양인살: YANGIN_MAP,
   비인살: BIIN_MAP,
@@ -162,15 +162,15 @@ const TAEGEUK_BY_YEAR_GAN = Object.freeze({
   임: '사신', 계: '사신',
 });
 
-/* 『삼명통회』·『오행정기』의 문창귀. 통행 문창성 표와 혼용하지 않는다. */
+/* 『삼명통회』 문창귀인: 甲乙巳午, 丙戊申, 丁己酉, 庚亥, 辛子, 壬寅, 癸卯. */
 const MUNCHANG_BY_YEAR_GAN = Object.freeze({
-  갑: '사', 을: '해', 병: '술', 정: '진', 무: '신',
-  기: '오', 경: '인', 신: '미', 임: '묘', 계: '축',
+  갑: '사', 을: '오', 병: '신', 정: '유', 무: '신',
+  기: '유', 경: '해', 신: '자', 임: '인', 계: '묘',
 });
 
 /*
- * 『삼명통회』 천주록: 식신 천간과 그 식신의 건록 지지가 원국 전체에
- * 모두 보여야 한다. 두 글자가 같은 기둥일 필요는 없다.
+- 『삼명통회』 천주록: 식신 천간과 그 식신의 건록 지지가 원국 전체에
+- 모두 보여야 한다. 두 글자가 같은 기둥일 필요는 없다.
  */
 const CHEONJU_COMPONENTS_BY_DAY_GAN = Object.freeze({
   갑: Object.freeze({ gan: '병', ji: '사' }),
@@ -186,8 +186,8 @@ const CHEONJU_COMPONENTS_BY_DAY_GAN = Object.freeze({
 });
 
 /*
- * 『삼명통회』 복성귀인. “이시년론(以年論)”에 따라 연간을 기준으로
- * 하며 상대 기둥의 천간과 지지를 모두 확인한다.
+- 『삼명통회』 복성귀인. “이시년론(以年論)”에 따라 연간을 기준으로
+- 하며 상대 기둥의 천간과 지지를 모두 확인한다.
  */
 const BOKSEONG_GANJI_BY_YEAR_GAN = Object.freeze({
   갑: Object.freeze(['병인', '병자']),
@@ -238,8 +238,8 @@ const GWIMUN_PAIRS = Object.freeze([
 ]);
 
 /*
- * 元辰 고전식. 정적인 상호 쌍 6개로 축약하지 않는다.
- * 양남·음녀는 충의 앞자리, 음남·양녀는 충의 뒷자리를 사용한다.
+- 元辰 고전식. 정적인 상호 쌍 6개로 축약하지 않는다.
+- 양남·음녀는 충의 앞자리, 음남·양녀는 충의 뒷자리를 사용한다.
  */
 const WONJIN_YANG_MALE_YIN_FEMALE = Object.freeze({
   자: '미', 축: '신', 인: '유', 묘: '술', 진: '해', 사: '자',
@@ -307,6 +307,21 @@ function expectedHourGan(dayGan, hourJi) {
   return CHEONGAN[(CHEONGAN.indexOf(startGan) + offset) % CHEONGAN.length];
 }
 
+function isValidHourGanForDay(dayGan, hourGan, hourJi) {
+  const standard = expectedHourGan(dayGan, hourJi);
+  if (!standard) return true;
+  if (hourGan === standard) return true;
+  // 야자시(23:00~23:59) 적용 시 일주는 오늘을 유지하고 시주만 다음 날 일간 기준을 사용한다.
+  if (hourJi === '자') {
+    const dayIdx = CHEONGAN.indexOf(dayGan);
+    if (dayIdx >= 0) {
+      const nextDayGan = CHEONGAN[(dayIdx + 1) % CHEONGAN.length];
+      if (hourGan === expectedHourGan(nextDayGan, hourJi)) return true;
+    }
+  }
+  return false;
+}
+
 function validateNatalPillars(pillars) {
   const errors = [];
   ['year', 'month', 'day'].forEach((key) => {
@@ -331,13 +346,11 @@ function validateNatalPillars(pillars) {
     );
   }
 
-  if (hourHasGan) {
+  if (hourHasGan && !isValidHourGanForDay(pillars.day.gan, pillars.hour.gan, pillars.hour.ji)) {
     const hourGan = expectedHourGan(pillars.day.gan, pillars.hour.ji);
-    if (hourGan && pillars.hour.gan !== hourGan) {
-      errors.push(
-        `일간 ${pillars.day.gan}·시지 ${pillars.hour.ji}의 시간은 ${hourGan}이어야 합니다.`
-      );
-    }
+    errors.push(
+      `일간 ${pillars.day.gan}·시지 ${pillars.hour.ji}의 시간은 ${hourGan}이어야 합니다.`
+    );
   }
 
   return errors;
@@ -373,8 +386,8 @@ function resolveWonjinTarget(yearGan, yearJi, gender) {
 }
 
 /**
- * 근거를 보존하는 원국 신살 상세 계산.
- * options.gender: 'male' | 'female' (원진살 계산에 필요)
+- 근거를 보존하는 원국 신살 상세 계산.
+- options.gender: 'male' | 'female' (원진살 계산에 필요)
  */
 export function getSinsalDetailed(
   yearGan, yearJi, monthGan, monthJi, dayGan, dayJi, hourGan, hourJi,
@@ -471,9 +484,9 @@ export function getSinsalDetailed(
   });
 
   /*
-   * 천주록은 식신 천간과 그 건록 지지가 원국 전체에 모두 보이면 성립한다.
-   * 같은 기둥의 가상 간지(예: 丙巳)를 요구하지 않으며, 조건을 실제로
-   * 구성한 모든 기둥에 근거를 표시한다.
+- 천주록은 식신 천간과 그 건록 지지가 원국 전체에 모두 보이면 성립한다.
+- 같은 기둥의 가상 간지(예: 丙巳)를 요구하지 않으며, 조건을 실제로
+- 구성한 모든 기둥에 근거를 표시한다.
    */
   const cheonju = CHEONJU_COMPONENTS_BY_DAY_GAN[dayGan];
   if (cheonju) {
@@ -585,9 +598,9 @@ export function getSinsalDetailed(
 }
 
 /**
- * 기존 화면과의 호환 함수.
- * 반환값은 이전처럼 { year: string[], month: string[], day: string[], hour: string[] }이다.
- * 12신살이 연지·일지 양쪽에서 중복되어도 이름 배열에서는 한 번만 표시한다.
+- 기존 화면과의 호환 함수.
+- 반환값은 이전처럼 { year: string[], month: string[], day: string[], hour: string[] }이다.
+- 12신살이 연지·일지 양쪽에서 중복되어도 이름 배열에서는 한 번만 표시한다.
  */
 export function getSinsal(
   yearGan, yearJi, monthGan, monthJi, dayGan, dayJi, hourGan, hourJi,
@@ -606,14 +619,14 @@ export function getSinsal(
 }
 
 /**
- * 대운·세운·월운·일진의 간지와 원국 사이에서 새로 성립하는 신살 계산.
+- 대운·세운·월운·일진의 간지와 원국 사이에서 새로 성립하는 신살 계산.
  *
- * saju 형식:
- * {
- *   yearGan, yearJi, monthGan?, monthJi, dayGan, dayJi, hourGan?, hourJi?,
- *   gender?: 'male' | 'female'
- * }
- * target 형식: { gan, ji, type?: 'daeun'|'seun'|'wolun'|'iljin' }
+- saju 형식:
+- {
+-   yearGan, yearJi, monthGan?, monthJi, dayGan, dayJi, hourGan?, hourJi?,
+-   gender?: 'male' | 'female'
+- }
+- target 형식: { gan, ji, type?: 'daeun'|'seun'|'wolun'|'iljin' }
  */
 export function getTransitSinsal(saju, target) {
   const yearGan = saju?.yearGan;
@@ -655,8 +668,8 @@ export function getTransitSinsal(saju, target) {
     if (!isValidGanji(saju?.hourGan, saju?.hourJi)) {
       natalCoreErrors.push(`원국 hour 기둥 ${`${saju?.hourGan || ''}${saju?.hourJi || ''}`}은 실제 60갑자가 아닙니다.`);
     }
-    const requiredHourGan = expectedHourGan(dayGan, saju?.hourJi);
-    if (requiredHourGan && saju?.hourGan !== requiredHourGan) {
+    if (!isValidHourGanForDay(dayGan, saju?.hourGan, saju?.hourJi)) {
+      const requiredHourGan = expectedHourGan(dayGan, saju?.hourJi);
       natalCoreErrors.push(`일간 ${dayGan}·시지 ${saju?.hourJi}의 시간은 ${requiredHourGan}이어야 합니다.`);
     }
   }

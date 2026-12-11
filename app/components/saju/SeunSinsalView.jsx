@@ -42,7 +42,6 @@ function Row({ children, style }) {
 function Cell({ children, style, isCurrent }) {
   return (
     <div style={{
-      // 💡 아래처럼 flex: 1 과 minWidth: '48px' 로 변경해 주세요!
       flex: 1, minWidth: '72px', textAlign: 'center', padding: '10px 5px', fontSize: 17,
       background: isCurrent ? '#eef2ff' : 'transparent', ...style
     }}>
@@ -51,7 +50,6 @@ function Cell({ children, style, isCurrent }) {
   );
 }
 
-// 👇 1. 방금 복사하신 지지 십성 변환기가 이 자리에 들어갑니다.
 function getJiSipseong(dayGan, ji) {
   const jiToGan = {
     '자': '계', '축': '기', '인': '갑', '묘': '을',
@@ -62,17 +60,10 @@ function getJiSipseong(dayGan, ji) {
   return convertedGan ? getSipseong(dayGan, convertedGan) : '';
 }
 
-
-
-// 💡 [수정] dayGan 대신 saju 객체 전체를 받습니다.
 export default function SeunSinsalView({ saju, birthYear }) {
-
- 
-
   const currentYear = new Date().getFullYear();
-  const startYear = currentYear - 4;
+  const startYear = currentYear - 1;
   
-  // 💡 세운 데이터를 가져온 뒤, 사주 원국을 바탕으로 신살을 덧붙입니다.
   const rawSeuns = getSeun(startYear, 10);
   const seuns = rawSeuns.map(s => {
     const sinsal = getTransitSinsalNames(
@@ -92,9 +83,7 @@ export default function SeunSinsalView({ saju, birthYear }) {
       </h2>
 
       <div style={{ overflowX: 'auto' }}>
-        {/* 💡 width: '100%' 를 추가하여, 늘어난 어항(PC화면) 크기에 맞게 꽉 채우라고 명령합니다 */}
         <div style={{ border: '1px solid #e1e8f2', borderRadius: 12, overflow: 'hidden', minWidth: 'max-content', width: '100%' }}>
-
 
           <Row style={{ background: '#f4f7fc' }}>
             {seuns.map((s, i) => {
@@ -126,7 +115,6 @@ export default function SeunSinsalView({ saju, birthYear }) {
             ))}
           </Row>
 
-          
           <Row>
             {seuns.map((s, i) => (
               <Cell key={i} isCurrent={s.year === currentYear}>
@@ -135,7 +123,6 @@ export default function SeunSinsalView({ saju, birthYear }) {
             ))}
           </Row>
 
-          {/* 👇👇👇 💡 [여기에 새로 추가!] 아래쪽 한자(지지)의 십성 👇👇👇 */}
           <Row>
             {seuns.map((s, i) => (
               <Cell key={i} isCurrent={s.year === currentYear} style={{ color: '#555', fontSize: 17 }}>
@@ -143,18 +130,15 @@ export default function SeunSinsalView({ saju, birthYear }) {
               </Cell>
             ))}
           </Row>
-          {/* 👆👆👆 ========================================= 👆👆👆 */}
 
           <Row>
             {seuns.map((s, i) => (
-              <Cell key={i} isCurrent={s.year === currentYear} style={{ color: '#7c3aed', fontWeight: 700, fontSize: 17 }}> {/* 👈 글씨 크기 14로 키웠습니다 */}
+              <Cell key={i} isCurrent={s.year === currentYear} style={{ color: '#7c3aed', fontWeight: 700, fontSize: 17 }}>
                 {get12un(dayGan, s.ji)}
               </Cell>
             ))}
           </Row>
 
-
-          {/* 💡 [새로 추가] 세운 신살 3줄 출력 */}
           {[0, 1, 2].map(rowIdx => (
             <Row key={'sinsal'+rowIdx}>
               {seuns.map((s, i) => {
