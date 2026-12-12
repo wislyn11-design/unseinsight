@@ -287,7 +287,7 @@ function CompatibilityResult({ reading, onSave, saveStatus }) {
       <div className={styles.reading}>
         <div className={styles.readingHeading}>
           <h3>자세한 궁합 풀이</h3>
-          <p>항목을 눌러 두 사람의 기운 흐름을 자세히 살펴보세요.</p>
+          <p>항목을 눌러 두 분의 기운 흐름을 자세히 살펴보세요.</p>
         </div>
         <div className={styles.sectionList}>
           {analysis.sections.map((section, index) => (
@@ -422,7 +422,7 @@ function CompatibilityHistory({ revision, page, setPage, draft, setDraft, expand
   const entries = showDraft ? [draft, ...records] : records;
 
   return (
-    <section className={styles.panel} aria-labelledby="saved-title">
+    <section className={styles.openSection} aria-labelledby="saved-title">
       <div className={styles.panelHeading}>
         <div className={styles.panelTitleGroup}>
           <h2 id="saved-title" tabIndex={-1} ref={heading}>저장한 궁합</h2>
@@ -445,7 +445,6 @@ function CompatibilityHistory({ revision, page, setPage, draft, setDraft, expand
       )}
       {current?.records && !entries.length && (
         <div className={styles.empty}>
-          <span className={styles.emptyIcon} aria-hidden="true">✦</span>
           <p>아직 저장한 궁합이 없어요. 위에서 두 사람을 선택해 궁합을 확인해 보세요.</p>
         </div>
       )}
@@ -566,7 +565,6 @@ export default function CompatibilityPage() {
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState(null);
   const [notice, setNotice] = useState("");
-  const [testNotice, setTestNotice] = useState("");
   const formSection = useRef(null);
   const deleteTriggerRef = useRef(null);
   const editTriggerRef = useRef(null);
@@ -733,34 +731,6 @@ export default function CompatibilityPage() {
     return true;
   }
 
-  // 테스트 기간용: 저장한 궁합 결과만 모두 지우고 처음부터 다시 볼 수 있게 한다.
-  async function clearReadings() {
-    if (busy || draft?.saveStatus?.state === "saving") return;
-    if (!window.confirm("저장한 궁합 결과를 모두 삭제할까요?\n등록한 사람 목록은 그대로 남아요.")) return;
-    const epoch = accountEpoch.current;
-    setBusy(true);
-    setTestNotice("");
-    try {
-      if (peopleStatus.state === "ready") {
-        const response = await fetch(`${compatibilityHistoryEndpoint}?all=1`, { method: "DELETE" });
-        const data = await readCompatibilityResponse(response, "저장한 궁합을 삭제하지 못했어요.");
-        if (!data?.deleted) throw new Error("저장한 궁합 삭제가 확인되지 않았어요.");
-      }
-      if (epoch !== accountEpoch.current) return;
-      setGuestReadings([]);
-      setDraft(null);
-      setExpanded(null);
-      setOutcome(null);
-      setHistoryPage(0);
-      setHistoryRevision(value => value + 1);
-      setTestNotice("저장한 궁합을 모두 삭제했어요. 사람을 골라 궁합을 다시 볼 수 있어요.");
-    } catch (error) {
-      if (epoch === accountEpoch.current) setTestNotice(error.message);
-    } finally {
-      if (epoch === accountEpoch.current) setBusy(false);
-    }
-  }
-
   async function showCompatibility() {
     if (!anchor || !person || busy || draft?.saveStatus?.state === "saving") return;
     const epoch = accountEpoch.current;
@@ -836,20 +806,9 @@ export default function CompatibilityPage() {
     <main className={styles.page}>
       <div className={styles.wrap}>
         <header className={styles.header}>
-          <span className={styles.eyebrow}>두 사람의 기운 비교</span>
           <h1>궁합</h1>
           <p>사주를 등록하고, 두 사람이 서로에게 어떤 힘과 인연이 되는지 정통 명리로 살펴보세요.</p>
         </header>
-
-        {view === "basic" && peopleStatus.state !== "loading" && (
-          <div className={styles.testBar} role="group" aria-label="테스트용 관리">
-            <p><span className={styles.testTag}>테스트용</span>저장한 궁합을 모두 지우고 처음부터 다시 볼 수 있어요.</p>
-            <button type="button" className={styles.danger} disabled={busy} onClick={clearReadings}>
-              {busy ? "처리 중…" : "저장한 궁합 모두 삭제"}
-            </button>
-            {testNotice && <p className={styles.testNotice} role="status">{testNotice}</p>}
-          </div>
-        )}
 
         <nav id="compatibility-menu" className={styles.subnav} aria-label="궁합 메뉴">
           {COMPATIBILITY_VIEWS.map(item => (
@@ -860,7 +819,7 @@ export default function CompatibilityPage() {
         </nav>
 
         {view !== "basic" && (
-          <section className={styles.panel} aria-labelledby="planned-title">
+          <section className={styles.openSection} aria-labelledby="planned-title">
             <div className={styles.panelTitleGroup}>
               <h2 id="planned-title">{currentView.label}</h2>
               <span className={styles.badge}>준비 중</span>
@@ -870,11 +829,11 @@ export default function CompatibilityPage() {
         )}
 
         <div hidden={view !== "basic"}>
+          {/* 사주 입력: 깔끔한 박스 형태 유지 */}
           <section
-            className={styles.panel}
+            className={styles.inputPanel}
             aria-labelledby="birth-title"
             ref={formSection}
-            data-variant="input"
             data-editing={Boolean(editing)}
           >
             <div className={styles.panelHeading}>
@@ -912,7 +871,8 @@ export default function CompatibilityPage() {
             />
           </section>
 
-          <section className={styles.panel} aria-labelledby="choose-title" data-variant="people">
+          {/* 궁합 볼 사람 선택: 외곽 박스 없이 가로 전체 넓게 배치 */}
+          <section className={styles.openSection} aria-labelledby="choose-title">
             <div className={styles.panelHeading}>
               <div className={styles.panelTitleGroup}>
                 <h2 id="choose-title">궁합 볼 사람 선택</h2>
@@ -1006,7 +966,6 @@ export default function CompatibilityPage() {
               </ol>
             ) : (
               <div className={styles.empty}>
-                <span className={styles.emptyIcon} aria-hidden="true">＋</span>
                 <p>위에서 사주를 추가하면 여기에 사람 카드가 나타납니다.</p>
               </div>
             )}
@@ -1027,7 +986,7 @@ export default function CompatibilityPage() {
                       <span className={styles.chipRemove} aria-hidden="true">×</span>
                     </button>
                   ) : (
-                    <span className={styles.slotPlaceholder}>첫 번째 사람</span>
+                    <span className={styles.slotPlaceholder}>첫 번째 사람 선택</span>
                   )}
                   <span className={styles.pairHeart} aria-hidden="true">♥</span>
                   {pair[1] ? (
@@ -1042,7 +1001,7 @@ export default function CompatibilityPage() {
                       <span className={styles.chipRemove} aria-hidden="true">×</span>
                     </button>
                   ) : (
-                    <span className={styles.slotPlaceholder}>두 번째 사람</span>
+                    <span className={styles.slotPlaceholder}>두 번째 사람 선택</span>
                   )}
                 </div>
               </div>
@@ -1053,9 +1012,7 @@ export default function CompatibilityPage() {
                 disabled={!anchor || !person || Boolean(editing) || busy || draft?.saveStatus?.state === "saving"}
                 onClick={showCompatibility}
               >
-                <span className={styles.sparkle} aria-hidden="true">✦</span>
-                {isGeneratingReading ? "궁합 풀이 작성 중…" : "궁합 보기"}
-                <span aria-hidden="true">→</span>
+                {isGeneratingReading ? "궁합 풀이 작성 중…" : "궁합 보기 →"}
               </button>
             </div>
 
