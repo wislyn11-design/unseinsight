@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { ArrowRight, Clock, Check } from "lucide-react";
 
 // 1. 공통 토글 버튼 컴포넌트 (디자인 유지)
@@ -37,20 +37,8 @@ function Field({ label, children }) {
 const inputCls =
   "w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm font-medium text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary focus:ring-2 focus:ring-primary/15";
 
-function getAccountDisplayName(user) {
-  if (!user) return "";
-
-  return (
-    user.user_metadata?.full_name ||
-    user.user_metadata?.name ||
-    user.user_metadata?.nickname ||
-    user.email?.split("@")[0] ||
-    "사용자"
-  );
-}
-
 // 3. 메인 사주 폼 컴포넌트
-export function SajuForm({ currentUser, onSubmitData }) {
+export function SajuForm({ onSubmitData }) {
   const [profileName, setProfileName] = useState("");
   const [gender, setGender] = useState("male");
   const [calendar, setCalendar] = useState("solar");
@@ -61,10 +49,9 @@ export function SajuForm({ currentUser, onSubmitData }) {
   const [time, setTime] = useState("");
   const [applyYaja, setApplyYaja] = useState(false);
 
-  const autoFilledNameRef = useRef("");
-  const previousUserIdRef = useRef(null);
-  const accountDisplayName = getAccountDisplayName(currentUser);
-  const currentUserId = currentUser?.id ?? null;
+  const monthInputRef = useRef(null);
+  const dayInputRef = useRef(null);
+  const timeInputRef = useRef(null);
 
   const toggleLeapMonth = () => {
     if (isLeap) {
@@ -75,26 +62,39 @@ export function SajuForm({ currentUser, onSubmitData }) {
     }
   };
 
-  // 로그인한 사용자가 처음 들어오면 본인 이름을 자동 입력합니다.
-  // 사용자가 직접 수정한 이름은 로그인 상태가 갱신되어도 덮어쓰지 않습니다.
-  useEffect(() => {
-    const previousUserId = previousUserIdRef.current;
-
-    if (currentUserId) {
-      setProfileName((currentName) => {
-        if (!currentName.trim() || currentName === autoFilledNameRef.current) {
-          autoFilledNameRef.current = accountDisplayName;
-          return accountDisplayName;
-        }
-        return currentName;
-      });
-    } else if (previousUserId) {
-      setProfileName("");
-      autoFilledNameRef.current = "";
+  // 년(4자리) 입력 완료 시 월로 자동 이동
+  const handleYearChange = (e) => {
+    const digits = e.target.value.replace(/\D/g, "").slice(0, 4);
+    setYear(digits);
+    if (digits.length === 4) {
+      monthInputRef.current?.focus();
     }
+  };
 
-    previousUserIdRef.current = currentUserId;
-  }, [accountDisplayName, currentUserId]);
+  // 월(2자리 또는 2~9 한 자리) 입력 완료 시 일로 자동 이동
+  const handleMonthChange = (e) => {
+    const digits = e.target.value.replace(/\D/g, "").slice(0, 2);
+    setMonth(digits);
+    if (digits.length === 2 || (digits.length === 1 && Number(digits) >= 2)) {
+      dayInputRef.current?.focus();
+    }
+  };
+
+  // 일(2자리 또는 4~9 한 자리) 입력 완료 시 태어난 시간으로 자동 이동
+  const handleDayChange = (e) => {
+    const digits = e.target.value.replace(/\D/g, "").slice(0, 2);
+    setDay(digits);
+    if (digits.length === 2 || (digits.length === 1 && Number(digits) >= 4)) {
+      timeInputRef.current?.focus();
+    }
+  };
+
+  const handleAdvanceOnEnter = (e, currentValue, nextRef) => {
+    if (e.key === "Enter" && currentValue.trim()) {
+      e.preventDefault();
+      nextRef.current?.focus();
+    }
+  };
 
   // 폼 제출(사주 풀이 시작하기 버튼 클릭) 시 실행되는 함수
   const handleSubmit = (e) => {
@@ -199,16 +199,14 @@ export function SajuForm({ currentUser, onSubmitData }) {
             className={inputCls}
             placeholder="이름 또는 별명을 입력해 주세요"
             aria-label="사주를 볼 분의 이름"
-            autoComplete="name"
+            autoComplete="off"
             maxLength={50}
             value={profileName}
             onChange={(e) => setProfileName(e.target.value)}
           />
         </Field>
         <p className="mt-2 px-1 text-xs leading-5 text-muted-foreground">
-          {currentUser
-            ? "로그인 계정의 이름을 자동으로 입력했습니다. 필요하면 수정할 수 있어요."
-            : "실명이 부담스러우면 별명을 입력해도 괜찮아요."}
+          실명이 부담스러우면 별명을 입력해도 괜찮아요.
         </p>
       </div>
 
@@ -255,28 +253,39 @@ export function SajuForm({ currentUser, onSubmitData }) {
         <Field label="생년월일">
           <div className="grid grid-cols-3 gap-2">
             <input
-              type="number"
+              type="text"
+              inputMode="numeric"
+              maxLength={4}
               className={inputCls}
               placeholder="1978"
               aria-label="년"
               value={year}
-              onChange={(e) => setYear(e.target.value)}
+              onChange={handleYearChange}
+              onKeyDown={(e) => handleAdvanceOnEnter(e, year, monthInputRef)}
             />
             <input
-              type="number"
+              ref={monthInputRef}
+              type="text"
+              inputMode="numeric"
+              maxLength={2}
               className={inputCls}
               placeholder="05"
               aria-label="월"
               value={month}
-              onChange={(e) => setMonth(e.target.value)}
+              onChange={handleMonthChange}
+              onKeyDown={(e) => handleAdvanceOnEnter(e, month, dayInputRef)}
             />
             <input
-              type="number"
+              ref={dayInputRef}
+              type="text"
+              inputMode="numeric"
+              maxLength={2}
               className={inputCls}
               placeholder="21"
               aria-label="일"
               value={day}
-              onChange={(e) => setDay(e.target.value)}
+              onChange={handleDayChange}
+              onKeyDown={(e) => handleAdvanceOnEnter(e, day, timeInputRef)}
             />
           </div>
         </Field>
@@ -290,6 +299,7 @@ export function SajuForm({ currentUser, onSubmitData }) {
               aria-hidden="true"
             />
             <input
+              ref={timeInputRef}
               type="text"
               maxLength={4}
               className={`${inputCls} pl-10`}

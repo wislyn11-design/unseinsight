@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import {
   createStoredSajuChart,
@@ -51,6 +52,8 @@ export function ManseryeokResult({
   onReset,
   onRequireLogin,
 }) {
+  const router = useRouter();
+
   // 만세력을 유지한 채 우측 슬라이드 상담 창으로 사주풀이를 띄우는 상태
   const [readingOpen, setReadingOpen] = useState(false);
   const [readingExpanded, setReadingExpanded] = useState(false);
@@ -67,11 +70,21 @@ export function ManseryeokResult({
 
   const savedChartKeyRef = useRef("");
   const chartSavePromiseRef = useRef(null);
+  const savedChartCompletedRef = useRef(false);
   const redirectedRef = useRef(false);
   const [chartSaving, setChartSaving] = useState(false);
   const [chartSaveError, setChartSaveError] = useState("");
   const [chartSaveNotice, setChartSaveNotice] = useState("");
   const destination = useMemo(() => safeNextPath(nextPath), [nextPath]);
+
+  // 홈페이지 경로 미리 로드하여 클릭 즉시 전환되도록 준비
+  useEffect(() => {
+    if (!saju) return;
+    router.prefetch("/home");
+    if (destination && destination !== "/home") {
+      router.prefetch(destination);
+    }
+  }, [saju, destination, router]);
 
   // ESC 키로 사주풀이 슬라이드 창 닫기
   useEffect(() => {
@@ -162,6 +175,7 @@ export function ManseryeokResult({
 
     if (savedChartKeyRef.current === chartKey) return;
     savedChartKeyRef.current = chartKey;
+    savedChartCompletedRef.current = false;
 
     const saveCalculatedChart = async () => {
       try {
@@ -180,17 +194,21 @@ export function ManseryeokResult({
         const saveResult = await savePromise;
 
         if (!saveResult.saved) {
+          chartSavePromiseRef.current = null;
           setChartSaveNotice("로그인 상태를 확인하지 못했습니다. 다시 로그인해 주세요.");
           return;
         }
 
+        savedChartCompletedRef.current = true;
+
         if (destination !== "/home" && !redirectedRef.current) {
           redirectedRef.current = true;
-          window.location.replace(destination);
+          router.replace(destination);
         }
       } catch (saveError) {
         savedChartKeyRef.current = "";
         chartSavePromiseRef.current = null;
+        savedChartCompletedRef.current = false;
         setChartSaveError(
           saveError instanceof Error
             ? saveError.message
@@ -203,7 +221,7 @@ export function ManseryeokResult({
     };
 
     void saveCalculatedChart();
-  }, [saju, data, currentUser, destination]);
+  }, [saju, data, currentUser, destination, router]);
 
   const handleAiRequest = useCallback(async () => {
     if (!enrichedSaju) return;
@@ -260,7 +278,6 @@ export function ManseryeokResult({
         : destination;
 
     try {
-      setChartSaving(true);
       setChartSaveError("");
       setChartSaveNotice("");
 
@@ -278,18 +295,29 @@ export function ManseryeokResult({
         return;
       }
 
-      const saveResult = await persistActiveSajuChart(entry);
+      // 이미 백그라운드 저장이 끝난 상태라면 중복 네트워크 호출 없이 즉시 이동
+      if (!savedChartCompletedRef.current) {
+        setChartSaving(true);
+        const savePromise =
+          chartSavePromiseRef.current || persistActiveSajuChart(entry);
+        chartSavePromiseRef.current = savePromise;
+        const saveResult = await savePromise;
 
-      if (!saveResult.saved) {
-        savePendingFortunePath(target);
-        setChartSaveNotice("로그인 상태를 확인하지 못했습니다. 다시 로그인해 주세요.");
-        onRequireLogin?.();
-        return;
+        if (!saveResult.saved) {
+          chartSavePromiseRef.current = null;
+          savePendingFortunePath(target);
+          setChartSaveNotice("로그인 상태를 확인하지 못했습니다. 다시 로그인해 주세요.");
+          onRequireLogin?.();
+          return;
+        }
+
+        savedChartCompletedRef.current = true;
       }
 
-      window.location.assign(target);
+      router.push(target);
     } catch (saveError) {
       chartSavePromiseRef.current = null;
+      savedChartCompletedRef.current = false;
       setChartSaveError(
         saveError instanceof Error
           ? saveError.message
@@ -350,7 +378,7 @@ export function ManseryeokResult({
               onClick={() => handleGoHome("/home")}
               className="min-h-11 rounded-xl border border-[#cdd8ed] bg-white px-4 py-2.5 text-sm font-bold text-[#152849] transition hover:bg-[#f4f7fc] disabled:opacity-50"
             >
-              홈페이지
+              {chartSaving ? "이동 중…" : "홈페이지"}
             </button>
             <button
               ref={readingTriggerRef}
@@ -395,7 +423,7 @@ export function ManseryeokResult({
         </div>
       </section>
 
-      {/* 우측 하단 빠른 열기 플로팅 버튼 (스크롤을 내려 대운·세운을 보다가도 바로 사주풀이 열기) */}
+      {/* 우측 하단 빠른 열기 플로팅 버튼 */}
       {!readingOpen && (
         <button
           type="button"
@@ -417,13 +445,11 @@ export function ManseryeokResult({
           readingOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
         ].join(" ")}
       >
-        {/* 배경 딤 (만세력이 은은하게 비쳐 보임 — 클릭하면 닫힘) */}
         <div
           onClick={closeReadingDrawer}
           className="absolute inset-0 bg-[#0f1d3a]/30 backdrop-blur-[1.5px]"
         />
 
-        {/* 슬라이드 패널 (모바일: 하단 시트 / PC: 우측 슬라이드 창) */}
         <div
           className={[
             "absolute bottom-0 right-0 flex h-[93dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-[#f5f7fc] shadow-2xl transition-all duration-300 ease-out sm:top-0 sm:h-full sm:rounded-l-3xl sm:rounded-tr-none",
