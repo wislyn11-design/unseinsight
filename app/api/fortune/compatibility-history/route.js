@@ -4,6 +4,10 @@ import {
   compatibilityDuplicateMessage, normalizeCompatibilityPair, normalizeCompatibilityPerson,
   normalizeSavedCompatibility, validCompatibilityPersonId,
 } from "@/app/lib/fortune/compatibility-history.js";
+import {
+  findUnifiedCompatibilityPeopleByIds,
+  listUnifiedCompatibilityPeople,
+} from "@/app/lib/fortune/unified-compatibility-people.js";
 
 const pageSize = 20;
 const table = "fortune_compatibility_readings";
@@ -71,11 +75,8 @@ export async function GET(request) {
     const { db, user } = await getContext();
     if (!user) return json({ error: "로그인한 뒤 저장한 궁합을 확인해 주세요." }, 401);
     if (isPeopleRequest(request)) {
-      const { data, error } = await db.from(peopleTable)
-        .select("id, profile").eq("user_id", user.id)
-        .order("created_at", { ascending: true }).order("id", { ascending: true });
-      if (error) throw error;
-      return json({ people: data.map(row => ({ ...row.profile, id: row.id })) });
+      const people = await listUnifiedCompatibilityPeople(db, user.id);
+      return json({ people });
     }
     const { data, error, count } = await db.from(table)
       .select("id, created_at, reading", { count: "exact" }).eq("user_id", user.id)
@@ -114,9 +115,7 @@ export async function POST(request) {
     if (checkOnly && !personIds) return json({ error: "궁합 볼 두 사람을 다시 선택해 주세요." }, 400);
     const fingerprint = personIds ? pairFingerprint(personIds) : hash(reading);
     if (personIds) {
-      const { data: people, error: peopleError } = await db.from(peopleTable).select("profile")
-        .eq("user_id", user.id).in("id", personIds);
-      if (peopleError) throw peopleError;
+      const people = await findUnifiedCompatibilityPeopleByIds(db, user.id, personIds);
       if (people.length !== 2) return json({ error: "등록된 사주 두 사람을 다시 선택해 주세요." }, 400);
 
       const existing = await findPairReading(db, user.id, fingerprint);
@@ -124,7 +123,7 @@ export async function POST(request) {
         if (!checkOnly && reading.requestId && existing.requestId === reading.requestId) return json({ saved: true });
         return duplicateResponse();
       }
-      if (await hasLegacyReading(db, user.id, people.map(({ profile }) => profile.name))) return duplicateResponse();
+      if (await hasLegacyReading(db, user.id, people.map((p) => p.name))) return duplicateResponse();
       if (checkOnly) return json({ available: true });
       if (!reading.requestId) return json({ error: "궁합 요청 번호를 확인할 수 없어요." }, 400);
     }
@@ -145,15 +144,12 @@ export async function POST(request) {
   }
 }
 
-
-// 테스트 기간용: 로그인한 사용자의 저장한 궁합 결과만 모두 지운다. 등록한 사람(사주) 목록은 지우지 않는다.
 async function deleteAllReadings() {
   try {
     const { db, user } = await getContext();
     if (!user) return json({ error: "로그인한 뒤 저장한 궁합을 삭제해 주세요." }, 401);
     const { data: deleted, error } = await db.from(table).delete().eq("user_id", user.id).select("id");
     if (error) throw error;
-    // 삭제 권한이 막혀 있으면 오류 없이 아무것도 지워지지 않을 수 있어 남은 기록을 다시 확인한다.
     const { data: remaining, error: checkError } = await db.from(table).select("id").eq("user_id", user.id).limit(1);
     if (checkError) throw checkError;
     if (remaining.length) return json({ error: "저장한 궁합이 아직 남아 있어요. 궁합 결과 삭제용 SQL을 확인해 주세요." }, 409);
@@ -175,7 +171,7 @@ export async function DELETE(request) {
     const { db, user } = await getContext();
     if (!user) return json({ error: `로그인한 뒤 ${subject}를 삭제해 주세요.` }, 401);
     const { error } = await db.from(people ? peopleTable : table).delete().eq("user_id", user.id).eq("id", id);
-    if (error) throw error;
+    if (error && !(people && ["42P01", "PGRST205"].includes(error?.code))) throw error;
     return json({ deleted: true });
   } catch (error) {
     if (!people && error?.code === "42501") return json({ error: "궁합 결과 삭제용 SQL을 Supabase에 적용해 주세요." }, 403);

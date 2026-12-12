@@ -5,11 +5,11 @@ import {
   buildCompatibilityGeminiInput, buildCompatibilityPrompt, compatibilityResponseSchema,
   CompatibilityValidationError, validateCompatibilityReading,
 } from "@/app/lib/fortune/compatibility-gemini.js";
+import { findUnifiedCompatibilityPeopleByIds } from "@/app/lib/fortune/unified-compatibility-people.js";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
 
-const peopleTable = "fortune_compatibility_people";
 const pending = new Map();
 
 class ReadingError extends Error {
@@ -48,7 +48,7 @@ async function generate(input) {
           responseSchema: compatibilityResponseSchema(),
           temperature: correction ? 0.5 : 0.7,
           maxOutputTokens: correction ? 14336 : 10240,
-          httpOptions: { timeout: Math.min(55_000, deadline - Date.now()), retryOptions: { attempts: 1 } },
+          httpOptions: { timeout: Math.min(55_000, Math.max(15_000, deadline - Date.now())), retryOptions: { attempts: 1 } },
           ...(GEMINI_MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 256 } } : {}),
         },
       });
@@ -63,7 +63,7 @@ async function generate(input) {
       console.warn("궁합 풀이 응답 검증", {
         attempt: attempt + 1, field: error?.field, finishReason: response.candidates?.[0]?.finishReason, message: error?.message,
       });
-      if (attempt || deadline - Date.now() < 45_000) {
+      if (attempt >= 1 || deadline - Date.now() < 25_000) {
         throw new ReadingError(502, "생성된 풀이의 형식이 맞지 않았어요. 다시 시도해 주세요.", error);
       }
       correction = error instanceof CompatibilityValidationError
@@ -89,15 +89,10 @@ export async function POST(request) {
     const { data: { user } } = await db.auth.getUser();
     if (!user) return json({ error: "로그인한 뒤 궁합 풀이를 볼 수 있어요." }, 401);
 
-    const { data: rows, error } = await db.from(peopleTable).select("id, profile")
-      .eq("user_id", user.id).in("id", [anchorId, personId]);
-    if (error) throw error;
-    const find = id => rows.find(row => row.id.toLowerCase() === id);
-    const anchorRow = find(anchorId);
-    const personRow = find(personId);
-    if (!anchorRow || !personRow) return json({ error: "등록된 사주 두 사람을 다시 선택해 주세요." }, 400);
-    const anchor = { ...anchorRow.profile, id: anchorRow.id };
-    const person = { ...personRow.profile, id: personRow.id };
+    const people = await findUnifiedCompatibilityPeopleByIds(db, user.id, [anchorId, personId]);
+    const anchor = people.find((p) => p.id.toLowerCase() === anchorId);
+    const person = people.find((p) => p.id.toLowerCase() === personId);
+    if (!anchor || !person) return json({ error: "등록된 사주 두 사람을 다시 선택해 주세요." }, 400);
 
     // 같은 두 사람을 연달아 눌러도 Gemini는 한 번만 부른다.
     const key = `${user.id}:${anchorId}:${personId}`;

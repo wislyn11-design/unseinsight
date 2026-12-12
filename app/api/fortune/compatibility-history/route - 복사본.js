@@ -146,9 +146,29 @@ export async function POST(request) {
 }
 
 
+// 테스트 기간용: 로그인한 사용자의 저장한 궁합 결과만 모두 지운다. 등록한 사람(사주) 목록은 지우지 않는다.
+async function deleteAllReadings() {
+  try {
+    const { db, user } = await getContext();
+    if (!user) return json({ error: "로그인한 뒤 저장한 궁합을 삭제해 주세요." }, 401);
+    const { data: deleted, error } = await db.from(table).delete().eq("user_id", user.id).select("id");
+    if (error) throw error;
+    // 삭제 권한이 막혀 있으면 오류 없이 아무것도 지워지지 않을 수 있어 남은 기록을 다시 확인한다.
+    const { data: remaining, error: checkError } = await db.from(table).select("id").eq("user_id", user.id).limit(1);
+    if (checkError) throw checkError;
+    if (remaining.length) return json({ error: "저장한 궁합이 아직 남아 있어요. 궁합 결과 삭제용 SQL을 확인해 주세요." }, 409);
+    return json({ deleted: true, count: deleted.length });
+  } catch (error) {
+    if (error?.code === "42501") return json({ error: "궁합 결과 삭제용 SQL을 Supabase에 적용해 주세요." }, 403);
+    return databaseError(error, "저장한 궁합을 삭제하지 못했어요.");
+  }
+}
+
 export async function DELETE(request) {
-  const id = new URL(request.url).searchParams.get("id");
+  const params = new URL(request.url).searchParams;
+  const id = params.get("id");
   const people = isPeopleRequest(request);
+  if (!people && params.get("all") === "1") return deleteAllReadings();
   const subject = people ? "사주" : "궁합 결과";
   if (!validCompatibilityPersonId(id)) return json({ error: `삭제할 ${subject} 정보를 확인해 주세요.` }, 400);
   try {

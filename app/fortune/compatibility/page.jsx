@@ -12,6 +12,15 @@ import {
   normalizeSavedCompatibility, readCompatibilityResponse,
   compatibilityReadingEndpoint, compatibilityReasonPrefix,
 } from "../../lib/fortune/compatibility-history.js";
+import {
+  clearActiveSajuChart,
+  createStoredSajuChart,
+  deleteSajuProfile,
+  loadSajuChartById,
+  persistActiveSajuChart,
+  readActiveSajuChart,
+} from "@/app/lib/saju/chart-storage";
+import { enrichDaeunSinsal } from "@/app/lib/saju/transit-sinsal-adapter";
 import styles from "./Compatibility.module.css";
 
 const readingLoadingMessage = "두 분의 궁합 풀이를 쓰고 있어요. 30초~1분 정도 걸려요.";
@@ -46,7 +55,7 @@ async function readBirth(values) {
     body: JSON.stringify({
       year, month, day, gender, calType,
       isLeap,
-      // 기존 API의 유효한 기준 시각으로 년·월·일주를 받고 궁합에서 시주를 제외한다.
+      isLeapMonth: isLeap,
       hour: unknownTime ? 12 : Number(time.slice(0, 2)),
       hourInput: unknownTime ? "" : time.replace(":", ""),
       yajasi,
@@ -57,9 +66,13 @@ async function readBirth(values) {
     throw new Error("만세력을 불러오지 못했습니다. 입력한 생년월일과 윤달 여부를 확인해 주세요.");
   }
   return {
-    id: crypto.randomUUID(), name, gender, relation: values.get("relation"),
+    id: crypto.randomUUID(),
+    name,
+    gender,
+    relation: values.get("relation"),
     birth: { date: String(values.get("birthDate")), calType, time, unknownTime, isLeap, yajasi },
     chart: { ...result, unknownTime },
+    rawSaju: result.saju,
   };
 }
 
@@ -626,20 +639,78 @@ export default function CompatibilityPage() {
     const epoch = accountEpoch.current;
     const normalized = normalizeCompatibilityPerson({ ...entry, id: editing?.id ?? entry.id });
     if (!normalized) throw new Error("저장할 사주 정보를 확인해 주세요.");
+
     if (peopleStatus.state === "ready") {
-      const response = await fetch(compatibilityPeopleEndpoint, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(normalized),
+      // 로그인 상태: 통합 사주 보관함(birth_profiles + saju_charts)에 전체 만세력으로 저장
+      const [year, month, day] = entry.birth.date.split("-");
+      const hourInput = entry.birth.unknownTime ? "" : entry.birth.time.replace(":", "");
+      const enrichedChart = enrichDaeunSinsal(entry.rawSaju, entry.gender);
+      const isSelf = entry.relation === "본인";
+      const isChild = !isSelf && entry.relation === "자녀";
+      const isLegacyEdit = editing?.source === "legacy";
+
+      const stored = createStoredSajuChart(enrichedChart, {
+        ...(editing && !isLegacyEdit ? { birthProfileId: editing.id } : {}),
+        profileName: entry.name,
+        relationship: isSelf ? "self" : "other",
+        relationLabel: entry.relation,
+        profileKind: isChild ? "child" : "person",
+        isSelf,
+        gender: entry.gender,
+        calType: entry.birth.calType,
+        year,
+        month,
+        day,
+        hourInput,
+        isLeap: entry.birth.isLeap,
+        yajasi: entry.birth.yajasi,
       });
-      const data = await readCompatibilityResponse(response, "사주를 저장하지 못했어요.");
-      if (data?.person?.id !== normalized.id) throw new Error("사주 저장이 확인되지 않았어요. 새 저장 API를 확인해 주세요.");
+
+      const saved = await persistActiveSajuChart(stored, { makeActive: false });
+      if (!saved.saved || !saved.birthProfileId) {
+        throw new Error("로그인 상태를 확인하지 못했어요. 다시 로그인해 주세요.");
+      }
+
+      // 기존 궁합 전용(legacy) 인물을 수정 저장한 경우 통합 보관함으로 이관 후 구 레코드 정리
+      if (isLegacyEdit && editing?.id) {
+        await fetch(`${compatibilityPeopleEndpoint}&id=${encodeURIComponent(editing.id)}`, {
+          method: "DELETE",
+        }).catch(() => {});
+      }
+
+      if (epoch !== accountEpoch.current) return;
+
+      const savedPerson = { ...normalized, id: saved.birthProfileId, source: "vault" };
+      setEntries(items => {
+        if (editing) {
+          const withoutOld = items.filter(item => item.id !== editing.id && item.id !== savedPerson.id);
+          return [...withoutOld, savedPerson];
+        }
+        const exists = items.some(item => item.id === savedPerson.id);
+        return exists
+          ? items.map(item => (item.id === savedPerson.id ? savedPerson : item))
+          : [...items, savedPerson];
+      });
+
+      if (editing && editing.id !== savedPerson.id && selectedIds.includes(editing.id)) {
+        setSelectedIds(ids => ids.map(id => (id === editing.id ? savedPerson.id : id)));
+      }
+
+      setNotice(
+        editing
+          ? saved.birthChanged
+            ? `${entry.name}님의 출생정보를 통합 사주 보관함에 수정했어요.`
+            : `${entry.name}님의 이름·관계 정보를 통합 사주 보관함에 수정했어요.`
+          : `${entry.name}님의 사주를 통합 사주 보관함에 추가했어요. 만세력과 다른 운세 서비스에서도 바로 이용할 수 있어요.`,
+      );
+    } else {
+      if (epoch !== accountEpoch.current) return;
+      setEntries(items => editing
+        ? items.map(item => item.id === editing.id ? normalized : item)
+        : [...items, normalized]);
+      setNotice(`${entry.name}님의 사주를 이 화면에만 추가했어요. 계속 보관하려면 로그인해 주세요.`);
     }
-    if (epoch !== accountEpoch.current) return;
-    setEntries(items => editing
-      ? items.map(item => item.id === editing.id ? normalized : item)
-      : [...items, normalized]);
-    setNotice(peopleStatus.state === "ready"
-      ? `${entry.name}님의 사주를 계정에 저장했어요.`
-      : `${entry.name}님의 사주를 이 화면에만 추가했어요. 계속 보관하려면 로그인해 주세요.`);
+
     if (editing && selectedIds.includes(editing.id)) setOutcome(null);
     setEditing(null);
     setFormVersion(version => version + 1);
@@ -680,9 +751,23 @@ export default function CompatibilityPage() {
     setBusy(true);
     try {
       if (peopleStatus.state === "ready") {
-        const response = await fetch(`${compatibilityPeopleEndpoint}&id=${encodeURIComponent(entry.id)}`, { method: "DELETE" });
-        const data = await readCompatibilityResponse(response, "사주를 삭제하지 못했어요.");
-        if (!data?.deleted) throw new Error("사주 삭제가 확인되지 않았어요.");
+        if (entry.source === "legacy") {
+          const response = await fetch(`${compatibilityPeopleEndpoint}&id=${encodeURIComponent(entry.id)}`, { method: "DELETE" });
+          const data = await readCompatibilityResponse(response, "사주를 삭제하지 못했어요.");
+          if (!data?.deleted) throw new Error("사주 삭제가 확인되지 않았어요.");
+        } else {
+          const wasActive = readActiveSajuChart()?.birthProfileId === entry.id;
+          const { nextChartId } = await deleteSajuProfile(entry.id);
+          // 혹시 구 궁합 테이블에 같은 ID가 남아있다면 함께 정리
+          await fetch(`${compatibilityPeopleEndpoint}&id=${encodeURIComponent(entry.id)}`, { method: "DELETE" }).catch(() => {});
+          if (wasActive) {
+            if (nextChartId) {
+              await loadSajuChartById(nextChartId, { makeActive: true }).catch(() => clearActiveSajuChart());
+            } else {
+              clearActiveSajuChart();
+            }
+          }
+        }
       }
     } catch (error) {
       if (epoch === accountEpoch.current) setNotice(error.message);
@@ -755,7 +840,6 @@ export default function CompatibilityPage() {
       const names = [anchor.name, person.name];
       let analysis;
       if (signedIn) {
-        // 로그인한 경우: 서버가 저장된 두 사람의 만세력으로 다시 계산하고 Gemini가 풀이를 쓴다.
         setNotice(readingLoadingMessage);
         const response = await fetch(compatibilityReadingEndpoint, {
           method: "POST", headers: { "Content-Type": "application/json" },
@@ -766,7 +850,6 @@ export default function CompatibilityPage() {
         if (epoch !== accountEpoch.current) return;
         analysis = data.analysis;
       } else {
-        // 로그인하지 않은 경우: 저장된 사람이 없어 기존 기본 풀이를 보여 준다.
         analysis = analyzeCompatibility(anchor.chart, person.chart, {
           relationType: anchor.relation === "본인" ? person.relation : undefined,
           names,
@@ -807,7 +890,7 @@ export default function CompatibilityPage() {
       <div className={styles.wrap}>
         <header className={styles.header}>
           <h1>궁합</h1>
-          <p>사주를 등록하고, 두 사람이 서로에게 어떤 힘과 인연이 되는지 정통 명리로 살펴보세요.</p>
+          <p>만세력에 등록한 사주 보관함에서 두 사람을 골라, 서로에게 어떤 힘과 인연이 되는지 정통 명리로 살펴보세요.</p>
         </header>
 
         <nav id="compatibility-menu" className={styles.subnav} aria-label="궁합 메뉴">
@@ -829,7 +912,7 @@ export default function CompatibilityPage() {
         )}
 
         <div hidden={view !== "basic"}>
-          {/* 사주 입력: 깔끔한 박스 형태 유지 */}
+          {/* 사주 입력: 통합 사주 보관함과 공유 */}
           <section
             className={styles.inputPanel}
             aria-labelledby="birth-title"
@@ -842,7 +925,12 @@ export default function CompatibilityPage() {
                 {editing && <span className={styles.editingBadge}>수정 중</span>}
               </div>
             </div>
-            {peopleStatus.state === "loading" && <p className={styles.saveStatus} role="status">사주 목록을 불러오는 중이에요…</p>}
+            {peopleStatus.state === "loading" && <p className={styles.saveStatus} role="status">사주 보관함을 불러오는 중이에요…</p>}
+            {peopleStatus.state === "ready" && (
+              <p className={styles.saveStatus}>
+                여기서 추가·수정·삭제한 사주는 상단 만세력과 모든 운세 서비스(사주총평·오늘의 운세·자녀운)와 함께 공유됩니다.
+              </p>
+            )}
             {peopleStatus.state === "guest" && <p className={styles.saveStatus}>로그인하면 입력한 사주와 궁합 결과를 계정에 안전하게 보관할 수 있어요.</p>}
             {peopleStatus.state === "error" && (
               <div className={styles.boardNotice}>
@@ -871,7 +959,7 @@ export default function CompatibilityPage() {
             />
           </section>
 
-          {/* 궁합 볼 사람 선택: 외곽 박스 없이 가로 전체 넓게 배치 */}
+          {/* 궁합 볼 사람 선택 */}
           <section className={styles.openSection} aria-labelledby="choose-title">
             <div className={styles.panelHeading}>
               <div className={styles.panelTitleGroup}>
@@ -880,12 +968,15 @@ export default function CompatibilityPage() {
               </div>
             </div>
             <p className={styles.instruction}>
-              궁합을 볼 <strong>두 사람의 카드</strong>를 눌러 선택해 주세요. 정보 변경이나 삭제는 각 카드 아래 버튼에서 바로 할 수 있어요.
+              궁합을 볼 <strong>두 사람의 카드</strong>를 눌러 선택해 주세요. 만세력에서 등록한 사주도 여기에 자동으로 표시됩니다.
             </p>
 
             {pendingDelete && (
               <div className={styles.confirm} role="group" aria-label="사주 삭제 확인">
-                <p><strong>{pendingDelete.name}</strong>님의 사주를 목록에서 삭제할까요?</p>
+                <p>
+                  <strong>{pendingDelete.name}</strong>님의 사주를 삭제할까요?
+                  {pendingDelete.source !== "legacy" && " 만세력 및 다른 운세 서비스의 사주 목록에서도 함께 삭제됩니다."}
+                </p>
                 <div className={styles.actions}>
                   <button
                     type="button"

@@ -2,6 +2,8 @@
 
 export const ACTIVE_SAJU_STORAGE_KEY = "unseinsight:lastSaju";
 export const ACTIVE_SAJU_CLEARED_EVENT = "unseinsight:active-saju-cleared";
+export const ACTIVE_SAJU_CHANGED_EVENT = "unseinsight:active-saju-changed";
+export const SAJU_LIST_UPDATED_EVENT = "unseinsight:saju-list-updated";
 export const PENDING_FORTUNE_PATH_STORAGE_KEY =
   "unseinsight:pendingFortunePath";
 export const SAJU_SCHEMA_VERSION = 1 as const;
@@ -12,6 +14,7 @@ export type BirthProfileInput = {
   profileKind?: "person" | "child";
   profileName: string;
   relationship: SajuRelationship;
+  relationLabel?: string;
   isSelf: boolean;
   gender: string;
   calendarType: string;
@@ -52,6 +55,25 @@ export type StoredSajuChart = {
   ownerUserId?: string;
 };
 
+export type SavedSajuSummary = {
+  birthProfileId: string;
+  chartId: string;
+  profileName: string;
+  relationship: SajuRelationship;
+  relationLabel: string;
+  isSelf: boolean;
+  isPrimary: boolean;
+  profileKind: "person" | "child";
+  gender: "male" | "female";
+  calendarType: "solar" | "lunar";
+  birthDate: string;
+  birthTime: string;
+  isLeapMonth: boolean;
+  usesEarlyRatHour: boolean;
+  dayPillar: string;
+  calculatedAt: string;
+};
+
 type LooseFormData = Record<string, unknown>;
 
 function text(value: unknown) {
@@ -67,10 +89,8 @@ function normalizeRelationship(
   isSelf: unknown,
 ): SajuRelationship {
   const normalized = text(relationship).toLowerCase();
-
-  if (normalized === "self") return "self";
+  if (normalized === "self" || normalized === "본인") return "self";
   if (normalized === "other") return "other";
-
   return bool(isSelf) ? "self" : "other";
 }
 
@@ -93,26 +113,42 @@ function profileFromForm(form: LooseFormData = {}, chart?: SajuChart): BirthProf
     ? `${year}-${month}-${day}`
     : "";
 
-  const relationship = normalizeRelationship(form.relationship, form.isSelf);
+  const relationLabel = text(form.relationLabel);
+  const relationship =
+    relationLabel === "자녀" || form.profileKind === "child"
+      ? "other"
+      : normalizeRelationship(form.relationship, form.isSelf);
 
   return {
-    ...(form.profileKind === "child" ? { profileKind: "child" as const } : {}),
+    ...(form.profileKind === "child" || relationLabel === "자녀"
+      ? { profileKind: "child" as const }
+      : {}),
     profileName: text(form.profileName || chart?.profileName) || "내 사주",
     relationship,
+    ...(relationLabel ? { relationLabel } : {}),
     isSelf: relationship === "self",
     gender: text(form.gender || chart?.gender) || "미입력",
     calendarType: text(form.calType || form.calendarType) || "양력",
     birthDate: dateFromForm || text(chart?.solarDate || chart?.lunarDate),
     birthTime: normalizeBirthTime(form.hourInput || form.birthTime || chart?.birthTime),
     isLeapMonth: bool(form.isLeap || form.isLeapMonth || chart?.lunarIsLeap),
-    usesEarlyRatHour: bool(form.isYajasi || form.useYajasi || form.usesEarlyRatHour),
+    usesEarlyRatHour: bool(
+      form.yajasi || form.isYajasi || form.useYajasi || form.usesEarlyRatHour,
+    ),
   };
 }
 
 function isChart(value: unknown): value is SajuChart {
   if (!value || typeof value !== "object") return false;
   const chart = value as Partial<SajuChart>;
-  return Boolean(chart.year?.gan && chart.year?.ji && chart.month?.gan && chart.month?.ji && chart.day?.gan && chart.day?.ji);
+  return Boolean(
+    chart.year?.gan &&
+      chart.year?.ji &&
+      chart.month?.gan &&
+      chart.month?.ji &&
+      chart.day?.gan &&
+      chart.day?.ji,
+  );
 }
 
 export function createStoredSajuChart(
@@ -135,9 +171,22 @@ export function createStoredSajuChart(
   };
 }
 
+export function notifySajuListUpdated() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event(SAJU_LIST_UPDATED_EVENT));
+}
+
 export function saveActiveSajuChart(entry: StoredSajuChart) {
   if (typeof window === "undefined") return;
   sessionStorage.setItem(ACTIVE_SAJU_STORAGE_KEY, JSON.stringify(entry));
+  window.dispatchEvent(
+    new CustomEvent(ACTIVE_SAJU_CHANGED_EVENT, {
+      detail: {
+        chartId: entry.chartId || "",
+        birthProfileId: entry.birthProfileId || "",
+      },
+    }),
+  );
 }
 
 export function clearActiveSajuChart() {
@@ -148,7 +197,6 @@ export function clearActiveSajuChart() {
 
 function safePendingPath(value: unknown) {
   if (value === "/home") return "/home";
-
   if (
     typeof value === "string" &&
     value.startsWith("/fortune/") &&
@@ -156,7 +204,6 @@ function safePendingPath(value: unknown) {
   ) {
     return value;
   }
-
   return "";
 }
 
@@ -181,7 +228,6 @@ export function clearPendingFortunePath() {
 
 export function clearActiveSajuChartIfProfile(birthProfileId: string) {
   if (typeof window === "undefined" || !birthProfileId) return;
-
   const active = readActiveSajuChart();
   if (active?.birthProfileId === birthProfileId) {
     clearActiveSajuChart();
@@ -218,7 +264,6 @@ export function readActiveSajuChart(): StoredSajuChart | null {
         },
       };
 
-      // relationship이 없던 이전 세션 데이터도 새 형식으로 자동 갱신합니다.
       if (!stored.birthProfile?.relationship) {
         saveActiveSajuChart(normalized);
       }
@@ -226,7 +271,6 @@ export function readActiveSajuChart(): StoredSajuChart | null {
       return normalized;
     }
 
-    // 이전 버전은 enrichedSaju 자체를 저장했습니다. 자동으로 새 포맷으로 감쌉니다.
     if (isChart(parsed)) {
       const migrated = createStoredSajuChart(parsed, parsed);
       saveActiveSajuChart(migrated);
@@ -241,7 +285,6 @@ export function readActiveSajuChart(): StoredSajuChart | null {
 
 type LoadActiveSajuChartOptions = {
   requirePersisted?: boolean;
-  // 로그인 직후에는 이전 브라우저 데이터 대신 현재 계정의 DB를 확인합니다.
   forceRemote?: boolean;
   requireAuthenticated?: boolean;
   signal?: AbortSignal;
@@ -260,7 +303,9 @@ export async function loadActiveSajuChart(
   }
 
   const requestedId = !options.forceRemote && hasPersistedIds ? localEntry?.chartId : "";
-  const endpoint = requestedId ? `/api/saju-charts?chartId=${encodeURIComponent(requestedId)}` : "/api/saju-charts";
+  const endpoint = requestedId
+    ? `/api/saju-charts?chartId=${encodeURIComponent(requestedId)}`
+    : "/api/saju-charts";
   const response = await fetch(endpoint, { cache: "no-store", signal: options.signal });
   options.signal?.throwIfAborted();
   if (response.status === 401) {
@@ -280,19 +325,87 @@ export async function loadActiveSajuChart(
   if (data?.success !== true) {
     throw new Error("저장된 사주 조회에 실패했습니다. 다시 시도해주세요.");
   }
-  // API가 명시적으로 빈 결과를 반환한 경우만 사주 미등록으로 처리합니다.
   if (data.entry === null) {
     clearActiveSajuChart();
     return null;
   }
   const entry = data.entry as StoredSajuChart | undefined;
-  if (!entry || !isChart(entry.chart) ||
-      (options.requirePersisted && (!entry.birthProfileId || !entry.chartId))) {
+  if (
+    !entry ||
+    !isChart(entry.chart) ||
+    (options.requirePersisted && (!entry.birthProfileId || !entry.chartId))
+  ) {
     throw new Error("저장된 사주 정보를 확인하지 못했습니다. 다시 시도해주세요.");
   }
 
   saveActiveSajuChart(entry);
   return entry;
+}
+
+/** 특정 chartId의 전체 만세력을 불러와 활성 사주로 전환합니다. */
+export async function loadSajuChartById(
+  chartId: string,
+  options: { makeActive?: boolean; signal?: AbortSignal } = {},
+): Promise<StoredSajuChart> {
+  const response = await fetch(
+    `/api/saju-charts?chartId=${encodeURIComponent(chartId)}`,
+    { cache: "no-store", signal: options.signal },
+  );
+  options.signal?.throwIfAborted();
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.success !== true || !data?.entry || !isChart(data.entry.chart)) {
+    throw new Error(data?.error || "선택한 사주의 만세력을 불러오지 못했습니다.");
+  }
+  const entry = data.entry as StoredSajuChart;
+  if (options.makeActive !== false) {
+    saveActiveSajuChart(entry);
+  }
+  return entry;
+}
+
+/** 통합 사주 보관함의 전체 목록(경량 메타데이터)을 불러옵니다. */
+export async function loadSajuChartList(
+  signal?: AbortSignal,
+): Promise<{ ownerUserId: string; items: SavedSajuSummary[] }> {
+  const response = await fetch("/api/saju-charts?view=list", {
+    cache: "no-store",
+    signal,
+  });
+  signal?.throwIfAborted();
+  if (response.status === 401) {
+    return { ownerUserId: "", items: [] };
+  }
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.success !== true || !Array.isArray(data?.items)) {
+    throw new Error(data?.error || "저장된 사주 목록을 불러오지 못했습니다.");
+  }
+  return {
+    ownerUserId: text(data.ownerUserId),
+    items: data.items as SavedSajuSummary[],
+  };
+}
+
+/** 사주 대상자를 삭제하고, 다음으로 활성화할 chartId를 반환합니다. */
+export async function deleteSajuProfile(
+  birthProfileId: string,
+  signal?: AbortSignal,
+): Promise<{ deletedBirthProfileId: string; nextChartId: string | null }> {
+  const response = await fetch("/api/saju-charts", {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ birthProfileId }),
+    signal,
+  });
+  signal?.throwIfAborted();
+  const data = await response.json().catch(() => null);
+  if (!response.ok || data?.success !== true) {
+    throw new Error(data?.error || "사주를 삭제하지 못했습니다.");
+  }
+  notifySajuListUpdated();
+  return {
+    deletedBirthProfileId: data.deletedBirthProfileId,
+    nextChartId: data.nextChartId || null,
+  };
 }
 
 export async function persistActiveSajuChart(
@@ -334,12 +447,14 @@ export async function persistActiveSajuChart(
       };
 
       if (options.makeActive !== false) saveActiveSajuChart(savedEntry);
+      notifySajuListUpdated();
 
       return {
         saved: true,
         reason: "authenticated" as const,
         birthProfileId: data.birthProfileId as string,
         chartId: data.chartId as string,
+        birthChanged: Boolean(data.birthChanged),
       };
     }
 
@@ -348,8 +463,6 @@ export async function persistActiveSajuChart(
       data?.code === "PGRST303" &&
       message.toLowerCase().includes("jwt issued at future");
 
-    // OAuth 직후 Auth와 Data API 사이에 짧은 시간 차이가 생길 수 있습니다.
-    // 이 오류에 한해서만 잠시 기다린 뒤 같은 저장 요청을 다시 보냅니다.
     if (isJwtClockSkew && attempt < retryDelays.length - 1) {
       continue;
     }
@@ -371,24 +484,42 @@ export async function loadChildSajuCharts(signal?: AbortSignal): Promise<{
   if (!response.ok || data?.success !== true) {
     throw new Error(data?.error || "저장된 자녀 사주를 불러오지 못했습니다.");
   }
-  if (!text(data.ownerUserId) || !Array.isArray(data.entries) || data.entries.some((entry: StoredSajuChart) =>
-    !entry?.chartId || !entry.birthProfileId || entry.ownerUserId !== data.ownerUserId ||
-    entry.birthProfile?.profileKind !== "child" || entry.birthProfile?.isSelf || !isChart(entry.chart))) {
+  if (
+    !text(data.ownerUserId) ||
+    !Array.isArray(data.entries) ||
+    data.entries.some(
+      (entry: StoredSajuChart) =>
+        !entry?.chartId ||
+        !entry.birthProfileId ||
+        entry.ownerUserId !== data.ownerUserId ||
+        entry.birthProfile?.profileKind !== "child" ||
+        entry.birthProfile?.isSelf ||
+        !isChart(entry.chart),
+    )
+  ) {
     throw new Error("저장된 자녀 사주 응답을 확인하지 못했습니다.");
   }
   return { ownerUserId: data.ownerUserId, entries: data.entries };
 }
 
-// OAuth 중 DB 조회가 시작되어도 이번에 입력한 결과는 별도로 보관합니다.
 export const PENDING_SAJU_LOGIN_KEY = "unseinsight:pending-saju-login:v1";
 
 export function readPendingSajuChart(): StoredSajuChart | null {
   if (typeof window === "undefined") return null;
   try {
     const saved = JSON.parse(sessionStorage.getItem(PENDING_SAJU_LOGIN_KEY) || "null");
-    if (!saved || !Number.isFinite(saved.savedAt) || Date.now() - saved.savedAt > 60 * 60 * 1000 || !isChart(saved.entry?.chart)) return null;
+    if (
+      !saved ||
+      !Number.isFinite(saved.savedAt) ||
+      Date.now() - saved.savedAt > 60 * 60 * 1000 ||
+      !isChart(saved.entry?.chart)
+    ) {
+      return null;
+    }
     return saved.entry;
-  } catch { return null; }
+  } catch {
+    return null;
+  }
 }
 
 export function clearPendingSajuChart() {
@@ -398,15 +529,36 @@ export function clearPendingSajuChart() {
 export function prepareFreeReadingLogin() {
   if (typeof window === "undefined") return;
   const form = window.history.state?.unseSajuForm;
-  const isReading = window.location.pathname === "/saju/input" && window.history.state?.unseSajuStep === "reading" && form;
-  if (!isReading) { clearPendingSajuChart(); return; }
+  const isReading =
+    window.location.pathname === "/saju/input" &&
+    window.history.state?.unseSajuStep === "reading" &&
+    form;
+  if (!isReading) {
+    clearPendingSajuChart();
+    return;
+  }
   const entry = readActiveSajuChart();
   if (!entry) throw new Error("사주 계산이 완료된 뒤 다시 로그인해주세요.");
   const expected = profileFromForm(form, entry.chart);
   for (const key of ["birthDate", "birthTime", "gender", "calendarType", "isLeapMonth"] as const) {
-    if (expected[key] !== entry.birthProfile[key]) throw new Error("현재 입력한 사주를 확인하고 있습니다. 잠시 후 다시 로그인해주세요.");
+    if (expected[key] !== entry.birthProfile[key]) {
+      throw new Error("현재 입력한 사주를 확인하고 있습니다. 잠시 후 다시 로그인해주세요.");
+    }
   }
-  // 이전 계정의 DB 식별자는 가져가지 않고 계산 결과 자체만 저장합니다.
   const { birthProfileId, chartId, ownerUserId, ...pending } = entry;
-  sessionStorage.setItem(PENDING_SAJU_LOGIN_KEY, JSON.stringify({ savedAt: Date.now(), entry: { ...pending, birthProfile: { ...pending.birthProfile, relationship: form.relationship === "other" || form.isSelf === false ? "other" : "self", isSelf: !(form.relationship === "other" || form.isSelf === false) } } }));
+  sessionStorage.setItem(
+    PENDING_SAJU_LOGIN_KEY,
+    JSON.stringify({
+      savedAt: Date.now(),
+      entry: {
+        ...pending,
+        birthProfile: {
+          ...pending.birthProfile,
+          relationship:
+            form.relationship === "other" || form.isSelf === false ? "other" : "self",
+          isSelf: !(form.relationship === "other" || form.isSelf === false),
+        },
+      },
+    }),
+  );
 }
