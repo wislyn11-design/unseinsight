@@ -198,5 +198,18 @@ export function analyzeCompatibility(personA, personB, { relationType, names: pe
     `전체 조화 추정: 오행 균형 ${percent(overall.balance)}(0~1), 온도 ${percent(overall.heat)}, 습도 ${percent(overall.moisture)}(-1~1). 월지를 참고한 간이값입니다.`,
     `서비스 척도: ${score}점 / ${reading.grade}`,
   ].join("\n");
-  return { lineStyle, complementaryElements, highlights, detailPromptData, ...reading };
+  // Gemini 풀이에 넘길 계산 결과. 새로 계산하지 않고 위에서 구한 값만 모은다.
+  const yang = person => person.pillars.reduce((sum, { gan, ji }) => sum + "갑병무경임".includes(gan) + "자인진오신술".includes(ji), 0);
+  const side = person => ({
+    pillars: displayPillars(person), day: person.day, monthBranch: person.month.ji,
+    counts: person.counts, yang: yang(person), total: person.pillars.length * 2, hourIncluded: Boolean(person.hour),
+  });
+  const chartFacts = {
+    a: side(a), b: side(b),
+    stem: { relation: stem.relation, combination: stem.combination, aToB: stem.aToB, bToA: stem.bToA },
+    branch: { tags: day.tags, facts: day.facts },
+    complement: { toA: aHelp.filled, toB: bHelp.filled, aLow: aHelp.needs, bLow: bHelp.needs },
+    climate: { balance: Number(percent(overall.balance)), heat: Number(percent(overall.heat)), moisture: Number(percent(overall.moisture)) },
+  };
+  return { lineStyle, complementaryElements, highlights, detailPromptData, chartFacts, ...reading };
 }

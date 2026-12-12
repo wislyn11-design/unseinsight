@@ -52,7 +52,11 @@ export function normalizeSavedCompatibility(input) {
   } };
 }
 
-export const compatibilityRelations = ["본인", "배우자", "연인", "자녀", "부모", "형제·자매", "친구", "기타"];
+// Gemini 풀이의 각 항목 끝 문단은 명리 근거 설명이다. 저장 형식을 바꾸지 않으려고 문단 앞에 이 표시를 붙인다.
+export const compatibilityReasonPrefix = "풀이 근거 · ";
+export const compatibilityReadingEndpoint = "/api/fortune/compatibility-reading";
+
+export const compatibilityRelations =["본인", "배우자", "연인", "자녀", "부모", "형제·자매", "친구", "기타"];
 export const compatibilityHistoryEndpoint = "/api/fortune/compatibility-history";
 export const compatibilityDuplicateMessage = "이 둘은 이미 궁합을 봤습니다. 저장한 궁합에서 확인하거나 기존 기록을 삭제한 뒤 다시 볼 수 있어요.";
 export const compatibilityPeopleEndpoint = `${compatibilityHistoryEndpoint}?kind=people`;
