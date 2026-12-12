@@ -1,7 +1,6 @@
 "use client";
 
-
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   createStoredSajuChart,
@@ -16,7 +15,6 @@ import SeunSinsalView from "./SeunSinsalView";
 import WolunSinsalView from "./WolunSinsalView";
 import AIResult from "./AIResult";
 import { enrichDaeunSinsal } from "../../lib/saju/transit-sinsal-adapter";
-
 
 function safeNextPath(value) {
   if (
@@ -53,32 +51,10 @@ export function ManseryeokResult({
   onReset,
   onRequireLogin,
 }) {
-  
-  const [view, setView] = useState("chart");
-  const previousViewRef = useRef("chart");
-  const readingScrollRef = useRef(0);
-  const chartHeadingRef = useRef(null);
-  const chartButtonRef = useRef(null);
-
-  useEffect(() => {
-    if (previousViewRef.current === view) return;
-    previousViewRef.current = view;
-    const frame = window.requestAnimationFrame(() => {
-      if (view === "chart") {
-        chartHeadingRef.current?.focus({ preventScroll: true });
-        chartHeadingRef.current?.scrollIntoView({ block: "start" });
-      } else {
-        chartButtonRef.current?.focus({ preventScroll: true });
-        window.scrollTo({ top: readingScrollRef.current, behavior: "instant" });
-      }
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [view]);
-
-  const openChart = () => {
-    readingScrollRef.current = window.scrollY;
-    setView("chart");
-  };
+  // 만세력을 유지한 채 우측 슬라이드 상담 창으로 사주풀이를 띄우는 상태
+  const [readingOpen, setReadingOpen] = useState(false);
+  const [readingExpanded, setReadingExpanded] = useState(false);
+  const readingTriggerRef = useRef(null);
 
   const [saju, setSaju] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -86,7 +62,9 @@ export function ManseryeokResult({
 
   const [aiInterpretation, setAiInterpretation] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
+  const [aiStreaming, setAiStreaming] = useState(false);
   const [aiError, setAiError] = useState(null);
+
   const savedChartKeyRef = useRef("");
   const chartSavePromiseRef = useRef(null);
   const redirectedRef = useRef(false);
@@ -94,10 +72,30 @@ export function ManseryeokResult({
   const [chartSaveError, setChartSaveError] = useState("");
   const [chartSaveNotice, setChartSaveNotice] = useState("");
   const destination = useMemo(() => safeNextPath(nextPath), [nextPath]);
+
+  // ESC 키로 사주풀이 슬라이드 창 닫기
+  useEffect(() => {
+    if (!readingOpen) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setReadingOpen(false);
+        readingTriggerRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [readingOpen]);
+
   useEffect(() => {
     const fetchSaju = async () => {
       try {
         setLoading(true);
+        setError(null);
+        setReadingOpen(false);
+        setAiInterpretation("");
+        setAiError(null);
+        setAiLoading(false);
+        setAiStreaming(false);
 
         const response = await fetch("/api/saju", {
           method: "POST",
@@ -138,11 +136,15 @@ export function ManseryeokResult({
     };
   }, [saju, data]);
 
+  const chartSessionKey = useMemo(() => {
+    if (!enrichedSaju) return "";
+    return `${enrichedSaju.profileName}:${enrichedSaju.solarDate}:${enrichedSaju.birthTime}:${enrichedSaju.gender}`;
+  }, [enrichedSaju]);
+
   useEffect(() => {
     if (!saju || !data) return;
 
     const chartKey = JSON.stringify({
-      // 같은 원국도 비회원 → 회원 전환 또는 대상자 변경 시에는 저장을 다시 확인합니다.
       userId: currentUser?.id || null,
       birthProfileId: data.birthProfileId || null,
       relationship: data.relationship || null,
@@ -169,8 +171,6 @@ export function ManseryeokResult({
         const entry = createStoredSajuChart(saju, data);
         saveActiveSajuChart(entry);
 
-        // 비로그인 사용자는 만세력 결과를 먼저 충분히 확인할 수 있게 합니다.
-        // 로그인창은 계산 직후 자동으로 열지 않고, 하단 CTA를 눌렀을 때만 엽니다.
         if (!currentUser) {
           return;
         }
@@ -184,7 +184,6 @@ export function ManseryeokResult({
           return;
         }
 
-        // 운세 서비스는 로그인 사용자의 DB chartId가 생성된 뒤에만 엽니다.
         if (destination !== "/home" && !redirectedRef.current) {
           redirectedRef.current = true;
           window.location.replace(destination);
@@ -206,9 +205,11 @@ export function ManseryeokResult({
     void saveCalculatedChart();
   }, [saju, data, currentUser, destination]);
 
-  const handleAiRequest = async () => {
+  const handleAiRequest = useCallback(async () => {
+    if (!enrichedSaju) return;
     try {
       setAiLoading(true);
+      setAiStreaming(true);
       setAiError(null);
       setAiInterpretation("");
 
@@ -222,33 +223,41 @@ export function ManseryeokResult({
         throw new Error("AI 서버와 연결할 수 없습니다.");
       }
 
-      setAiLoading(false);
-
       const reader = response.body.getReader();
       const decoder = new TextDecoder("utf-8");
       let done = false;
       let currentText = "";
+      let firstChunk = true;
 
       while (!done) {
         const { value, done: readerDone } = await reader.read();
         done = readerDone;
 
         if (value) {
+          if (firstChunk) {
+            setAiLoading(false);
+            firstChunk = false;
+          }
           currentText += decoder.decode(value, { stream: true });
           setAiInterpretation(currentText);
         }
       }
-    } catch {
-      setAiError("AI 분석 중 통신 오류가 발생했습니다.");
-      setAiLoading(false);
-    }
-  };
 
-  
+      setAiLoading(false);
+      setAiStreaming(false);
+    } catch {
+      setAiError("사주풀이를 불러오는 중 일시적인 오류가 발생했어요. 다시 시도해 주세요.");
+      setAiLoading(false);
+      setAiStreaming(false);
+    }
+  }, [enrichedSaju]);
 
   const handleGoHome = async (requestedDestination) => {
     if (!saju || !data) return;
-    const target = typeof requestedDestination === "string" ? safeNextPath(requestedDestination) : destination;
+    const target =
+      typeof requestedDestination === "string"
+        ? safeNextPath(requestedDestination)
+        : destination;
 
     try {
       setChartSaving(true);
@@ -278,8 +287,6 @@ export function ManseryeokResult({
         return;
       }
 
-      // 서비스에서 입력 화면으로 안내된 경우에는 원래 선택한 서비스로 돌아갑니다.
-      // 직접 입력한 경우에는 무료 해석을 본 뒤 버튼으로 홈에 이동합니다.
       window.location.assign(target);
     } catch (saveError) {
       chartSavePromiseRef.current = null;
@@ -294,8 +301,14 @@ export function ManseryeokResult({
     }
   };
 
-  
-   
+  const openReadingDrawer = () => {
+    setReadingOpen(true);
+  };
+
+  const closeReadingDrawer = () => {
+    setReadingOpen(false);
+    readingTriggerRef.current?.focus();
+  };
 
   if (loading) {
     return (
@@ -312,73 +325,17 @@ export function ManseryeokResult({
   if (!saju || !enrichedSaju) return null;
 
   return (
-    <div className="mx-auto w-full min-w-0 max-w-[1400px] px-4 pb-16 pt-7 sm:px-8 sm:pt-10">
-      {view === "reading" && (
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-bold text-[#2e63df]">나를 알아가는 첫 이야기</p>
-            <h1 className="mt-2 text-[28px] font-extrabold tracking-tight text-[#152849] sm:text-[36px]">나의 무료 사주풀이</h1>
-            <p className="mt-3 text-[15px] leading-7 text-[#53617a]">타고난 성향과 가능성을 쉬운 이야기로 만나보세요.</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={onReset}
-              className="min-h-11 rounded-xl border border-[#cdd8ed] bg-white px-4 py-2.5 text-sm font-bold text-[#152849] transition hover:bg-[#f4f7fc]"
-            >
-              사주입력
-            </button>
-            <button
-              type="button"
-              onClick={openChart}
-              className="min-h-11 rounded-xl border border-[#cdd8ed] bg-white px-4 py-2.5 text-sm font-bold text-[#152849] transition hover:bg-[#f4f7fc]"
-            >
-              만세력
-            </button>
-            <button
-              type="button"
-              disabled={chartSaving}
-              onClick={() => handleGoHome("/home")}
-              className="min-h-11 rounded-xl bg-[#2e63df] px-4 py-2.5 text-sm font-bold text-white transition hover:brightness-110 disabled:opacity-50"
-            >
-              홈페이지
-            </button>
-          </div>
-        </div>
-      )}
-      <div style={{ display: view === "reading" ? "grid" : "none" }} className="min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)]">
-        <section id="free-saju-reading" aria-label="무료 사주 해석 및 질문" className="min-w-0">
-          <AIResult
-            saju={enrichedSaju}
-            interpretation={aiInterpretation}
-            loading={aiLoading}
-            error={aiError}
-            onRequest={handleAiRequest}
-            onRequireLogin={onRequireLogin}
-            autoStart
-            isActive={view === "reading"}
-          />
-        </section>
-        <aside className="min-w-0 space-y-5">
-          <button ref={chartButtonRef} type="button" onClick={openChart} aria-controls="free-reading-chart" aria-expanded={view === "chart"} className="flex min-h-14 w-full items-center justify-between rounded-2xl border border-[#e0e6f1] bg-white p-5 text-left text-base font-bold text-[#152849]">
-            <span>내 만세력 자세히 보기</span><span aria-hidden="true">→</span>
-          </button>
-          <section className="rounded-2xl border border-[#e0e6f1] bg-white p-5 sm:p-6" aria-label="다음 서비스">
-            <h2 className="text-[20px] font-bold text-[#152849]">오늘의 흐름도 알아볼까요?</h2>
-            <p className="mt-3 text-[15px] leading-7 text-[#53617a]">질문을 모두 사용하지 않아도 다음 서비스를 둘러볼 수 있어요.</p>
-            <div className="mt-4 flex flex-col gap-3">
-              <button type="button" disabled={chartSaving} onClick={() => handleGoHome("/home")} className="min-h-12 rounded-xl bg-[#2e63df] px-4 py-3 text-left text-[16px] font-bold text-white disabled:opacity-50">전체 서비스 둘러보기 →</button>
-            </div>
-            {!currentUser && <p className="mt-4 text-[14px] leading-6 text-[#53617a]">무료 풀이는 로그인 없이 볼 수 있어요. 내 풀이 저장과 다음 운세 이용은 로그인 후 이어집니다.</p>}
-            {chartSaving && <p role="status" className="mt-3 text-sm text-[#63718a]">만세력을 저장하고 있습니다.</p>}
-          </section>
-          {chartSaveError && <p role="alert" className="rounded-xl bg-red-50 p-4 text-sm text-red-600">{chartSaveError}</p>}
-          {chartSaveNotice && <p role="status" className="rounded-xl bg-[#f2f7ff] p-4 text-sm text-[#2456bd]">{chartSaveNotice}</p>}
-        </aside>
-      </div>
-      <section id="free-reading-chart" aria-label="내 만세력" style={{ display: view === "chart" ? "block" : "none" }} className="mx-auto w-full min-w-0 max-w-[1040px]">
+    <div className="mx-auto w-full min-w-0 max-w-[1400px] px-4 pb-20 pt-7 sm:px-8 sm:pt-10">
+      {/* 만세력 본문 (사주풀이 창을 열어도 배경에 그대로 유지) */}
+      <section
+        id="free-reading-chart"
+        aria-label="내 만세력"
+        className="mx-auto w-full min-w-0 max-w-[1040px]"
+      >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <h2 ref={chartHeadingRef} tabIndex={-1} className="scroll-mt-24 text-[24px] font-extrabold text-[#152849] sm:text-[30px]">내 만세력</h2>
+          <h2 className="scroll-mt-24 text-[24px] font-extrabold text-[#152849] sm:text-[30px]">
+            내 만세력
+          </h2>
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
@@ -396,24 +353,107 @@ export function ManseryeokResult({
               홈페이지
             </button>
             <button
+              ref={readingTriggerRef}
               type="button"
-              onClick={() => setView("reading")}
-              className="min-h-11 rounded-xl bg-[#2e63df] px-4 py-2.5 text-sm font-bold text-white transition hover:brightness-110"
+              onClick={openReadingDrawer}
+              aria-haspopup="dialog"
+              aria-expanded={readingOpen}
+              className="min-h-11 rounded-xl bg-[#2158dc] px-5 py-2.5 text-sm font-extrabold text-white shadow-md shadow-[#2158dc]/25 transition hover:bg-[#1945b0]"
             >
-              사주풀이
+              무료 사주풀이 보기
             </button>
           </div>
         </div>
-        {chartSaveError && <p role="alert" className="mb-3 rounded-xl bg-red-50 p-4 text-sm text-red-600">{chartSaveError}</p>}
-        {chartSaveNotice && <p role="status" className="mb-3 rounded-xl bg-[#f2f7ff] p-4 text-sm text-[#2456bd]">{chartSaveNotice}</p>}
-        <div className="min-w-0"><SajuTable saju={saju} form={data} /></div>
-        <p className="mt-4 text-[14px] leading-6 text-[#53617a]">대운·세운·월운 표는 좌우로 밀어서 확인하세요.</p>
+
+        {chartSaveError && (
+          <p role="alert" className="mb-3 rounded-xl bg-red-50 p-4 text-sm text-red-600">
+            {chartSaveError}
+          </p>
+        )}
+        {chartSaveNotice && (
+          <p role="status" className="mb-3 rounded-xl bg-[#f2f7ff] p-4 text-sm text-[#2456bd]">
+            {chartSaveNotice}
+          </p>
+        )}
+
+        <div className="min-w-0">
+          <SajuTable saju={saju} form={data} />
+        </div>
+        <p className="mt-4 text-[14px] leading-6 text-[#53617a]">
+          대운·세운·월운 표는 좌우로 밀어서 확인하세요.
+        </p>
         <div className="mt-3 min-w-0 space-y-3">
-          <div className="min-w-0 overflow-hidden"><Daeun daeun={saju.daeun} dayGan={saju.day.gan} birthYear={data.year} /></div>
-          <div className="min-w-0 overflow-hidden"><SeunSinsalView saju={saju} /></div>
-          <div className="min-w-0 overflow-hidden"><WolunSinsalView saju={saju} /></div>
+          <div className="min-w-0 overflow-hidden">
+            <Daeun daeun={saju.daeun} dayGan={saju.day.gan} birthYear={data.year} />
+          </div>
+          <div className="min-w-0 overflow-hidden">
+            <SeunSinsalView saju={saju} />
+          </div>
+          <div className="min-w-0 overflow-hidden">
+            <WolunSinsalView saju={saju} />
+          </div>
         </div>
       </section>
+
+      {/* 우측 하단 빠른 열기 플로팅 버튼 (스크롤을 내려 대운·세운을 보다가도 바로 사주풀이 열기) */}
+      {!readingOpen && (
+        <button
+          type="button"
+          onClick={openReadingDrawer}
+          className="fixed bottom-6 right-5 z-30 inline-flex min-h-12 items-center gap-2 rounded-full bg-[#152a5c] px-5 py-3 text-[15px] font-extrabold text-white shadow-xl shadow-[#152a5c]/30 transition hover:-translate-y-0.5 hover:bg-[#2158dc] sm:right-8"
+        >
+          <span>{aiInterpretation ? "사주풀이 다시 열기" : "내 무료 사주풀이 보기 →"}</span>
+        </button>
+      )}
+
+      {/* A안: 만세력 위에 부드럽게 떠오르는 우측 슬라이드 상담 창 */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="나의 무료 사주풀이"
+        aria-hidden={!readingOpen}
+        className={[
+          "fixed inset-0 z-50 transition-opacity duration-300",
+          readingOpen ? "pointer-events-auto opacity-100" : "pointer-events-none opacity-0",
+        ].join(" ")}
+      >
+        {/* 배경 딤 (만세력이 은은하게 비쳐 보임 — 클릭하면 닫힘) */}
+        <div
+          onClick={closeReadingDrawer}
+          className="absolute inset-0 bg-[#0f1d3a]/30 backdrop-blur-[1.5px]"
+        />
+
+        {/* 슬라이드 패널 (모바일: 하단 시트 / PC: 우측 슬라이드 창) */}
+        <div
+          className={[
+            "absolute bottom-0 right-0 flex h-[93dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-[#f5f7fc] shadow-2xl transition-all duration-300 ease-out sm:top-0 sm:h-full sm:rounded-l-3xl sm:rounded-tr-none",
+            readingExpanded ? "sm:max-w-[940px]" : "sm:max-w-[660px]",
+            readingOpen
+              ? "translate-y-0 sm:translate-x-0"
+              : "translate-y-full sm:translate-y-0 sm:translate-x-full",
+          ].join(" ")}
+        >
+          <AIResult
+            key={chartSessionKey}
+            saju={enrichedSaju}
+            interpretation={aiInterpretation}
+            loading={aiLoading}
+            streaming={aiStreaming}
+            error={aiError}
+            onRequest={handleAiRequest}
+            onRequireLogin={onRequireLogin}
+            onExplore={handleGoHome}
+            currentUser={currentUser}
+            chartSaving={chartSaving}
+            autoStart
+            isActive={readingOpen}
+            isDrawer
+            isExpanded={readingExpanded}
+            onToggleExpand={() => setReadingExpanded((prev) => !prev)}
+            onClose={closeReadingDrawer}
+          />
+        </div>
+      </div>
     </div>
   );
 }
