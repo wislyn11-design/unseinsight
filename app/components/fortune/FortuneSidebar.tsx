@@ -1,9 +1,18 @@
 "use client";
 
 import { isFortuneSectionVisible } from "@/app/lib/fortune/service-visibility";
-
-import { openTojeongView, TOJEONG_2027_PATH, TOJEONG_VIEWS, tojeongHref, useTojeongView } from "../../lib/fortune/tojeong-navigation";
-import { COMPATIBILITY_PATH, COMPATIBILITY_VIEWS, compatibilityHref, useCompatibilityView } from "../../lib/fortune/compatibility-navigation";
+import {
+  openTojeongView,
+  TOJEONG_2027_PATH,
+  tojeongHref,
+  useTojeongView,
+} from "../../lib/fortune/tojeong-navigation";
+import {
+  COMPATIBILITY_PATH,
+  COMPATIBILITY_VIEWS,
+  compatibilityHref,
+  useCompatibilityView,
+} from "../../lib/fortune/compatibility-navigation";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -18,76 +27,115 @@ import {
 } from "react";
 import { ChevronDown, ChevronLeft, ChevronRight, Menu } from "lucide-react";
 
+type IconName =
+  | "sun"
+  | "profile"
+  | "wallet"
+  | "child"
+  | "people"
+  | "face"
+  | "briefcase"
+  | "book"
+  | "consult";
+
 type MenuItem = {
   label: string;
   href: string | null;
-  icon: ReactNode;
+  icon: IconName;
 };
 
-function Icon({ name }: { name: string }) {
-  const paths: Record<string, ReactNode> = {
+const PENDING_AREA_KEY = "unseinsight:tojeongPendingArea";
+
+const TOJEONG_AREA_SUBMENUS = [
+  { key: "wealth", label: "재물·자산" },
+  { key: "work", label: "일·직업" },
+  { key: "love", label: "연애·인연" },
+  { key: "home", label: "가정생활" },
+] as const;
+
+function ServiceIcon({ name, size = 22 }: { name: IconName; size?: number }) {
+  const paths: Record<IconName, ReactNode> = {
     sun: (
       <>
-        <circle cx="12" cy="12" r="3.5" />
-        <path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19" />
+        <circle cx="12" cy="12" r="3.6" />
+        <path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5.3 5.3l1.7 1.7M17 17l1.7 1.7M18.7 5.3 17 7M7 17l-1.7 1.7" />
       </>
     ),
     profile: (
       <>
-        <rect x="5" y="3" width="14" height="18" rx="2" />
-        <circle cx="12" cy="9" r="2.2" />
-        <path d="M8.5 17c.6-2.2 1.8-3.3 3.5-3.3s2.9 1.1 3.5 3.3" />
+        <rect x="4.5" y="3" width="15" height="18" rx="2.5" />
+        <circle cx="12" cy="9.2" r="2.3" />
+        <path d="M8.2 17.2c.65-2.3 1.9-3.4 3.8-3.4s3.15 1.1 3.8 3.4" />
       </>
     ),
     wallet: (
       <>
-        <path d="M4 7h14a2 2 0 0 1 2 2v10H6a2 2 0 0 1-2-2V5.5A2.5 2.5 0 0 1 6.5 3H17" />
-        <path d="M15 11h6v4h-6a2 2 0 0 1 0-4Z" />
+        <path d="M3.5 7.5h15a2 2 0 0 1 2 2v9.5a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V6A2.5 2.5 0 0 1 6 3.5h11.5" />
+        <path d="M15.5 12.2h5v3.6h-5a1.8 1.8 0 0 1 0-3.6Z" />
       </>
     ),
     child: (
       <>
-        <circle cx="12" cy="7.5" r="3.2" />
-        <path d="M7.2 21v-3.3c0-3 2.1-5.4 4.8-5.4s4.8 2.4 4.8 5.4V21M8.2 15.1 4.5 18M15.8 15.1l3.7 2.9M10 21v-3M14 21v-3" />
-      </>
-    ),
-    face: (
-      <>
-        <rect x="5" y="3" width="14" height="18" rx="7" />
-        <path d="M9 10h.1M15 10h.1M12 11l-.5 2h1M10 16c1.2 1 2.8 1 4 0" />
-      </>
-    ),
-    consult: (
-      <>
-        <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 3v-3a2 2 0 0 1-2-2V7a3 3 0 0 1 3-3Z" />
-        <path d="M7 9h10M7 13h7" />
+        <circle cx="12" cy="7.5" r="3.1" />
+        <path d="M7.2 21v-3.2c0-2.9 2.1-5.2 4.8-5.2s4.8 2.3 4.8 5.2V21M8.2 15.2 4.5 18M15.8 15.2l3.7 2.8M10 21v-2.8M14 21v-2.8" />
       </>
     ),
     people: (
       <>
-        <circle cx="8" cy="8" r="3" />
-        <circle cx="16" cy="8" r="3" />
-        <path d="M2.5 20a5.5 5.5 0 0 1 11 0M10.5 20a5.5 5.5 0 0 1 11 0" />
+        <circle cx="8.2" cy="8.2" r="2.9" />
+        <circle cx="16.2" cy="8.6" r="2.6" />
+        <path d="M2.8 20a5.4 5.4 0 0 1 10.8 0M11.6 20a4.9 4.9 0 0 1 9.6 0" />
       </>
     ),
-    doc: (
+    face: (
       <>
-        <rect x="5" y="3" width="14" height="18" rx="2" />
-        <path d="M8.5 8h7M8.5 12h7M8.5 16h4" />
+        <circle cx="12" cy="12" r="8.8" />
+        <path d="M9.2 10h.1M14.8 10h.1M9.2 15c.9 1.1 1.8 1.6 2.8 1.6s1.9-.5 2.8-1.6" />
+      </>
+    ),
+    briefcase: (
+      <>
+        <rect x="3" y="7" width="18" height="13" rx="2.4" />
+        <path d="M8.5 7V5.2A1.7 1.7 0 0 1 10.2 3.5h3.6a1.7 1.7 0 0 1 1.7 1.7V7" />
+        <path d="M3 12.2h18" />
+        <path d="M10.5 12.2v1.6h3v-1.6" />
+      </>
+    ),
+    book: (
+      <>
+        <path d="M2.8 6.5A2.5 2.5 0 0 1 5.3 4H10a2.5 2.5 0 0 1 2 1 2.5 2.5 0 0 1 2-1h4.7a2.5 2.5 0 0 1 2.5 2.5v11.8a1.2 1.2 0 0 1-1.2 1.2H14a2.5 2.5 0 0 0-2 1 2.5 2.5 0 0 0-2-1H4a1.2 1.2 0 0 1-1.2-1.2V6.5Z" />
+        <path d="M12 5v15.5" />
+      </>
+    ),
+    consult: (
+      <>
+        <path d="M5 4h14a2 2 0 0 1 2 2v9.5a2 2 0 0 1-2 2H9.2L4.5 21v-3.5H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z" />
+        <path d="M8 9.2h8M8 13h5.5" />
       </>
     ),
   };
 
   return (
     <svg
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.65"
+      strokeWidth="1.9"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className="h-[30px] w-[30px]"
       aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        minWidth: size,
+        minHeight: size,
+        maxWidth: size,
+        maxHeight: size,
+        flexShrink: 0,
+        display: "block",
+      }}
     >
       {paths[name]}
     </svg>
@@ -95,22 +143,14 @@ function Icon({ name }: { name: string }) {
 }
 
 const MENUS: MenuItem[] = [
-  { label: "오늘의 나침반", href: "/fortune/today", icon: <Icon name="sun" /> },
-  { label: "사주총평", href: "/fortune/saju", icon: <Icon name="profile" /> },
-  { label: "재물운", href: "/fortune/wealth", icon: <Icon name="wallet" /> },
-  {
-    label: "자녀운",
-    href: "/fortune/children",
-    icon: <Icon name="child" />,
-  },
-  {
-    label: "궁합",
-    href: COMPATIBILITY_PATH,
-    icon: <Icon name="people" />,
-  },
-  { label: "관상", href: null, icon: <Icon name="face" /> },
-  { label: "토정비결", href: TOJEONG_2027_PATH, icon: <Icon name="doc" /> },
-  { label: "1:1 운세상담", href: "/consult/general", icon: <Icon name="consult" /> },
+  { label: "오늘의 나침반", href: "/fortune/today", icon: "sun" },
+  { label: "사주총평", href: "/fortune/saju", icon: "profile" },
+  { label: "재물운", href: "/fortune/wealth", icon: "wallet" },
+  { label: "자녀운", href: "/fortune/children", icon: "child" },
+  { label: "궁합", href: COMPATIBILITY_PATH, icon: "people" },
+  { label: "직업운", href: "/fortune/career", icon: "briefcase" },
+  { label: "토정비결", href: TOJEONG_2027_PATH, icon: "book" },
+  { label: "1:1 운세상담", href: "/consult/general", icon: "consult" },
 ];
 
 const CHILDREN_SUBMENUS = [
@@ -120,9 +160,18 @@ const CHILDREN_SUBMENUS = [
 ] as const;
 
 const WEALTH_SUBMENUS = [
-  { label: "평생 재물사주", hash: "wealth-lifetime" },
-  { label: "이번 달 재물운", hash: "wealth-month", disabled: true },
-  { label: "내 돈 고민 상담", hash: "wealth-counsel", disabled: true },
+  { label: "평생 재물사주 & 전성기", hash: "wealth-lifetime" },
+  { label: "지금 돈이 막힌 이유", hash: "wealth-block" },
+  { label: "다가오는 돈복 타이밍", hash: "wealth-timing" },
+  { label: "내 돈 고민 상담", hash: "wealth-consult" },
+] as const;
+
+const CAREER_SUBMENUS = [
+  { label: "평생 직업사주", hash: "career-lifetime" },
+  { label: "이직·도전 타이밍", hash: "career-timing" },
+  { label: "취업·시험·승진운", hash: "career-growth" },
+  { label: "직장 인간관계", hash: "career-relation" },
+  { label: "내 일 고민 상담", hash: "career-consult" },
 ] as const;
 
 const TODAY_SUBMENUS = [
@@ -168,8 +217,129 @@ const SAJU_SUBMENU_GROUPS = [
   },
 ];
 
-const SIDEBAR_THUMB_HEIGHT = 96;
+const SIDEBAR_THUMB_HEIGHT = 76;
 const SIDEBAR_TRACK_PADDING = 10;
+
+// 모든 확장 메뉴 공통 인라인 스타일 (Tailwind purge/임의값 누락 없이 100% 일관 적용)
+const EXPANDED_CARD_STYLE: CSSProperties = {
+  borderRadius: "20px",
+  border: "1px solid #d6e3f7",
+  backgroundColor: "#f6f9ff",
+  padding: "14px",
+};
+
+const SUB_LIST_STYLE: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: "8px",
+  marginTop: "10px",
+};
+
+function subPillStyle(active: boolean): CSSProperties {
+  return {
+    display: "flex",
+    alignItems: "center",
+    gap: "12px",
+    borderRadius: "13px",
+    padding: "13px 16px",
+    fontSize: "22px",
+    fontWeight: active ? 800 : 600,
+    lineHeight: 1.35,
+    textDecoration: "none",
+    border: active ? "1px solid #dce6f7" : "1px solid transparent",
+    backgroundColor: active ? "#ffffff" : "transparent",
+    color: active ? "#2158dc" : "#445674",
+    boxShadow: active ? "0 2px 8px rgba(33, 88, 220, 0.08)" : "none",
+    transition: "all 0.15s ease",
+  };
+}
+
+const SUB_DISABLED_STYLE: CSSProperties = {
+  display: "flex",
+  width: "100%",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: "8px",
+  borderRadius: "13px",
+  padding: "12px 16px",
+  border: 0,
+  backgroundColor: "transparent",
+  fontSize: "21px",
+  fontWeight: 500,
+  color: "#98a5ba",
+  cursor: "not-allowed",
+  textAlign: "left",
+};
+
+function dotStyle(active: boolean, tone: "normal" | "soft" | "muted" = "normal"): CSSProperties {
+  const bg = active
+    ? "#2158dc"
+    : tone === "soft"
+      ? "#90b2ef"
+      : tone === "muted"
+        ? "#d6dfe9"
+        : "#c2d1e8";
+  return {
+    width: "9px",
+    height: "9px",
+    minWidth: "9px",
+    minHeight: "9px",
+    borderRadius: "9999px",
+    backgroundColor: bg,
+    flexShrink: 0,
+  };
+}
+
+function collapsedItemStyle(active: boolean, disabled = false): CSSProperties {
+  return {
+    marginLeft: "auto",
+    marginRight: "auto",
+    display: "grid",
+    placeItems: "center",
+    width: "60px",
+    height: "60px",
+    borderRadius: "18px",
+    border: active ? "1px solid #cdddf9" : "1px solid transparent",
+    backgroundColor: active ? "#ebf2ff" : "transparent",
+    color: active ? "#2158dc" : disabled ? "#a5b1c4" : "#3a4d6d",
+    cursor: disabled ? "not-allowed" : "pointer",
+    textDecoration: "none",
+    boxShadow: active ? "0 3px 10px rgba(33, 88, 220, 0.12)" : "none",
+    transition: "all 0.15s ease",
+  };
+}
+
+function mainHeaderStyle(active: boolean, expanded: boolean): CSSProperties {
+  return {
+    display: "flex",
+    flex: 1,
+    minWidth: 0,
+    alignItems: "center",
+    gap: "14px",
+    minHeight: "62px",
+    padding: "12px 14px",
+    borderRadius: "14px",
+    fontSize: "25px",
+    fontWeight: active || expanded ? 800 : 700,
+    letterSpacing: "-0.02em",
+    color: active || expanded ? "#1d56d8" : "#1f2e4b",
+    textDecoration: "none",
+    transition: "all 0.15s ease",
+  };
+}
+
+const CHEVRON_BTN_STYLE: CSSProperties = {
+  display: "grid",
+  placeItems: "center",
+  width: "40px",
+  height: "40px",
+  borderRadius: "12px",
+  border: 0,
+  backgroundColor: "transparent",
+  color: "#6e81a0",
+  cursor: "pointer",
+  flexShrink: 0,
+};
 
 function SidebarScrollArea({
   children,
@@ -239,10 +409,7 @@ function SidebarScrollArea({
 
   return (
     <div className={`relative ${className}`} style={style}>
-      <div
-        ref={scrollRef}
-        className="fortune-sidebar-scroll h-full overflow-y-auto"
-      >
+      <div ref={scrollRef} className="fortune-sidebar-scroll h-full overflow-y-auto">
         {children}
       </div>
       {thumb.visible && (
@@ -250,10 +417,18 @@ function SidebarScrollArea({
           role="scrollbar"
           aria-controls="fortune-sidebar"
           aria-orientation="vertical"
-          className="absolute right-[4px] top-0 z-30 w-[6px] cursor-grab touch-none rounded-full bg-[#d5d8de] transition-colors hover:bg-[#b9bec7] active:cursor-grabbing active:bg-[#aeb4be]"
           style={{
+            position: "absolute",
+            right: "2px",
+            top: 0,
+            zIndex: 30,
+            width: "5px",
             height: `${SIDEBAR_THUMB_HEIGHT}px`,
             transform: `translateY(${thumb.top}px)`,
+            borderRadius: "9999px",
+            backgroundColor: "#d4dfef",
+            cursor: "grab",
+            touchAction: "none",
           }}
           onPointerDown={(event) => {
             const element = scrollRef.current;
@@ -284,35 +459,89 @@ function SidebarBody({
   const router = useRouter();
   const todayActive = pathname === "/fortune/today";
   const tojeongActive = pathname === TOJEONG_2027_PATH;
-  const tojeongView = useTojeongView();
-  const [tojeongExpanded, setTojeongExpanded] = useState(tojeongActive);
-  useEffect(() => { if (tojeongActive) setTojeongExpanded(true); }, [tojeongActive]);
-
-  function openTojeong(event: MouseEvent<HTMLAnchorElement>, view: (typeof TOJEONG_VIEWS)[number]["id"]) {
-    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
-    setTojeongExpanded(true);
-    event.preventDefault();
-    if (tojeongActive) openTojeongView(view);
-    else router.push(tojeongHref(view));
-    onNavigate?.();
-  }
   const compatibilityActive = pathname === COMPATIBILITY_PATH;
-  const compatibilityView = useCompatibilityView();
-  const [compatibilityExpanded, setCompatibilityExpanded] = useState(compatibilityActive);
-  useEffect(() => { if (compatibilityActive) setCompatibilityExpanded(true); }, [compatibilityActive]);
   const sajuActive = pathname === "/fortune/saju";
   const childrenActive = pathname === "/fortune/children";
-  const [childrenExpanded, setChildrenExpanded] = useState(childrenActive);
-  useEffect(() => { if (childrenActive) setChildrenExpanded(true); }, [childrenActive]);
   const wealthActive = pathname === "/fortune/wealth";
+  const careerActive = pathname === "/fortune/career";
+
+  const tojeongView = useTojeongView();
+  const compatibilityView = useCompatibilityView();
+
+  const [tojeongExpanded, setTojeongExpanded] = useState(tojeongActive);
+  const [compatibilityExpanded, setCompatibilityExpanded] = useState(compatibilityActive);
+  const [childrenExpanded, setChildrenExpanded] = useState(childrenActive);
   const [wealthExpanded, setWealthExpanded] = useState(wealthActive);
-  useEffect(() => { if (wealthActive) setWealthExpanded(true); }, [wealthActive]);
+  const [careerExpanded, setCareerExpanded] = useState(careerActive);
   const [todayExpanded, setTodayExpanded] = useState(todayActive);
-  const [activeTodayHash, setActiveTodayHash] = useState("today-fortune");
   const [sajuExpanded, setSajuExpanded] = useState(sajuActive);
-  const [openSajuGroups, setOpenSajuGroups] = useState<Set<number>>(
-    () => new Set(),
-  );
+
+  const [activeTojeongArea, setActiveTojeongArea] = useState<string>("");
+  const [activeTodayHash, setActiveTodayHash] = useState("today-fortune");
+  const [activeCareerHash, setActiveCareerHash] = useState("career-lifetime");
+  const [activeWealthHash, setActiveWealthHash] = useState("wealth-lifetime");
+  const [activeSajuHash, setActiveSajuHash] = useState("#saju-life-map");
+  const [openSajuGroups, setOpenSajuGroups] = useState<Set<number>>(() => new Set());
+
+  useEffect(() => {
+    setTojeongExpanded(tojeongActive);
+    setSajuExpanded(sajuActive);
+    setTodayExpanded(todayActive);
+    setWealthExpanded(wealthActive);
+    setCareerExpanded(careerActive);
+    setChildrenExpanded(childrenActive);
+    setCompatibilityExpanded(compatibilityActive);
+  }, [tojeongActive, sajuActive, todayActive, wealthActive, careerActive, childrenActive, compatibilityActive]);
+
+  useEffect(() => {
+    const onActiveArea = (event: Event) => {
+      const area = (event as CustomEvent<{ area?: string }>).detail?.area || "";
+      setActiveTojeongArea(area);
+    };
+    window.addEventListener("tojeong:active-area", onActiveArea);
+    return () => window.removeEventListener("tojeong:active-area", onActiveArea);
+  }, []);
+
+  function openTojeong(
+    event: MouseEvent<HTMLAnchorElement>,
+    view: "year" | "months" | "areas",
+  ) {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    setTojeongExpanded(true);
+    setActiveTojeongArea("");
+    event.preventDefault();
+    if (tojeongActive) {
+      if (view === "areas") {
+        window.dispatchEvent(new Event("tojeong:jump-areas"));
+      } else {
+        openTojeongView(view);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+    } else {
+      router.push(tojeongHref(view));
+    }
+    onNavigate?.();
+  }
+
+  function openTojeongArea(
+    event: MouseEvent<HTMLButtonElement>,
+    areaKey: (typeof TOJEONG_AREA_SUBMENUS)[number]["key"],
+  ) {
+    event.preventDefault();
+    setTojeongExpanded(true);
+    setActiveTojeongArea(areaKey);
+    if (tojeongActive) {
+      window.dispatchEvent(new CustomEvent("tojeong:open-area", { detail: { area: areaKey } }));
+    } else {
+      try {
+        sessionStorage.setItem(PENDING_AREA_KEY, areaKey);
+      } catch {
+        // ignore storage errors
+      }
+      router.push(tojeongHref("year"));
+    }
+    onNavigate?.();
+  }
 
   const toggleSajuGroup = (groupIndex: number) => {
     setOpenSajuGroups((previous) => {
@@ -329,12 +558,15 @@ function SidebarBody({
       return;
     }
     const id = hash.match(/^#saju-insight-(\d+)$/)?.[1];
-    if (id) window.dispatchEvent(new CustomEvent("saju:open-insight", { detail: { id: Number(id) } }));
+    if (id) {
+      window.dispatchEvent(new CustomEvent("saju:open-insight", { detail: { id: Number(id) } }));
+    }
   }
 
   function openSajuSection(hash: string, event?: MouseEvent<HTMLAnchorElement>) {
     if (event && (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey)) return;
     event?.preventDefault();
+    setActiveSajuHash(hash);
     if (sajuActive) {
       window.history.replaceState(window.history.state, "", hash);
       dispatchSajuSelection(hash);
@@ -345,20 +577,20 @@ function SidebarBody({
   }
 
   useEffect(() => {
-    if (!sajuActive) return;
-    setSajuExpanded(true);
-    if (onNavigate) return;
+    if (!sajuActive || onNavigate) return;
     const syncSelection = () => {
-      const hash = window.location.hash;
+      const hash = window.location.hash || "#saju-life-map";
+      setActiveSajuHash(hash);
       const groupIndex = SAJU_SUBMENU_GROUPS.findIndex((group) =>
         group.items.some(({ id }) => hash === `#saju-insight-${id}`),
       );
       if (groupIndex >= 0) {
-        setOpenSajuGroups((previous) => previous.has(groupIndex) ? previous : new Set([...previous, groupIndex]));
+        setOpenSajuGroups((previous) =>
+          previous.has(groupIndex) ? previous : new Set([...previous, groupIndex]),
+        );
       }
       dispatchSajuSelection(hash);
     };
-    // Apply the fragment after the destination page has mounted its listeners.
     const frame = window.requestAnimationFrame(syncSelection);
     window.addEventListener("hashchange", syncSelection);
     window.addEventListener("popstate", syncSelection);
@@ -371,14 +603,10 @@ function SidebarBody({
 
   useEffect(() => {
     if (!todayActive) return;
-    setTodayExpanded(true);
     const syncTodayHash = () => {
       const hash = window.location.hash.replace("#", "");
-      const menuHash = hash;
       setActiveTodayHash(
-        TODAY_SUBMENUS.some((item) => item.hash === menuHash)
-          ? menuHash
-          : "today-fortune",
+        TODAY_SUBMENUS.some((item) => item.hash === hash) ? hash : "today-fortune",
       );
     };
     syncTodayHash();
@@ -390,125 +618,294 @@ function SidebarBody({
     };
   }, [todayActive]);
 
+  useEffect(() => {
+    if (!careerActive) return;
+    const syncCareerHash = () => {
+      const hash = window.location.hash.replace("#", "");
+      setActiveCareerHash(
+        CAREER_SUBMENUS.some((item) => item.hash === hash) ? hash : "career-lifetime",
+      );
+    };
+    const onCareerSection = (event: Event) => {
+      const hash = (event as CustomEvent<{ hash?: string }>).detail?.hash || "";
+      if (CAREER_SUBMENUS.some((item) => item.hash === hash)) {
+        setActiveCareerHash(hash);
+      }
+    };
+    syncCareerHash();
+    window.addEventListener("hashchange", syncCareerHash);
+    window.addEventListener("popstate", syncCareerHash);
+    window.addEventListener("career:active-section", onCareerSection);
+    return () => {
+      window.removeEventListener("hashchange", syncCareerHash);
+      window.removeEventListener("popstate", syncCareerHash);
+      window.removeEventListener("career:active-section", onCareerSection);
+    };
+  }, [careerActive]);
+
+  useEffect(() => {
+    if (!wealthActive) return;
+    const syncWealthHash = () => {
+      const hash = window.location.hash.replace("#", "");
+      setActiveWealthHash(
+        WEALTH_SUBMENUS.some((item) => item.hash === hash) ? hash : "wealth-lifetime",
+      );
+    };
+    const onWealthSection = (event: Event) => {
+      const hash = (event as CustomEvent<{ hash?: string }>).detail?.hash || "";
+      if (WEALTH_SUBMENUS.some((item) => item.hash === hash)) {
+        setActiveWealthHash(hash);
+      }
+    };
+    syncWealthHash();
+    window.addEventListener("hashchange", syncWealthHash);
+    window.addEventListener("popstate", syncWealthHash);
+    window.addEventListener("wealth:active-section", onWealthSection);
+    return () => {
+      window.removeEventListener("hashchange", syncWealthHash);
+      window.removeEventListener("popstate", syncWealthHash);
+      window.removeEventListener("wealth:active-section", onWealthSection);
+    };
+  }, [wealthActive]);
+
   return (
     <div
-      className={`flex min-h-full flex-col bg-white pb-20 pt-4 ${open ? "px-5" : "px-2"}`}
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        minHeight: "100%",
+        backgroundColor: "#ffffff",
+        paddingTop: "26px",
+        paddingBottom: "96px",
+        paddingRight: open ? "12px" : "4px",
+        paddingLeft: open ? "0px" : "4px",
+      }}
     >
+      {/* 상단 '메뉴' 헤더 + 접기/펼치기 화살표 */}
       <div
-        className={`mb-3 flex h-12 items-center ${open ? "px-1" : "justify-center"}`}
+        style={{
+          marginBottom: "22px",
+          display: "flex",
+          height: "50px",
+          alignItems: "center",
+          justifyContent: open ? "space-between" : "center",
+          paddingLeft: open ? "12px" : 0,
+          paddingRight: open ? "4px" : 0,
+        }}
       >
-        <div
-          className={`flex min-w-0 items-center ${open ? "flex-1" : "hidden"}`}
-        >
-          <span className="grid h-11 w-11 shrink-0 place-items-center text-[#263149]">
-            <Menu className="h-7 w-7" aria-hidden="true" />
-          </span>
-          <span
-            className="ml-3 font-bold text-[#15213b]"
-            style={{ fontSize: "25px", lineHeight: 1.4 }}
-          >
-            메뉴
-          </span>
-        </div>
-
+        {open && (
+          <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "#132240" }}>
+            <Menu
+              size={26}
+              style={{ width: 26, height: 26, color: "#2158dc", flexShrink: 0 }}
+              aria-hidden="true"
+            />
+            <span style={{ fontSize: "26px", fontWeight: 800, letterSpacing: "-0.025em" }}>
+              메뉴
+            </span>
+          </div>
+        )}
         <button
           type="button"
           onClick={onToggle}
-          className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-[#dce4ef] bg-white text-[#40516d] shadow-[0_3px_10px_rgba(28,52,91,.06)] transition hover:border-[#b9cbee] hover:bg-[#f3f7ff] hover:text-[#1760ee]"
+          className="unse-sidebar-toggle"
+          style={{
+            display: "grid",
+            placeItems: "center",
+            width: "44px",
+            height: "44px",
+            borderRadius: "12px",
+            border: "1px solid #dce5f4",
+            backgroundColor: "#ffffff",
+            color: "#4f6282",
+            cursor: "pointer",
+            flexShrink: 0,
+            boxShadow: "0 2px 8px rgba(24, 45, 84, 0.06)",
+          }}
           aria-label={open ? "운세 메뉴 접기" : "운세 메뉴 펼치기"}
           aria-expanded={open}
           aria-controls="fortune-sidebar"
         >
           {open ? (
-            <ChevronLeft className="h-6 w-6" aria-hidden="true" />
+            <ChevronLeft size={22} style={{ width: 22, height: 22 }} aria-hidden="true" />
           ) : (
-            <ChevronRight className="h-6 w-6" aria-hidden="true" />
+            <ChevronRight size={22} style={{ width: 22, height: 22 }} aria-hidden="true" />
           )}
         </button>
       </div>
 
-      <nav className="space-y-1.5" aria-label="운세 서비스 메뉴">
+      {/* 여유로운 메뉴 간격(gap: 10px) + 모든 메뉴 동일 아이콘 & 동일 카드 UI */}
+      <nav
+        aria-label="운세 서비스 메뉴"
+        style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+      >
         {MENUS.map((menu) => {
           const comingSoon = menu.href === null;
           const active = !comingSoon && pathname === menu.href;
-          const menuClassName = `flex h-[72px] w-full items-center rounded-[15px] font-semibold transition ${open ? "gap-4 px-5" : "justify-center px-0"} ${active ? "bg-[#eef3ff] text-[#1760ee]" : comingSoon ? "cursor-not-allowed text-[#8d98aa]" : "text-[#263149] hover:bg-[#f7f9fc]"}`;
 
-          const menuContent = (
-            <>
-              <span
-                className={
-                  active
-                    ? "text-[#1760ee]"
-                    : comingSoon
-                      ? "text-[#9aa5b6]"
-                      : "text-[#23314c]"
-                }
-              >
-                {menu.icon}
-              </span>
-              {open && (
-                <>
-                  <span
-                    className="whitespace-nowrap"
-                    style={{ fontSize: "24px", lineHeight: 1.45 }}
-                  >
-                    {menu.label}
-                  </span>
-                  {comingSoon && (
-                    <span
-                      className="ml-auto rounded-full bg-[#eef1f6] px-2 py-0.5 font-bold text-[#7f8999]"
-                      style={{ fontSize: "15px", lineHeight: 1.35 }}
-                    >
-                      준비중
-                    </span>
-                  )}
-                </>
-              )}
-            </>
-          );
-
+          /* ===== 1. 토정비결 ===== */
           if (menu.href === TOJEONG_2027_PATH) {
+            const yearSelected = tojeongActive && tojeongView !== "months";
+            const monthsSelected = tojeongActive && tojeongView === "months";
+
+            if (!open) {
+              return (
+                <Link
+                  key={menu.href}
+                  href={tojeongHref("year")}
+                  onClick={(event) => openTojeong(event, "year")}
+                  title={menu.label}
+                  aria-label={menu.label}
+                  aria-current={tojeongActive ? "page" : undefined}
+                  className="unse-sb-collapsed"
+                  style={collapsedItemStyle(tojeongActive)}
+                >
+                  <ServiceIcon name={menu.icon} size={28} />
+                </Link>
+              );
+            }
+
             return (
-              <div key={menu.href}>
-                <div className="relative">
-                  <Link href={tojeongHref("year")} onClick={(event) => openTojeong(event, "year")}
-                    aria-label={menu.label} title={!open ? menu.label : undefined}
+              <div key={menu.href} style={tojeongExpanded ? EXPANDED_CARD_STYLE : undefined}>
+                <div style={{ display: "flex", alignItems: "center" }}>
+                  <Link
+                    href={tojeongHref("year")}
+                    onClick={(event) => openTojeong(event, "year")}
                     aria-current={tojeongActive ? "page" : undefined}
-                    className={`${menuClassName} ${open ? "pr-12" : ""}`}>
-                    {menuContent}
+                    className="unse-sb-row"
+                    style={mainHeaderStyle(tojeongActive, tojeongExpanded)}
+                  >
+                    <ServiceIcon name={menu.icon} size={26} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {menu.label}
+                    </span>
                   </Link>
-                  {open && (
-                    <button type="button" onClick={() => setTojeongExpanded((value) => !value)}
-                      aria-label={tojeongExpanded ? "토정비결 하위 메뉴 접기" : "토정비결 하위 메뉴 펼치기"}
-                      aria-expanded={tojeongExpanded}
-                      className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#66738a] transition hover:bg-white/70 hover:text-[#1760ee]">
-                      <ChevronDown aria-hidden="true" className={`h-5 w-5 transition-transform ${tojeongExpanded ? "rotate-180" : ""}`} />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setTojeongExpanded((v) => !v)}
+                    aria-label={tojeongExpanded ? "토정비결 접기" : "토정비결 펼치기"}
+                    aria-expanded={tojeongExpanded}
+                    style={CHEVRON_BTN_STYLE}
+                  >
+                    <ChevronDown
+                      size={21}
+                      style={{
+                        width: 21,
+                        height: 21,
+                        transform: tojeongExpanded ? "rotate(180deg)" : "none",
+                        transition: "transform 0.16s ease",
+                      }}
+                      aria-hidden="true"
+                    />
+                  </button>
                 </div>
-                {open && tojeongExpanded && (
-                  <div className="relative mb-5 ml-6 mt-2 border-l border-[#d7e2f2] pb-2 pl-5">
-                    {TOJEONG_VIEWS.map(({ id, label }) => {
-                      const selected = tojeongActive && tojeongView === id;
-                      return (
-                        <Link key={id} href={tojeongHref(id)} onClick={(event) => openTojeong(event, id)}
-                          aria-current={selected ? "location" : undefined}
-                          className={`relative block min-h-12 rounded-[10px] px-4 py-3 font-semibold transition before:absolute before:-left-[25px] before:top-1/2 before:h-2 before:w-2 before:-translate-y-1/2 before:rounded-full ${selected ? "bg-[#f0f5ff] text-[#1760ee] before:bg-[#1760ee]" : "text-[#53627a] before:bg-[#cad8ed] hover:bg-[#f5f8ff] hover:text-[#1760ee]"}`}
-                          style={{ fontSize: "21px", lineHeight: 1.5 }}>
-                          {label}
-                        </Link>
-                      );
-                    })}
+
+                {tojeongExpanded && (
+                  <div style={SUB_LIST_STYLE}>
+                    <Link
+                      href={tojeongHref("year")}
+                      onClick={(event) => openTojeong(event, "year")}
+                      aria-current={yearSelected && !activeTojeongArea ? "location" : undefined}
+                      className="unse-sb-sub"
+                      style={subPillStyle(yearSelected)}
+                    >
+                      <span style={dotStyle(yearSelected)} aria-hidden="true" />
+                      <span>올해 총운</span>
+                    </Link>
+
+                    <div
+                      style={{
+                        marginLeft: "20px",
+                        paddingLeft: "14px",
+                        paddingTop: "4px",
+                        paddingBottom: "4px",
+                        borderLeft: "2px solid #dce6f7",
+                        display: "flex",
+                        flexDirection: "column",
+                        gap: "4px",
+                      }}
+                    >
+                      {TOJEONG_AREA_SUBMENUS.map(({ key, label }) => {
+                        const areaSelected = yearSelected && activeTojeongArea === key;
+                        return (
+                          <button
+                            key={key}
+                            type="button"
+                            onClick={(event) => openTojeongArea(event, key)}
+                            aria-current={areaSelected ? "location" : undefined}
+                            className="unse-sb-leaf"
+                            style={{
+                              display: "flex",
+                              width: "100%",
+                              alignItems: "center",
+                              gap: "10px",
+                              borderRadius: "10px",
+                              border: 0,
+                              padding: "10px 14px",
+                              textAlign: "left",
+                              fontSize: "20px",
+                              fontWeight: areaSelected ? 700 : 500,
+                              backgroundColor: areaSelected ? "#e9f1ff" : "transparent",
+                              color: areaSelected ? "#2158dc" : "#516484",
+                              cursor: "pointer",
+                              transition: "all 0.15s ease",
+                            }}
+                          >
+                            <span style={dotStyle(areaSelected, "soft")} aria-hidden="true" />
+                            <span>{label}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <Link
+                      href={tojeongHref("months")}
+                      onClick={(event) => openTojeong(event, "months")}
+                      aria-current={monthsSelected ? "location" : undefined}
+                      className="unse-sb-sub"
+                      style={subPillStyle(monthsSelected)}
+                    >
+                      <span style={dotStyle(monthsSelected)} aria-hidden="true" />
+                      <span>열두 달의 흐름</span>
+                    </Link>
+
+                    <Link
+                      href={tojeongHref("areas")}
+                      onClick={(event) => openTojeong(event, "areas")}
+                      className="unse-sb-sub"
+                      style={subPillStyle(false)}
+                    >
+                      <span style={dotStyle(false)} aria-hidden="true" />
+                      <span>분야별 운세</span>
+                    </Link>
                   </div>
                 )}
               </div>
             );
           }
 
+          /* ===== 2. 오늘의 나침반 ===== */
           if (menu.href === "/fortune/today") {
+            if (!open) {
+              return (
+                <Link
+                  key={menu.href}
+                  href="/fortune/today#today-fortune"
+                  onClick={onNavigate}
+                  title={menu.label}
+                  aria-label={menu.label}
+                  aria-current={todayActive ? "page" : undefined}
+                  className="unse-sb-collapsed"
+                  style={collapsedItemStyle(todayActive)}
+                >
+                  <ServiceIcon name={menu.icon} size={28} />
+                </Link>
+              );
+            }
+
             return (
-              <div key={menu.href}>
-                <div className="relative">
+              <div key={menu.href} style={todayExpanded ? EXPANDED_CARD_STYLE : undefined}>
+                <div style={{ display: "flex", alignItems: "center" }}>
                   <Link
                     href="/fortune/today#today-fortune"
                     onClick={(event) => {
@@ -519,53 +916,67 @@ function SidebarBody({
                         event.preventDefault();
                         window.history.replaceState(null, "", "/fortune/today#today-fortune");
                         window.dispatchEvent(new Event("hashchange"));
-                        document.getElementById("today-content-tabs")
+                        document
+                          .getElementById("today-content-tabs")
                           ?.scrollIntoView({ behavior: "smooth", block: "start" });
                       }
                       onNavigate?.();
                     }}
-                    aria-current={active ? "page" : undefined}
-                    title={!open ? menu.label : undefined}
-                    className={`${menuClassName} ${open ? "pr-12" : ""}`}
+                    aria-current={todayActive ? "page" : undefined}
+                    className="unse-sb-row"
+                    style={mainHeaderStyle(todayActive, todayExpanded)}
                   >
-                    {menuContent}
+                    <ServiceIcon name={menu.icon} size={26} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {menu.label}
+                    </span>
                   </Link>
-
-                  {open && (
-                    <button
-                      type="button"
-                      onClick={() => setTodayExpanded((value) => !value)}
-                      className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#66738a] transition hover:bg-white/70 hover:text-[#1760ee]"
-                      aria-label={
-                        todayExpanded
-                          ? "오늘의 나침반 하위 메뉴 접기"
-                          : "오늘의 나침반 하위 메뉴 펼치기"
-                      }
-                      aria-expanded={todayExpanded}
-                    >
-                      <ChevronDown
-                        className={`h-5 w-5 transition-transform ${todayExpanded ? "rotate-180" : ""}`}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setTodayExpanded((v) => !v)}
+                    aria-label="오늘의 나침반 하위 메뉴 토글"
+                    aria-expanded={todayExpanded}
+                    style={CHEVRON_BTN_STYLE}
+                  >
+                    <ChevronDown
+                      size={21}
+                      style={{
+                        width: 21,
+                        height: 21,
+                        transform: todayExpanded ? "rotate(180deg)" : "none",
+                        transition: "transform 0.16s ease",
+                      }}
+                      aria-hidden="true"
+                    />
+                  </button>
                 </div>
 
-                {open && todayExpanded && (
-                  <div className="mb-5 ml-6 mt-2 border-l border-[#d7e2f2] pb-2 pl-5">
-                    {TODAY_SUBMENUS.filter(item => isFortuneSectionVisible(item.hash)).map((item) => {
+                {todayExpanded && (
+                  <div style={SUB_LIST_STYLE}>
+                    {TODAY_SUBMENUS.filter((item) => isFortuneSectionVisible(item.hash)).map((item) => {
                       if ("disabled" in item && item.disabled) {
                         return (
-                          <button key={item.hash} type="button" disabled aria-disabled="true"
-                            className="block min-h-12 w-full cursor-not-allowed rounded-[10px] px-4 py-3 text-left font-semibold text-[#9ca8b9]"
-                            style={{ fontSize: "21px", lineHeight: 1.5 }}>
-                            {item.label}<span className="ml-2 inline-block rounded-full bg-[#f0f2f6] px-2 py-0.5 text-[13px]">준비 중</span>
+                          <button key={item.hash} type="button" disabled style={SUB_DISABLED_STYLE}>
+                            <span style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                              <span style={dotStyle(false, "muted")} aria-hidden="true" />
+                              <span>{item.label}</span>
+                            </span>
+                            <span
+                              style={{
+                                borderRadius: "9999px",
+                                backgroundColor: "#edf1f7",
+                                padding: "4px 11px",
+                                fontSize: "15px",
+                                fontWeight: 700,
+                                color: "#8a97ac",
+                              }}
+                            >
+                              준비중
+                            </span>
                           </button>
                         );
                       }
-
-                      const selected =
-                        todayActive && activeTodayHash === item.hash;
+                      const selected = todayActive && activeTodayHash === item.hash;
                       return (
                         <Link
                           key={item.hash}
@@ -574,11 +985,7 @@ function SidebarBody({
                             setActiveTodayHash(item.hash);
                             if (todayActive) {
                               event.preventDefault();
-                              window.history.replaceState(
-                                null,
-                                "",
-                                `/fortune/today#${item.hash}`,
-                              );
+                              window.history.replaceState(null, "", `/fortune/today#${item.hash}`);
                               window.dispatchEvent(new Event("hashchange"));
                               const isContentView = [
                                 "today-plan",
@@ -588,17 +995,15 @@ function SidebarBody({
                               ].includes(item.hash);
                               document
                                 .getElementById(isContentView ? "today-content-tabs" : item.hash)
-                                ?.scrollIntoView({
-                                  behavior: "smooth",
-                                  block: "start",
-                                });
+                                ?.scrollIntoView({ behavior: "smooth", block: "start" });
                             }
                             onNavigate?.();
                           }}
-                          className={`relative block min-h-12 rounded-[10px] px-4 py-3 font-semibold transition before:absolute before:-left-[25px] before:top-1/2 before:h-2 before:w-2 before:-translate-y-1/2 before:rounded-full ${selected ? "bg-[#f0f5ff] text-[#1760ee] before:bg-[#1760ee]" : "text-[#53627a] before:bg-[#cad8ed] hover:bg-[#f5f8ff] hover:text-[#1760ee] hover:before:bg-[#6c94df]"}`}
-                          style={{ fontSize: "21px", lineHeight: 1.5 }}
+                          className="unse-sb-sub"
+                          style={subPillStyle(selected)}
                         >
-                          {item.label}
+                          <span style={dotStyle(selected)} aria-hidden="true" />
+                          <span>{item.label}</span>
                         </Link>
                       );
                     })}
@@ -608,204 +1013,162 @@ function SidebarBody({
             );
           }
 
-          if (menu.href === COMPATIBILITY_PATH) {
-            return <div key={menu.href}>
-              <div className="relative">
-                <Link href={compatibilityHref("basic")} onClick={event => {
-                  if (compatibilityActive && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-                    event.preventDefault();
-                    window.location.hash = new URL(event.currentTarget.href).hash;
-                    document.getElementById("compatibility-menu")?.scrollIntoView({ block: "start" });
-                  }
-                  setCompatibilityExpanded(true);
-                  onNavigate?.();
-                }}
-                  aria-current={active ? "page" : undefined} title={!open ? menu.label : undefined}
-                  className={`${menuClassName} ${open ? "pr-12" : ""}`}>{menuContent}</Link>
-                {open && <button type="button" onClick={() => setCompatibilityExpanded(value => !value)}
-                  className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#66738a] hover:text-[#1760ee]"
-                  aria-label={compatibilityExpanded ? "궁합 하위 메뉴 접기" : "궁합 하위 메뉴 펼치기"} aria-expanded={compatibilityExpanded}>
-                  <ChevronDown className={`h-5 w-5 transition-transform ${compatibilityExpanded ? "rotate-180" : ""}`} aria-hidden="true" />
-                </button>}
-              </div>
-              {open && compatibilityExpanded && <div className="mb-5 ml-6 mt-2 border-l border-[#d7e2f2] pb-2 pl-5">
-                {COMPATIBILITY_VIEWS.map(item => {
-                  const current = compatibilityActive && item.id === compatibilityView;
-                  return <Link key={item.id} href={compatibilityHref(item.id)} scroll={false} onClick={event => {
-                      if (compatibilityActive && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) {
-                        event.preventDefault();
-                        window.location.hash = new URL(event.currentTarget.href).hash;
-                        document.getElementById("compatibility-menu")?.scrollIntoView({ block: "start" });
-                      }
-                      onNavigate?.();
-                    }}
-                    aria-current={current ? "location" : undefined}
-                    className={`block min-h-12 rounded-[10px] px-4 py-3 font-semibold ${current ? "bg-[#f0f5ff] text-[#1760ee]" : "text-[#53627a] hover:bg-[#f5f8ff] hover:text-[#1760ee]"}`}
-                    style={{ fontSize: "21px", lineHeight: 1.5 }}>{item.label}</Link>;
-                })}
-              </div>}
-            </div>;
-          }
-
-          if (menu.href === "/fortune/wealth") {
-            return <div key={menu.href}>
-              <div className="relative">
-                <Link href={menu.href} onClick={() => { setWealthExpanded(true); onNavigate?.(); }}
-                  aria-current={active ? "page" : undefined} title={!open ? menu.label : undefined}
-                  className={`${menuClassName} ${open ? "pr-12" : ""}`}>{menuContent}</Link>
-                {open && <button type="button" onClick={() => setWealthExpanded(value => !value)}
-                  className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#66738a] transition hover:bg-white/70 hover:text-[#1760ee]"
-                  aria-label={wealthExpanded ? "재물운 하위 메뉴 접기" : "재물운 하위 메뉴 펼치기"} aria-expanded={wealthExpanded}>
-                  <ChevronDown className={`h-5 w-5 transition-transform ${wealthExpanded ? "rotate-180" : ""}`} aria-hidden="true" />
-                </button>}
-              </div>
-              {open && wealthExpanded && <div className="mb-5 ml-6 mt-2 border-l border-[#d7e2f2] pb-2 pl-5">
-                {WEALTH_SUBMENUS.filter(item => isFortuneSectionVisible(item.hash)).map(item => "disabled" in item && item.disabled ? (
-                  <button key={item.hash} type="button" disabled aria-disabled="true"
-                    className="block min-h-12 w-full cursor-not-allowed rounded-[10px] px-4 py-3 text-left font-semibold text-[#9ca8b9]"
-                    style={{ fontSize: "21px", lineHeight: 1.5 }}>{item.label}<span className="ml-2 inline-block rounded-full bg-[#f0f2f6] px-2 py-0.5 text-[13px]">준비 중</span></button>
-                ) : (
-                  <Link key={item.hash} href={`/fortune/wealth#${item.hash}`} onClick={event => {
-                    if (wealthActive) { event.preventDefault();
-                      window.history.replaceState(window.history.state, "", `/fortune/wealth#${item.hash}`);
-                      document.getElementById(item.hash)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
-                    onNavigate?.();
-                  }} aria-current={wealthActive ? "location" : undefined}
-                    className={`relative block min-h-12 rounded-[10px] px-4 py-3 font-semibold transition before:absolute before:-left-[25px] before:top-1/2 before:h-2 before:w-2 before:-translate-y-1/2 before:rounded-full ${wealthActive ? "bg-[#f0f5ff] text-[#1760ee] before:bg-[#1760ee]" : "text-[#53627a] before:bg-[#cad8ed] hover:bg-[#f5f8ff] hover:text-[#1760ee] hover:before:bg-[#6c94df]"}`}
-                    style={{ fontSize: "21px", lineHeight: 1.5 }}>{item.label}</Link>
-                ))}
-              </div>}
-            </div>;
-          }
-
-          if (menu.href === "/fortune/children") {
-            return <div key={menu.href}>
-              <div className="relative">
-                <Link href="/fortune/children#children-saju" onClick={(event) => {
-                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                  setChildrenExpanded(true);
-                  if (childrenActive) {
-                    event.preventDefault();
-                    window.history.replaceState({ ...window.history.state,
-                      unseChildrenPath: window.location.pathname },
-                      "", "/fortune/children#children-saju");
-                    window.dispatchEvent(new Event("children:show-overview"));
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }
-                  onNavigate?.();
-                }}
-                  aria-current={active ? "page" : undefined} title={!open ? menu.label : undefined}
-                  className={`${menuClassName} ${open ? "pr-12" : ""}`}>{menuContent}</Link>
-                {open && <button type="button" onClick={() => setChildrenExpanded(value => !value)}
-                  className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#66738a] transition hover:bg-white/70 hover:text-[#1760ee]"
-                  aria-label={childrenExpanded ? "자녀운 하위 메뉴 접기" : "자녀운 하위 메뉴 펼치기"} aria-expanded={childrenExpanded}>
-                  <ChevronDown className={`h-5 w-5 transition-transform ${childrenExpanded ? "rotate-180" : ""}`} aria-hidden="true" />
-                </button>}
-              </div>
-              {open && childrenExpanded && <div className="mb-5 ml-6 mt-2 border-l border-[#d7e2f2] pb-2 pl-5">
-                {CHILDREN_SUBMENUS.filter(item => isFortuneSectionVisible(item.hash)).map(item => "disabled" in item && item.disabled ? (
-                  <button key={item.hash} type="button" disabled aria-disabled="true"
-                    className="block min-h-12 w-full cursor-not-allowed rounded-[10px] px-4 py-3 text-left font-semibold text-[#9ca8b9]"
-                    style={{ fontSize: "21px", lineHeight: 1.5 }}>{item.label}<span className="ml-2 inline-block rounded-full bg-[#f0f2f6] px-2 py-0.5 text-[13px]">준비 중</span></button>
-                ) : (
-                  <Link key={item.hash} href={`/fortune/children#${item.hash}`} onClick={event => {
-                    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    if (childrenActive) { event.preventDefault();
-                      window.history.replaceState({ ...window.history.state,
-                        unseChildrenPath: window.location.pathname }, "", `/fortune/children#${item.hash}`);
-                      window.dispatchEvent(new Event("children:show-overview"));
-                      document.getElementById(item.hash)?.scrollIntoView({ behavior: "smooth", block: "start" }); }
-                    onNavigate?.();
-                  }} aria-current={childrenActive ? "location" : undefined}
-                    className={`relative block min-h-12 rounded-[10px] px-4 py-3 font-semibold transition before:absolute before:-left-[25px] before:top-1/2 before:h-2 before:w-2 before:-translate-y-1/2 before:rounded-full ${childrenActive ? "bg-[#f0f5ff] text-[#1760ee] before:bg-[#1760ee]" : "text-[#53627a] before:bg-[#cad8ed] hover:bg-[#f5f8ff] hover:text-[#1760ee] hover:before:bg-[#6c94df]"}`}
-                    style={{ fontSize: "21px", lineHeight: 1.5 }}>{item.label}</Link>
-                ))}
-              </div>}
-            </div>;
-          }
-
+          /* ===== 3. 사주총평 ===== */
           if (menu.href === "/fortune/saju") {
+            if (!open) {
+              return (
+                <Link
+                  key={menu.href}
+                  href={menu.href}
+                  onClick={onNavigate}
+                  title={menu.label}
+                  aria-label={menu.label}
+                  aria-current={sajuActive ? "page" : undefined}
+                  className="unse-sb-collapsed"
+                  style={collapsedItemStyle(sajuActive)}
+                >
+                  <ServiceIcon name={menu.icon} size={28} />
+                </Link>
+              );
+            }
+
             return (
-              <div key={menu.href}>
-                <div className="relative">
+              <div key={menu.href} style={sajuExpanded ? EXPANDED_CARD_STYLE : undefined}>
+                <div style={{ display: "flex", alignItems: "center" }}>
                   <Link
                     href={menu.href}
                     onClick={() => {
                       setSajuExpanded(true);
                       onNavigate?.();
                     }}
-                    aria-current={active ? "page" : undefined}
-                    title={!open ? menu.label : undefined}
-                    className={`${menuClassName} ${open ? "pr-12" : ""}`}
+                    aria-current={sajuActive ? "page" : undefined}
+                    className="unse-sb-row"
+                    style={mainHeaderStyle(sajuActive, sajuExpanded)}
                   >
-                    {menuContent}
+                    <ServiceIcon name={menu.icon} size={26} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {menu.label}
+                    </span>
                   </Link>
-
-                  {open && (
-                    <button
-                      type="button"
-                      onClick={() => setSajuExpanded((value) => !value)}
-                      className="absolute right-2 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-lg text-[#66738a] transition hover:bg-white/70 hover:text-[#1760ee]"
-                      aria-label={
-                        sajuExpanded
-                          ? "사주총평 하위 메뉴 접기"
-                          : "사주총평 하위 메뉴 펼치기"
-                      }
-                      aria-expanded={sajuExpanded}
-                    >
-                      <ChevronDown
-                        className={`h-5 w-5 transition-transform ${sajuExpanded ? "rotate-180" : ""}`}
-                        aria-hidden="true"
-                      />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setSajuExpanded((v) => !v)}
+                    aria-label="사주총평 하위 메뉴 토글"
+                    aria-expanded={sajuExpanded}
+                    style={CHEVRON_BTN_STYLE}
+                  >
+                    <ChevronDown
+                      size={21}
+                      style={{
+                        width: 21,
+                        height: 21,
+                        transform: sajuExpanded ? "rotate(180deg)" : "none",
+                        transition: "transform 0.16s ease",
+                      }}
+                      aria-hidden="true"
+                    />
+                  </button>
                 </div>
 
-                {open && sajuExpanded && (
-                  <div className="mb-5 ml-6 mt-2 border-l border-[#d7e2f2] pb-2 pl-5">
+                {sajuExpanded && (
+                  <div style={SUB_LIST_STYLE}>
                     <Link
                       href="/fortune/saju#saju-life-map"
                       onClick={(event) => openSajuSection("#saju-life-map", event)}
-                      className="block rounded-[10px] px-3 py-3 font-semibold text-[#315b9f] transition hover:bg-[#f2f6ff] hover:text-[#1760ee]"
-                      style={{ fontSize: "23px", lineHeight: 1.5 }}
+                      className="unse-sb-sub"
+                      style={subPillStyle(sajuActive && activeSajuHash === "#saju-life-map")}
                     >
-                      나의 인생 지도
+                      <span
+                        style={dotStyle(sajuActive && activeSajuHash === "#saju-life-map", "soft")}
+                        aria-hidden="true"
+                      />
+                      <span>나의 인생 지도</span>
                     </Link>
 
                     {SAJU_SUBMENU_GROUPS.map((group, groupIndex) => {
                       const groupOpen = openSajuGroups.has(groupIndex);
+                      const groupHasActive =
+                        sajuActive &&
+                        group.items.some((item) => activeSajuHash === `#saju-insight-${item.id}`);
                       return (
-                        <div key={group.label} className="relative mt-1">
+                        <div key={group.label}>
                           <button
                             type="button"
                             onClick={() => {
                               toggleSajuGroup(groupIndex);
                               if (!groupOpen) openSajuSection(`#saju-insight-${group.items[0].id}`);
                             }}
-                            className="flex min-h-14 w-full items-center justify-between rounded-[10px] px-3 py-3 text-left font-semibold text-[#263754] transition hover:bg-[#f5f7fb] hover:text-[#1760ee]"
-                            style={{ fontSize: "23px", lineHeight: 1.5 }}
                             aria-expanded={groupOpen}
+                            className="unse-sb-sub"
+                            style={{
+                              ...subPillStyle(groupHasActive),
+                              width: "100%",
+                              justifyContent: "space-between",
+                              cursor: "pointer",
+                            }}
                           >
-                            <span>{group.label}</span>
+                            <span style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                              <span style={dotStyle(groupHasActive)} aria-hidden="true" />
+                              <span>{group.label}</span>
+                            </span>
                             <ChevronDown
-                              className={`h-4 w-4 shrink-0 transition-transform ${groupOpen ? "rotate-180" : ""}`}
+                              size={19}
+                              style={{
+                                width: 19,
+                                height: 19,
+                                flexShrink: 0,
+                                transform: groupOpen ? "rotate(180deg)" : "none",
+                                transition: "transform 0.16s ease",
+                              }}
                               aria-hidden="true"
                             />
                           </button>
 
                           {groupOpen && (
-                            <div className="relative mb-2 ml-3 border-l border-[#dbe5f3] py-1 pl-4">
-                              {group.items.map((item) => (
-                                <Link
-                                  key={item.id}
-                                  href={`/fortune/saju#saju-insight-${item.id}`}
-                                  onClick={(event) => openSajuSection(`#saju-insight-${item.id}`, event)}
-                                  className="relative block min-h-11 rounded-[9px] px-3 py-3 text-[#53627a] transition before:absolute before:-left-[19px] before:top-1/2 before:h-2 before:w-2 before:-translate-y-1/2 before:rounded-full before:bg-[#cad8ed] hover:bg-[#f2f6ff] hover:text-[#1760ee] hover:before:bg-[#6c94df]"
-                                  style={{ fontSize: "21px", lineHeight: 1.55 }}
-                                >
-                                  {item.label}
-                                </Link>
-                              ))}
+                            <div
+                              style={{
+                                marginLeft: "20px",
+                                marginTop: "4px",
+                                paddingLeft: "14px",
+                                paddingTop: "4px",
+                                paddingBottom: "4px",
+                                borderLeft: "2px solid #dce6f7",
+                                display: "flex",
+                                flexDirection: "column",
+                                gap: "4px",
+                              }}
+                            >
+                              {group.items.map((item) => {
+                                const itemActive =
+                                  sajuActive && activeSajuHash === `#saju-insight-${item.id}`;
+                                return (
+                                  <Link
+                                    key={item.id}
+                                    href={`/fortune/saju#saju-insight-${item.id}`}
+                                    onClick={(event) =>
+                                      openSajuSection(`#saju-insight-${item.id}`, event)
+                                    }
+                                    className="unse-sb-leaf"
+                                    style={{
+                                      display: "flex",
+                                      alignItems: "center",
+                                      gap: "10px",
+                                      borderRadius: "10px",
+                                      padding: "10px 14px",
+                                      fontSize: "20px",
+                                      fontWeight: itemActive ? 700 : 500,
+                                      lineHeight: 1.38,
+                                      textDecoration: "none",
+                                      backgroundColor: itemActive ? "#e9f1ff" : "transparent",
+                                      color: itemActive ? "#2158dc" : "#516484",
+                                      transition: "all 0.15s ease",
+                                    }}
+                                  >
+                                    <span style={dotStyle(itemActive, "soft")} aria-hidden="true" />
+                                    <span>{item.label}</span>
+                                  </Link>
+                                );
+                              })}
                             </div>
                           )}
                         </div>
@@ -817,7 +1180,476 @@ function SidebarBody({
             );
           }
 
+          /* ===== 4. 재물운 ===== */
+          if (menu.href === "/fortune/wealth") {
+            if (!open) {
+              return (
+                <Link
+                  key={menu.href}
+                  href="/fortune/wealth"
+                  onClick={onNavigate}
+                  title={menu.label}
+                  aria-label={menu.label}
+                  aria-current={wealthActive ? "page" : undefined}
+                  className="unse-sb-collapsed"
+                  style={collapsedItemStyle(wealthActive)}
+                >
+                  <ServiceIcon name={menu.icon} size={28} />
+                </Link>
+              );
+            }
+
+            return (
+              <div key={menu.href} style={wealthExpanded ? EXPANDED_CARD_STYLE : undefined}>
+                <div style={{ display: "flex", alignItems: "center" }}>
+                  <Link
+                    href="/fortune/wealth"
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                      setWealthExpanded(true);
+                      setActiveWealthHash("wealth-lifetime");
+                      if (wealthActive) {
+                        event.preventDefault();
+                        window.history.replaceState(null, "", "/fortune/wealth#wealth-lifetime");
+                        window.dispatchEvent(new Event("hashchange"));
+                        window.dispatchEvent(
+                          new CustomEvent("wealth:select-section", {
+                            detail: { hash: "wealth-lifetime" },
+                          }),
+                        );
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }
+                      onNavigate?.();
+                    }}
+                    aria-current={wealthActive ? "page" : undefined}
+                    className="unse-sb-row"
+                    style={mainHeaderStyle(wealthActive, wealthExpanded)}
+                  >
+                    <ServiceIcon name={menu.icon} size={26} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {menu.label}
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setWealthExpanded((v) => !v)}
+                    aria-label="재물운 하위 메뉴 토글"
+                    aria-expanded={wealthExpanded}
+                    style={CHEVRON_BTN_STYLE}
+                  >
+                    <ChevronDown
+                      size={21}
+                      style={{
+                        width: 21,
+                        height: 21,
+                        transform: wealthExpanded ? "rotate(180deg)" : "none",
+                        transition: "transform 0.16s ease",
+                      }}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+
+                {wealthExpanded && (
+                  <div style={SUB_LIST_STYLE}>
+                    {WEALTH_SUBMENUS.map((item) => {
+                      const selected = wealthActive && activeWealthHash === item.hash;
+                      return (
+                        <Link
+                          key={item.hash}
+                          href={`/fortune/wealth#${item.hash}`}
+                          onClick={(event) => {
+                            if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                            setActiveWealthHash(item.hash);
+                            if (wealthActive) {
+                              event.preventDefault();
+                              window.history.replaceState(
+                                window.history.state,
+                                "",
+                                `/fortune/wealth#${item.hash}`,
+                              );
+                              window.dispatchEvent(new Event("hashchange"));
+                              window.dispatchEvent(
+                                new CustomEvent("wealth:select-section", {
+                                  detail: { hash: item.hash },
+                                }),
+                              );
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                            }
+                            onNavigate?.();
+                          }}
+                          className="unse-sb-sub"
+                          style={subPillStyle(selected)}
+                        >
+                          <span style={dotStyle(selected)} aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          /* ===== 5. 자녀운 ===== */
+          if (menu.href === "/fortune/children") {
+            if (!open) {
+              return (
+                <Link
+                  key={menu.href}
+                  href="/fortune/children#children-saju"
+                  onClick={onNavigate}
+                  title={menu.label}
+                  aria-label={menu.label}
+                  aria-current={childrenActive ? "page" : undefined}
+                  className="unse-sb-collapsed"
+                  style={collapsedItemStyle(childrenActive)}
+                >
+                  <ServiceIcon name={menu.icon} size={28} />
+                </Link>
+              );
+            }
+
+            return (
+              <div key={menu.href} style={childrenExpanded ? EXPANDED_CARD_STYLE : undefined}>
+                <div style={{ display: "flex", alignItems: "center" }}>
+                  <Link
+                    href="/fortune/children#children-saju"
+                    onClick={(event) => {
+                      if (
+                        event.button !== 0 ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      ) {
+                        return;
+                      }
+                      setChildrenExpanded(true);
+                      if (childrenActive) {
+                        event.preventDefault();
+                        window.history.replaceState(
+                          { ...window.history.state, unseChildrenPath: window.location.pathname },
+                          "",
+                          "/fortune/children#children-saju",
+                        );
+                        window.dispatchEvent(new Event("children:show-overview"));
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }
+                      onNavigate?.();
+                    }}
+                    aria-current={childrenActive ? "page" : undefined}
+                    className="unse-sb-row"
+                    style={mainHeaderStyle(childrenActive, childrenExpanded)}
+                  >
+                    <ServiceIcon name={menu.icon} size={26} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {menu.label}
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setChildrenExpanded((v) => !v)}
+                    aria-label="자녀운 하위 메뉴 토글"
+                    aria-expanded={childrenExpanded}
+                    style={CHEVRON_BTN_STYLE}
+                  >
+                    <ChevronDown
+                      size={21}
+                      style={{
+                        width: 21,
+                        height: 21,
+                        transform: childrenExpanded ? "rotate(180deg)" : "none",
+                        transition: "transform 0.16s ease",
+                      }}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+
+                {childrenExpanded && (
+                  <div style={SUB_LIST_STYLE}>
+                    {CHILDREN_SUBMENUS.filter((item) => isFortuneSectionVisible(item.hash)).map((item) =>
+                      "disabled" in item && item.disabled ? (
+                        <button key={item.hash} type="button" disabled style={SUB_DISABLED_STYLE}>
+                          <span style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                            <span style={dotStyle(false, "muted")} aria-hidden="true" />
+                            <span>{item.label}</span>
+                          </span>
+                          <span
+                            style={{
+                              borderRadius: "9999px",
+                              backgroundColor: "#edf1f7",
+                              padding: "4px 11px",
+                              fontSize: "15px",
+                              fontWeight: 700,
+                              color: "#8a97ac",
+                            }}
+                          >
+                            준비중
+                          </span>
+                        </button>
+                      ) : (
+                        <Link
+                          key={item.hash}
+                          href={`/fortune/children#${item.hash}`}
+                          onClick={(event) => {
+                            if (childrenActive) {
+                              event.preventDefault();
+                              window.history.replaceState(
+                                { ...window.history.state, unseChildrenPath: window.location.pathname },
+                                "",
+                                `/fortune/children#${item.hash}`,
+                              );
+                              window.dispatchEvent(new Event("children:show-overview"));
+                              document
+                                .getElementById(item.hash)
+                                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                            }
+                            onNavigate?.();
+                          }}
+                          className="unse-sb-sub"
+                          style={subPillStyle(childrenActive)}
+                        >
+                          <span style={dotStyle(childrenActive)} aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </Link>
+                      ),
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          /* ===== 6. 궁합 ===== */
+          if (menu.href === COMPATIBILITY_PATH) {
+            if (!open) {
+              return (
+                <Link
+                  key={menu.href}
+                  href={compatibilityHref("basic")}
+                  onClick={onNavigate}
+                  title={menu.label}
+                  aria-label={menu.label}
+                  aria-current={compatibilityActive ? "page" : undefined}
+                  className="unse-sb-collapsed"
+                  style={collapsedItemStyle(compatibilityActive)}
+                >
+                  <ServiceIcon name={menu.icon} size={28} />
+                </Link>
+              );
+            }
+
+            return (
+              <div key={menu.href} style={compatibilityExpanded ? EXPANDED_CARD_STYLE : undefined}>
+                <div style={{ display: "flex", alignItems: "center" }}>
+                  <Link
+                    href={compatibilityHref("basic")}
+                    onClick={(event) => {
+                      if (
+                        compatibilityActive &&
+                        !event.metaKey &&
+                        !event.ctrlKey &&
+                        !event.altKey &&
+                        !event.shiftKey
+                      ) {
+                        event.preventDefault();
+                        window.location.hash = new URL(event.currentTarget.href).hash;
+                        document.getElementById("compatibility-menu")?.scrollIntoView({ block: "start" });
+                      }
+                      setCompatibilityExpanded(true);
+                      onNavigate?.();
+                    }}
+                    aria-current={compatibilityActive ? "page" : undefined}
+                    className="unse-sb-row"
+                    style={mainHeaderStyle(compatibilityActive, compatibilityExpanded)}
+                  >
+                    <ServiceIcon name={menu.icon} size={26} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {menu.label}
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setCompatibilityExpanded((v) => !v)}
+                    aria-label="궁합 하위 메뉴 토글"
+                    aria-expanded={compatibilityExpanded}
+                    style={CHEVRON_BTN_STYLE}
+                  >
+                    <ChevronDown
+                      size={21}
+                      style={{
+                        width: 21,
+                        height: 21,
+                        transform: compatibilityExpanded ? "rotate(180deg)" : "none",
+                        transition: "transform 0.16s ease",
+                      }}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+
+                {compatibilityExpanded && (
+                  <div style={SUB_LIST_STYLE}>
+                    {COMPATIBILITY_VIEWS.map((item) => {
+                      const current = compatibilityActive && item.id === compatibilityView;
+                      return (
+                        <Link
+                          key={item.id}
+                          href={compatibilityHref(item.id)}
+                          scroll={false}
+                          onClick={(event) => {
+                            if (
+                              compatibilityActive &&
+                              !event.metaKey &&
+                              !event.ctrlKey &&
+                              !event.altKey &&
+                              !event.shiftKey
+                            ) {
+                              event.preventDefault();
+                              window.location.hash = new URL(event.currentTarget.href).hash;
+                              document
+                                .getElementById("compatibility-menu")
+                                ?.scrollIntoView({ block: "start" });
+                            }
+                            onNavigate?.();
+                          }}
+                          className="unse-sb-sub"
+                          style={subPillStyle(current)}
+                        >
+                          <span style={dotStyle(current)} aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          /* ===== 6-2. 직업운 ===== */
+          if (menu.href === "/fortune/career") {
+            if (!open) {
+              return (
+                <Link
+                  key={menu.href}
+                  href="/fortune/career"
+                  onClick={onNavigate}
+                  title={menu.label}
+                  aria-label={menu.label}
+                  aria-current={careerActive ? "page" : undefined}
+                  className="unse-sb-collapsed"
+                  style={collapsedItemStyle(careerActive)}
+                >
+                  <ServiceIcon name={menu.icon} size={28} />
+                </Link>
+              );
+            }
+
+            return (
+              <div key={menu.href} style={careerExpanded ? EXPANDED_CARD_STYLE : undefined}>
+                <div style={{ display: "flex", alignItems: "center" }}>
+                  <Link
+                    href="/fortune/career"
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                      setCareerExpanded(true);
+                      if (careerActive) {
+                        event.preventDefault();
+                        window.history.replaceState(null, "", "/fortune/career");
+                        window.dispatchEvent(
+                          new CustomEvent("career:select-section", { detail: { hash: "career-home" } }),
+                        );
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }
+                      onNavigate?.();
+                    }}
+                    aria-current={careerActive ? "page" : undefined}
+                    className="unse-sb-row"
+                    style={mainHeaderStyle(careerActive, careerExpanded)}
+                  >
+                    <ServiceIcon name={menu.icon} size={26} />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {menu.label}
+                    </span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => setCareerExpanded((v) => !v)}
+                    aria-label="직업운 하위 메뉴 토글"
+                    aria-expanded={careerExpanded}
+                    style={CHEVRON_BTN_STYLE}
+                  >
+                    <ChevronDown
+                      size={21}
+                      style={{
+                        width: 21,
+                        height: 21,
+                        transform: careerExpanded ? "rotate(180deg)" : "none",
+                        transition: "transform 0.16s ease",
+                      }}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </div>
+
+                {careerExpanded && (
+                  <div style={SUB_LIST_STYLE}>
+                    {CAREER_SUBMENUS.map((item) => {
+                      const selected = careerActive && activeCareerHash === item.hash;
+                      return (
+                        <Link
+                          key={item.hash}
+                          href={`/fortune/career#${item.hash}`}
+                          onClick={(event) => {
+                            if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                            setActiveCareerHash(item.hash);
+                            if (careerActive) {
+                              event.preventDefault();
+                              window.history.replaceState(null, "", `/fortune/career#${item.hash}`);
+                              window.dispatchEvent(new Event("hashchange"));
+                              window.dispatchEvent(
+                                new CustomEvent("career:select-section", { detail: { hash: item.hash } }),
+                              );
+                              window.scrollTo({ top: 0, behavior: "smooth" });
+                            }
+                            onNavigate?.();
+                          }}
+                          className="unse-sb-sub"
+                          style={subPillStyle(selected)}
+                        >
+                          <span style={dotStyle(selected)} aria-hidden="true" />
+                          <span>{item.label}</span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            );
+          }
+
+          /* ===== 7. 준비중 (범용) ===== */
           if (menu.href === null) {
+            if (!open) {
+              return (
+                <button
+                  key={menu.label}
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  title={`${menu.label} (준비중)`}
+                  aria-label={`${menu.label} (준비 중)`}
+                  style={collapsedItemStyle(false, true)}
+                >
+                  <ServiceIcon name={menu.icon} size={28} />
+                </button>
+              );
+            }
+
             return (
               <button
                 key={menu.label}
@@ -826,10 +1658,60 @@ function SidebarBody({
                 disabled
                 aria-disabled="true"
                 title={`${menu.label} (준비중)`}
-                className={menuClassName}
+                style={{
+                  display: "flex",
+                  width: "100%",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  minHeight: "62px",
+                  padding: "12px 14px",
+                  borderRadius: "14px",
+                  border: 0,
+                  backgroundColor: "transparent",
+                  fontSize: "25px",
+                  fontWeight: 600,
+                  color: "#96a3b8",
+                  cursor: "not-allowed",
+                }}
               >
-                {menuContent}
+                <span style={{ display: "flex", alignItems: "center", gap: "14px", minWidth: 0 }}>
+                  <ServiceIcon name={menu.icon} size={26} />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    {menu.label}
+                  </span>
+                </span>
+                <span
+                  style={{
+                    borderRadius: "9999px",
+                    backgroundColor: "#f0f3f8",
+                    padding: "5px 12px",
+                    fontSize: "15px",
+                    fontWeight: 700,
+                    color: "#818fa6",
+                    flexShrink: 0,
+                  }}
+                >
+                  준비중
+                </span>
               </button>
+            );
+          }
+
+          /* ===== 8. 1:1 운세상담 등 단일 메뉴 ===== */
+          if (!open) {
+            return (
+              <Link
+                key={menu.href}
+                href={menu.href}
+                onClick={onNavigate}
+                title={menu.label}
+                aria-label={menu.label}
+                aria-current={active ? "page" : undefined}
+                className="unse-sb-collapsed"
+                style={collapsedItemStyle(active)}
+              >
+                <ServiceIcon name={menu.icon} size={28} />
+              </Link>
             );
           }
 
@@ -839,10 +1721,16 @@ function SidebarBody({
               href={menu.href}
               onClick={onNavigate}
               aria-current={active ? "page" : undefined}
-              title={!open ? menu.label : undefined}
-              className={menuClassName}
+              className="unse-sb-row"
+              style={{
+                ...mainHeaderStyle(active, false),
+                backgroundColor: active ? "#edf3ff" : "transparent",
+              }}
             >
-              {menuContent}
+              <ServiceIcon name={menu.icon} size={26} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {menu.label}
+              </span>
             </Link>
           );
         })}
@@ -862,11 +1750,10 @@ export default function FortuneSidebar({
   onClose,
   onToggle,
 }: FortuneSidebarProps) {
-  const sidebarWidth = open ? "clamp(420px, 26vw, 460px)" : "76px";
+  const sidebarWidth = open ? "368px" : "84px";
 
   useEffect(() => {
     if (window.matchMedia("(max-width: 767px)").matches && open) onClose();
-    // 모바일 첫 진입 때 메뉴가 화면을 가리지 않도록 한 번만 실행합니다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -885,52 +1772,131 @@ export default function FortuneSidebar({
     <>
       <aside
         id="fortune-sidebar"
-        className="sticky top-[74px] hidden h-[calc(100vh-74px)] shrink-0 self-start overflow-hidden border-r border-[#e1e7f0] bg-white transition-[width] duration-300 md:block"
-        style={{ width: sidebarWidth }}
+        className="unse-desktop-sidebar"
+        style={{
+          position: "sticky",
+          top: 0,
+          height: "calc(100dvh - 186px)",
+          flexShrink: 0,
+          alignSelf: "flex-start",
+          overflow: "hidden",
+          backgroundColor: "#ffffff",
+          width: sidebarWidth,
+          transition: "width 0.2s ease",
+        }}
       >
         <SidebarScrollArea
-          className="h-full transition-[width] duration-300"
-          style={{ width: sidebarWidth }}
+          className="h-full"
+          style={{ width: sidebarWidth, transition: "width 0.2s ease" }}
         >
           <SidebarBody open={open} onToggle={onToggle} />
         </SidebarScrollArea>
       </aside>
 
       {open && (
-        <div className="fixed inset-0 z-50 md:hidden">
+        <div className="unse-mobile-sidebar-backdrop">
           <button
             type="button"
-            className="absolute inset-0 bg-slate-950/35"
             onClick={onClose}
             aria-label="운세 메뉴 닫기"
+            style={{
+              position: "absolute",
+              inset: 0,
+              border: 0,
+              backgroundColor: "rgba(15, 23, 42, 0.38)",
+              cursor: "pointer",
+            }}
           />
           <aside
-            className="relative h-full max-w-[94vw] bg-white shadow-2xl"
-            style={{ width: "420px" }}
+            style={{
+              position: "relative",
+              height: "100%",
+              width: "360px",
+              maxWidth: "90vw",
+              backgroundColor: "#ffffff",
+              boxShadow: "0 24px 48px rgba(15, 23, 42, 0.28)",
+            }}
           >
-            <div className="flex h-[58px] items-center justify-end border-b px-4">
+            <div
+              style={{
+                display: "flex",
+                height: "58px",
+                alignItems: "center",
+                justifyContent: "space-between",
+                borderBottom: "1px solid #e8eef7",
+                padding: "0 20px",
+              }}
+            >
+              <span style={{ fontSize: "24px", fontWeight: 800, color: "#12203b" }}>메뉴</span>
               <button
                 type="button"
                 onClick={onClose}
-                className="grid h-10 w-10 place-items-center rounded-lg text-2xl"
                 aria-label="운세 메뉴 닫기"
+                style={{
+                  display: "grid",
+                  placeItems: "center",
+                  width: "36px",
+                  height: "36px",
+                  borderRadius: "8px",
+                  border: 0,
+                  backgroundColor: "transparent",
+                  fontSize: "24px",
+                  color: "#4a5b77",
+                  cursor: "pointer",
+                }}
               >
                 ×
               </button>
             </div>
-            <SidebarScrollArea className="h-[calc(100%-58px)]">
+            <SidebarScrollArea style={{ height: "calc(100% - 58px)" }}>
               <SidebarBody open onToggle={onClose} onNavigate={onClose} />
             </SidebarScrollArea>
           </aside>
         </div>
       )}
 
-      <style jsx global>{`
+      <style>{`
+        .unse-desktop-sidebar {
+          display: none;
+        }
+        .unse-mobile-sidebar-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 50;
+        }
+        @media (min-width: 768px) {
+          .unse-desktop-sidebar {
+            display: block;
+          }
+          .unse-mobile-sidebar-backdrop {
+            display: none;
+          }
+        }
+        .unse-sb-row:hover {
+          background-color: #f3f7fe !important;
+          color: #1d56d8 !important;
+        }
+        .unse-sb-sub:hover {
+          background-color: rgba(255, 255, 255, 0.9) !important;
+          color: #2158dc !important;
+        }
+        .unse-sb-leaf:hover {
+          background-color: rgba(255, 255, 255, 0.9) !important;
+          color: #2158dc !important;
+        }
+        .unse-sb-collapsed:hover {
+          background-color: #eef4ff !important;
+          color: #2158dc !important;
+        }
+        .unse-sidebar-toggle:hover {
+          border-color: #2158dc !important;
+          background-color: #eff4ff !important;
+          color: #2158dc !important;
+        }
         .fortune-sidebar-scroll {
           scrollbar-width: none;
           -ms-overflow-style: none;
         }
-
         .fortune-sidebar-scroll::-webkit-scrollbar {
           width: 0;
           height: 0;

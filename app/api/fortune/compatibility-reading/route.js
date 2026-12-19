@@ -1,11 +1,18 @@
 import { createClient } from "@/app/lib/supabase/server";
 import { createGeminiClient, GEMINI_MODEL } from "@/app/lib/gemini-client.js";
-import { validCompatibilityPersonId } from "@/app/lib/fortune/compatibility-history.js";
+import {
+  compatibilityPairRelations,
+  validCompatibilityPersonId,
+} from "@/app/lib/fortune/compatibility-history.js";
 import {
   buildCompatibilityGeminiInput, buildCompatibilityPrompt, compatibilityResponseSchema,
   CompatibilityValidationError, validateCompatibilityReading,
 } from "@/app/lib/fortune/compatibility-gemini.js";
 import { findUnifiedCompatibilityPeopleByIds } from "@/app/lib/fortune/unified-compatibility-people.js";
+import {
+  refundServiceCharge,
+  unlockOrChargeService,
+} from "@/app/lib/billing/coupon-wallet";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -23,6 +30,20 @@ function json(data, status = 200) {
   return Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 }
 
+function compatibilityTargetKey(anchor, person) {
+  const pair = [anchor, person].sort((a, b) => a.id.localeCompare(b.id));
+  const signature = pair
+    .map((entry) => {
+      const s = entry?.chart?.saju || {};
+      const pillars = [s.year, s.month, s.day, s.hour]
+        .map((p) => (p?.gan && p?.ji ? `${p.gan}${p.ji}` : "--"))
+        .join("");
+      return `${entry.id.toLowerCase()}:${pillars}`;
+    })
+    .join("|");
+  return `compat:${signature}`;
+}
+
 function parse(response) {
   if (response.candidates?.[0]?.finishReason === "MAX_TOKENS") {
     throw new CompatibilityValidationError("output", "풀이가 출력 한도에서 잘렸어요. 문단 길이를 지키며 완결된 JSON 객체를 다시 쓰세요.");
@@ -35,6 +56,7 @@ function parse(response) {
 async function generate(input) {
   const ai = createGeminiClient();
   const prompt = buildCompatibilityPrompt(input);
+  const hasQuestion = Boolean(input.question);
   const deadline = Date.now() + 110_000;
   let correction = "";
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -45,9 +67,9 @@ async function generate(input) {
         contents: correction ? `${prompt}\n\n[다시 작성할 때 고칠 점]\n${correction}` : prompt,
         config: {
           responseMimeType: "application/json",
-          responseSchema: compatibilityResponseSchema(),
+          responseSchema: compatibilityResponseSchema(hasQuestion),
           temperature: correction ? 0.5 : 0.7,
-          maxOutputTokens: correction ? 14336 : 10240,
+          maxOutputTokens: correction ? 14336 : 11264,
           httpOptions: { timeout: Math.min(55_000, Math.max(15_000, deadline - Date.now())), retryOptions: { attempts: 1 } },
           ...(GEMINI_MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 256 } } : {}),
         },
@@ -85,6 +107,12 @@ export async function POST(request) {
     if (!validCompatibilityPersonId(anchorId) || !validCompatibilityPersonId(personId) || anchorId === personId) {
       return json({ error: "궁합 볼 두 사람을 다시 선택해 주세요." }, 400);
     }
+    const rawRelation = typeof body?.relationType === "string" ? body.relationType.trim() : "";
+    const relationType = compatibilityPairRelations.includes(rawRelation) ? rawRelation : undefined;
+    const question = typeof body?.question === "string"
+      ? body.question.replace(/\s+/g, " ").trim().slice(0, 300)
+      : "";
+
     const db = await createClient();
     const { data: { user } } = await db.auth.getUser();
     if (!user) return json({ error: "로그인한 뒤 궁합 풀이를 볼 수 있어요." }, 401);
@@ -94,18 +122,53 @@ export async function POST(request) {
     const person = people.find((p) => p.id.toLowerCase() === personId);
     if (!anchor || !person) return json({ error: "등록된 사주 두 사람을 다시 선택해 주세요." }, 400);
 
-    // 같은 두 사람을 연달아 눌러도 Gemini는 한 번만 부른다.
-    const key = `${user.id}:${anchorId}:${personId}`;
+    const key = `${user.id}:${anchorId}:${personId}:${relationType ?? ""}:${question}`;
     let job = pending.get(key);
     if (!job) {
-      const input = buildCompatibilityGeminiInput(anchor, person);
-      job = generate(input).then(generated => {
-        const { detailPromptData: _prompt, chartFacts: _facts, highlights: _highlights, lineStyle: _line, complementaryElements: _elements, ...analysis } = input.analysis;
-        return { ...analysis, ...generated };
-      }).finally(() => pending.delete(key));
+      const billingResult = await unlockOrChargeService(db, {
+        serviceCode: "compatibility_basic",
+        targetKey: compatibilityTargetKey(anchor, person),
+        description: `${anchor.name} · ${person.name} 기본 궁합 열람`,
+      });
+      if (!billingResult.ok) {
+        return json(
+          {
+            error: `궁합 풀이 열람에 ${billingResult.required.toLocaleString("ko-KR")}원이 필요하지만, 현재 사용 가능한 잔액이 ${billingResult.available.toLocaleString("ko-KR")}원입니다. 충전금·쿠폰 메뉴에서 충전해 주세요.`,
+            code: billingResult.errorCode || "INSUFFICIENT_BALANCE",
+            required: billingResult.required,
+            available: billingResult.available,
+          },
+          402,
+        );
+      }
+
+      const input = buildCompatibilityGeminiInput(anchor, person, { relationType, question });
+      job = generate(input)
+        .then((generated) => {
+          const { detailPromptData: _prompt, chartFacts: _facts, highlights: _highlights, lineStyle: _line, complementaryElements: _elements, ...analysis } = input.analysis;
+          return {
+            analysis: { ...analysis, ...generated },
+            billing: {
+              charged: billingResult.charged,
+              alreadyUnlocked: billingResult.alreadyUnlocked,
+              wallet: billingResult.wallet,
+            },
+          };
+        })
+        .catch(async (genError) => {
+          if (billingResult.transactionId) {
+            await refundServiceCharge(
+              db,
+              billingResult.transactionId,
+              "궁합 풀이 생성 오류로 인한 쿠폰 자동 복구",
+            );
+          }
+          throw genError;
+        })
+        .finally(() => pending.delete(key));
       pending.set(key, job);
     }
-    return json({ analysis: await job });
+    return json(await job);
   } catch (error) {
     if (error instanceof ReadingError) return json({ error: error.message }, error.status);
     if (error instanceof TypeError && /만세력/.test(error.message)) return json({ error: error.message }, 422);

@@ -18,15 +18,20 @@ function prefersReducedMotion() {
 }
 
 export default function DragonHero() {
-  const reduceMotion = useSyncExternalStore(subscribeToMotionPreference, prefersReducedMotion, () => true);
+  const reduceMotion = useSyncExternalStore(
+    subscribeToMotionPreference,
+    prefersReducedMotion,
+    () => true,
+  );
   const videoRef = useRef<HTMLVideoElement>(null);
+
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     video.defaultMuted = true;
     video.muted = true;
     void video.play().catch(() => {
-      // The poster remains visible when the browser blocks autoplay.
+      // 자동재생 제한 시 poster 이미지 유지
     });
   }, [reduceMotion]);
 
@@ -34,14 +39,44 @@ export default function DragonHero() {
     <section className={styles.hero} aria-labelledby="dragon-hero-title">
       <div className={styles.artwork} aria-hidden="true">
         {reduceMotion ? null : (
-          <video ref={videoRef} className={styles.video} src={`${assetRoot}/loop.mp4`}
-            poster={`${assetRoot}/poster.webp`} autoPlay muted playsInline loop tabIndex={-1} />
+          <video
+            ref={videoRef}
+            className={styles.video}
+            src={`${assetRoot}/loop.mp4`}
+            poster={`${assetRoot}/poster.webp`}
+            autoPlay
+            muted
+            playsInline
+            loop
+            tabIndex={-1}
+          />
         )}
       </div>
+
       <div className={styles.content}>
-        <h1 id="dragon-hero-title">내 삶의 흐름을<br />이해하는 가장 쉬운 방법</h1>
+        <h1 id="dragon-hero-title" className={styles.title}>
+          내 삶의 흐름을
+          <br />
+          이해하는 가장 쉬운 방법
+        </h1>
         <Link className={styles.cta} href="/saju/input">
-          무료로 사주 보기 <span aria-hidden="true">→</span>
+          <span className={styles.ctaLabel}>무료로 사주 보기</span>
+          <span className={styles.ctaArrow} aria-hidden="true">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ width: 20, height: 20, display: "block" }}
+            >
+              <path d="M5 12h14" />
+              <path d="m13 6 6 6-6 6" />
+            </svg>
+          </span>
         </Link>
       </div>
     </section>

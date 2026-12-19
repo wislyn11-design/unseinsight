@@ -1,32 +1,48 @@
-/* 운세 풀이 공통 설정. 모바일 글씨 크기는 아래 두 값만 바꾸면 됩니다.
-   적용 범위: 오늘의 나침반, 사주총평·인생 지도, 재물운, 자녀사주.
-   재물운 PC 본문·소제목과 글꼴도 여기에서 관리합니다.
-   재물운 가로 탭 메뉴 크기도 여기에서 관리합니다. */
+/* 운세 풀이 공통 설정 (오늘의 나침반 · 사주총평 · 재물운 · 자녀사주)
+   PC/모바일 풀이 본문·소제목 글씨 크기는 아래 변수만 조절하면 전체 페이지에 일괄 반영됩니다. */
 #fortune-content {
-  --fortune-reading-font-family: "Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", Arial, sans-serif;
-  --fortune-reading-desktop-body: 25px;
-  --fortune-reading-desktop-subtitle: 26px;
-  --fortune-reading-mobile-body: 17px;
-  --fortune-reading-mobile-subtitle: 18px;
+  --fortune-reading-font-family: "Pretendard", "Pretendard Variable", "Noto Sans KR", "Apple SD Gothic Neo", Arial, sans-serif;
+  --fortune-reading-desktop-body: 26px;
+  --fortune-reading-desktop-subtitle: 28px;
+  --fortune-reading-mobile-body: 18px;
+  --fortune-reading-mobile-subtitle: 19px;
   --fortune-wealth-tab-desktop: 25px;
   --fortune-wealth-tab-mobile: 18px;
 }
 
+/* PC 화면: 재물운뿐 아니라 사주총평·오늘의 나침반·자녀사주 등 전체 풀이 본문에 일괄 확대 적용 */
+@media (min-width: 801px) {
+  #fortune-content .fortune-reading-body {
+    font-family: var(--fortune-reading-font-family);
+    font-size: var(--fortune-reading-desktop-body) !important;
+    line-height: 1.9 !important;
+    letter-spacing: -0.015em;
+  }
+  #fortune-content .fortune-reading-subtitle {
+    font-family: var(--fortune-reading-font-family);
+    font-size: var(--fortune-reading-desktop-subtitle) !important;
+    line-height: 1.55 !important;
+    letter-spacing: -0.02em;
+  }
+}
+
 @media (max-width: 800px) {
   #fortune-content .fortune-reading-body {
+    font-family: var(--fortune-reading-font-family);
     font-size: var(--fortune-reading-mobile-body) !important;
     line-height: 1.85 !important;
   }
   #fortune-content .fortune-reading-subtitle {
+    font-family: var(--fortune-reading-font-family);
     font-size: var(--fortune-reading-mobile-subtitle) !important;
     line-height: 1.6 !important;
   }
 }
 
-/* 자녀사주·사주총평과 같은 글꼴 순서로 표시합니다. */
+/* 재물운 전용 글꼴·자간 정렬 */
 #fortune-content #wealth-lifetime {
   font-family: var(--fortune-reading-font-family);
-  letter-spacing: -.02em;
+  letter-spacing: -0.02em;
 }
 
 @media (min-width: 801px) {
@@ -36,7 +52,7 @@
   }
   #fortune-content #wealth-lifetime .fortune-reading-subtitle {
     font-size: var(--fortune-reading-desktop-subtitle) !important;
-    line-height: 1.6 !important;
+    line-height: 1.55 !important;
   }
 }
 

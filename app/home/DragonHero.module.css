@@ -1,73 +1,208 @@
 .hero {
   position: relative;
-  isolation: isolate;
-  display: flex;
-  min-height: clamp(360px, 33.33vw, 640px);
-  overflow: hidden;
-  background-color: #0c2243;
-  color: white;
-}
-.artwork, .video {
-  position: absolute;
-  inset: 0;
   width: 100%;
-  height: 100%;
+  /* 기존 홈페이지 배너 높이(렌더 ~720px)와 동일하게 맞춰 용의 비율과 보름달이 원본 그대로 보이도록 설정 */
+  min-height: clamp(480px, 34vw, 640px);
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  background: #07142e;
+  font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
 }
-.artwork {
-  z-index: -2;
-  background: url("/brand/dragon-hero/poster.webp") 75% center / cover no-repeat;
-}
-.video {
-  object-fit: cover;
-  object-position: 75% center;
-  pointer-events: none;
-}
-.hero::before {
+
+/* 왼쪽 텍스트 가독성만 은은하게 보강 (기존 풀블리드 용 배너 구도 그대로 유지) */
+.hero::after {
   content: "";
   position: absolute;
   inset: 0;
-  z-index: -1;
-  background: linear-gradient(90deg, #081a36b5 0%, #081a3626 43%, transparent 67%);
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(6, 17, 40, 0.72) 0%,
+    rgba(6, 17, 40, 0.34) 36%,
+    rgba(6, 17, 40, 0.04) 62%,
+    rgba(6, 17, 40, 0) 100%
+  );
 }
+
+/* 기존 홈페이지와 동일한 풀블리드 영상·포스터 배치 */
+.artwork {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: url("/brand/dragon-hero/poster.webp") center center / cover no-repeat;
+}
+
+.video {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: center center;
+}
+
+/* 기존 홈페이지의 타이틀 시작 위치(가장 많이 찾는 운세 카드와 수직 정렬)와 동일하게 맞춤 */
 .content {
-  width: min(100%, 1520px);
-  margin: auto;
-  padding: 44px clamp(24px, 6.7vw, 100px);
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  max-width: 1400px;
+  margin-inline: auto;
+  padding: clamp(52px, 5.5vw, 84px) clamp(24px, 3vw, 40px);
 }
-.content h1 {
+
+/* 기존 홈페이지와 동일한 큼직한 타이틀 크기(76px) & 줄간격 */
+.title {
   margin: 0;
-  font-size: clamp(27px, 3.52vw, 72px);
-  font-weight: 800;
-  line-height: 1.27;
-  letter-spacing: -.045em;
-  word-break: keep-all;
-  text-shadow: 0 2px 14px #091e40a3;
-}
-.cta {
-  display: inline-flex;
-  gap: .7em;
-  min-height: 48px;
-  align-items: center;
-  margin-top: clamp(18px, 3.1vw, 60px);
-  border-radius: 14px;
-  padding: .8em 1.35em;
-  background-color: #0959f5;
-  color: white;
-  font-size: clamp(16px, 1.7vw, 32px);
+  max-width: 820px;
+  color: #ffffff;
+  font-size: clamp(38px, 4.2vw, 76px);
   font-weight: 750;
-  text-decoration: none;
+  line-height: 1.32;
+  letter-spacing: -0.025em;
+  word-break: keep-all;
+  text-shadow: 0 4px 20px rgba(4, 12, 32, 0.48);
 }
-.cta:hover { background: #064ccb; }
-.cta:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
-@media (max-width: 767px) {
-  .hero { min-height: 0; }
-  .artwork { height: 76%; background-position: 84% center; }
-  .video { object-position: 84% center; }
-  .hero::before {
-    background: linear-gradient(180deg, transparent 39%, #0c22435e 58%, #0c2243 77%);
+
+/* 노란색 샴페인-골드 필(Pill) 무료로 사주 보기 버튼 (타이틀 크기에 맞춘 균형 비율) */
+.cta {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 42px;
+  height: 72px;
+  padding: 0 14px 0 36px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 238, 196, 0.75);
+  background: linear-gradient(135deg, #fbe6b6 0%, #ecc26c 52%, #d49f3e 100%);
+  color: #0e1a33;
+  font-size: 23px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  overflow: hidden;
+  box-shadow:
+    0 14px 34px rgba(212, 159, 62, 0.36),
+    0 3px 10px rgba(6, 14, 32, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  transition:
+    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.22s ease,
+    filter 0.22s ease;
+}
+
+.cta::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -75%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(
+    110deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.52) 50%,
+    transparent 100%
+  );
+  transform: skewX(-22deg);
+  transition: left 0.55s ease;
+  pointer-events: none;
+}
+
+.cta:hover {
+  transform: translateY(-2px);
+  filter: brightness(1.04);
+  box-shadow:
+    0 18px 40px rgba(232, 185, 88, 0.48),
+    0 4px 12px rgba(6, 14, 32, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
+}
+
+.cta:hover::before {
+  left: 135%;
+}
+
+.cta:active {
+  transform: translateY(0);
+}
+
+.cta:focus-visible {
+  outline: 3px solid #fde68a;
+  outline-offset: 4px;
+}
+
+.ctaLabel {
+  position: relative;
+  z-index: 1;
+}
+
+.ctaArrow {
+  position: relative;
+  z-index: 1;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: #0f1d3a;
+  color: #fbe6b6;
+  display: inline-grid;
+  place-items: center;
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease;
+}
+
+.cta:hover .ctaArrow {
+  transform: translateX(3px);
+  background: #172b54;
+}
+
+@media (max-width: 1024px) {
+  .hero {
+    min-height: 460px;
   }
+
+  .title {
+    font-size: clamp(36px, 5vw, 56px);
+  }
+}
+
+@media (max-width: 768px) {
+  .hero {
+    min-height: 400px;
+    align-items: flex-end;
+  }
+
+  .hero::after {
+    background: linear-gradient(
+      0deg,
+      rgba(6, 18, 41, 0.92) 0%,
+      rgba(7, 20, 46, 0.58) 52%,
+      rgba(7, 20, 46, 0.1) 100%
+    );
+  }
+
+  .artwork {
+    background-position: 72% center;
+  }
+
+  .video {
+    object-position: 72% center;
+  }
+
   .content {
-    padding: clamp(230px, 58vw, 340px) 20px 32px;
+    padding: 36px 20px 32px;
   }
-  .content h1 { font-size: clamp(24px, 5.5vw, 39px); }
+
+  .cta {
+    margin-top: 24px;
+    height: 56px;
+    padding: 0 10px 0 26px;
+    font-size: 18px;
+    gap: 12px;
+  }
+
+  .ctaArrow {
+    width: 38px;
+    height: 38px;
+  }
 }

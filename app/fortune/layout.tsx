@@ -27,40 +27,53 @@ export default function FortuneLayout({ children }: FortuneLayoutProps) {
   };
 
   return (
-    <div className="h-dvh flex flex-col overflow-hidden bg-[#f5f7ff] text-[#14213a]">
-      {/* 고정 상단 헤더 */}
-      <div className="shrink-0 z-40">
+    <div
+      className="flex h-dvh flex-col overflow-hidden bg-white text-[#111f3c]"
+      style={{
+        fontFamily: "'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif",
+      }}
+    >
+      {/* 상단 고정 헤더 + 가로 전체 사주 선택 바 (쇼핑몰과 동일한 1840px 정렬선) */}
+      <div className="z-40 shrink-0 bg-white">
         <SiteHeader onUserChange={() => {}} />
+        <ActiveSajuSwitcher onSwitch={handleSwitchSaju} />
       </div>
 
-      <div className="relative flex flex-1 min-h-0 overflow-hidden">
-        <button
-          type="button"
-          onClick={() => setSidebarOpen(true)}
-          className="fixed left-3 top-[86px] z-40 grid h-11 w-11 place-items-center rounded-xl border border-[#dce3ed] bg-white text-[#263149] shadow-sm md:hidden"
-          aria-label="운세 메뉴 펼치기"
-        >
-          <Menu className="h-7 w-7" aria-hidden="true" />
-        </button>
+      {/* 모바일 전용 좌측 메뉴 열기 버튼 */}
+      <button
+        type="button"
+        onClick={() => setSidebarOpen(true)}
+        className="fixed left-3 top-[154px] z-40 grid h-12 w-12 place-items-center rounded-xl border border-[#dce4f0] bg-white text-[#263149] shadow-sm md:hidden"
+        aria-label="운세 메뉴 펼치기"
+      >
+        <Menu className="h-6 w-6" aria-hidden="true" />
+      </button>
 
-        {/* 고정 사이드바 */}
-        <FortuneSidebar
-          open={sidebarOpen}
-          onClose={() => setSidebarOpen(false)}
-          onToggle={() => setSidebarOpen((open) => !open)}
-        />
-
-        {/* 오른쪽 독립 스크롤 컨텐츠 영역 */}
-        <main
-          className="min-w-0 flex-1 overflow-y-auto"
-          id="fortune-content"
-          style={{ flex: "1 1 0%", width: 0, minWidth: 0, overflowX: "hidden" }}
+      {/* 순백색 단일 스크롤 영역 안에 사이드바 + 본문을 쇼핑몰과 동일한 1840px 폭으로 배치 */}
+      <div
+        id="fortune-content"
+        className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-white"
+      >
+        <div
+          className="mx-auto flex w-full items-start gap-8 lg:gap-12"
+          style={{
+            maxWidth: "1840px",
+            paddingLeft: "clamp(20px, 3vw, 56px)",
+            paddingRight: "clamp(20px, 3vw, 56px)",
+          }}
         >
-          <FortuneAccessGate>
-            <ActiveSajuSwitcher onSwitch={handleSwitchSaju} />
-            <div key={switchVersion}>{children}</div>
-          </FortuneAccessGate>
-        </main>
+          <FortuneSidebar
+            open={sidebarOpen}
+            onClose={() => setSidebarOpen(false)}
+            onToggle={() => setSidebarOpen((open) => !open)}
+          />
+
+          <main className="min-w-0 flex-1">
+            <FortuneAccessGate>
+              <div key={switchVersion}>{children}</div>
+            </FortuneAccessGate>
+          </main>
+        </div>
       </div>
     </div>
   );

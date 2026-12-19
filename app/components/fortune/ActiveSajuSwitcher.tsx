@@ -13,13 +13,13 @@ import {
   type SavedSajuSummary,
 } from "@/app/lib/saju/chart-storage";
 
-// 독립 선택 UI를 쓰는 페이지는 상단 공통 전환 바를 숨깁니다.
 const HIDDEN_PREFIXES = [
   "/fortune/manseryeok",
   "/fortune/compatibility",
   "/fortune/children",
   "/fortune/consultation",
   "/fortune/wish-box",
+  "/fortune/wallet",
 ];
 
 type ActiveSajuSwitcherProps = {
@@ -98,15 +98,58 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
 
   return (
     <div
-      className="sticky top-0 z-20 border-b border-[#e3eaf5] bg-white/95 backdrop-blur"
+      style={{
+        position: "relative",
+        zIndex: 30,
+        borderBottom: "1px solid #e6edf7",
+        backgroundColor: "#ffffff",
+      }}
       aria-label="볼 사주 선택"
     >
-      <div className="mx-auto flex w-full max-w-[1480px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-8">
-        <div className="flex min-w-0 flex-1 items-center gap-2.5 overflow-x-auto pb-0.5">
-          <span className="shrink-0 text-[14px] font-extrabold text-[#52627a]">
+      <div
+        style={{
+          marginLeft: "auto",
+          marginRight: "auto",
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "12px",
+          width: "100%",
+          maxWidth: "1840px",
+          paddingTop: "14px",
+          paddingBottom: "14px",
+          paddingLeft: "clamp(20px, 3vw, 56px)",
+          paddingRight: "clamp(20px, 3vw, 56px)",
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "14px",
+            minWidth: 0,
+            flex: 1,
+            overflowX: "auto",
+            padding: "2px 0",
+          }}
+        >
+          <span
+            style={{
+              flexShrink: 0,
+              fontSize: "18px",
+              fontWeight: 800,
+              letterSpacing: "-0.02em",
+              color: "#4c5e7a",
+            }}
+          >
             사주 선택
           </span>
-          <div className="flex items-center gap-2" role="tablist" aria-label="등록된 사주 목록">
+          <div
+            style={{ display: "flex", alignItems: "center", gap: "10px" }}
+            role="tablist"
+            aria-label="등록된 사주 목록"
+          >
             {items.map((item) => {
               const active = item.chartId === activeChartId;
               const loadingThis = switchingId === item.chartId;
@@ -118,20 +161,37 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
                   aria-selected={active}
                   disabled={Boolean(switchingId)}
                   onClick={() => void handleSelect(item)}
-                  className={[
-                    "inline-flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-4 py-1.5 text-[15px] font-bold transition",
-                    active
-                      ? "border-[#2158dc] bg-[#2158dc] text-white shadow-sm shadow-[#2158dc]/20"
-                      : "border-[#d4dfef] bg-[#f7faff] text-[#1c3259] hover:border-[#2158dc] hover:bg-[#edf3ff]",
-                    switchingId && !loadingThis ? "opacity-60" : "",
-                  ].join(" ")}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "8px",
+                    height: "44px",
+                    padding: "0 18px",
+                    borderRadius: "9999px",
+                    border: active ? "1px solid #2158dc" : "1px solid #dce5f4",
+                    backgroundColor: active ? "#2158dc" : "#f7faff",
+                    color: active ? "#ffffff" : "#1e2f4d",
+                    fontSize: "17.5px",
+                    fontWeight: 700,
+                    cursor: switchingId ? "wait" : "pointer",
+                    opacity: switchingId && !loadingThis ? 0.55 : 1,
+                    flexShrink: 0,
+                    whiteSpace: "nowrap",
+                    boxShadow: active ? "0 4px 12px rgba(33, 88, 220, 0.22)" : "none",
+                    transition: "all 0.15s ease",
+                  }}
                 >
                   <span>{item.profileName}</span>
                   <span
-                    className={[
-                      "rounded-full px-2 py-0.5 text-[12px] font-bold",
-                      active ? "bg-white/20 text-white" : "bg-[#e5eefc] text-[#2852a8]",
-                    ].join(" ")}
+                    style={{
+                      borderRadius: "9999px",
+                      padding: "3px 9px",
+                      fontSize: "14px",
+                      fontWeight: 700,
+                      lineHeight: 1.1,
+                      backgroundColor: active ? "rgba(255,255,255,0.22)" : "#e7effd",
+                      color: active ? "#ffffff" : "#355ba8",
+                    }}
                   >
                     {loadingThis ? "전환 중…" : item.relationLabel}
                   </span>
@@ -143,13 +203,39 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
 
         <Link
           href="/fortune/manseryeok"
-          className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-[#cddaf0] bg-white px-4 py-1.5 text-[14px] font-bold text-[#1d4ec4] transition hover:bg-[#f0f5ff]"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            height: "44px",
+            padding: "0 18px",
+            borderRadius: "9999px",
+            border: "1px solid #d5e1f4",
+            backgroundColor: "#ffffff",
+            color: "#2b4268",
+            fontSize: "17px",
+            fontWeight: 700,
+            textDecoration: "none",
+            flexShrink: 0,
+            whiteSpace: "nowrap",
+          }}
         >
           + 사주 추가 · 관리
         </Link>
       </div>
       {error && (
-        <p role="alert" className="mx-auto max-w-[1480px] px-4 pb-2.5 text-[14px] font-semibold text-red-600 sm:px-8">
+        <p
+          role="alert"
+          style={{
+            margin: "0 auto",
+            paddingBottom: "10px",
+            maxWidth: "1840px",
+            paddingLeft: "clamp(20px, 3vw, 56px)",
+            paddingRight: "clamp(20px, 3vw, 56px)",
+            fontSize: "15.5px",
+            fontWeight: 600,
+            color: "#dc2626",
+          }}
+        >
           {error}
         </p>
       )}

@@ -1679,3 +1679,352 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* ==================== 입력 힌트 / 실시간 미리보기 & 삭제 확인 메시지 창 ==================== */
+.fieldLabelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fieldHint {
+  font-size: 13px;
+  font-weight: 550;
+  color: #7c8ca3;
+}
+
+.fieldPreview {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--royal);
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(16, 32, 62, 0.52);
+  backdrop-filter: blur(3px);
+}
+
+.modalDialog {
+  width: 100%;
+  max-width: 440px;
+  border-radius: 20px;
+  border: 1.5px solid #dce5f2;
+  background: #ffffff;
+  padding: 28px 26px 24px;
+  box-shadow: 0 24px 60px rgba(16, 32, 62, 0.24);
+  animation: modalFadeIn 0.16s ease-out;
+}
+
+@keyframes modalFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.modalTitle {
+  font-size: 21px;
+  font-weight: 850;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.modalDesc {
+  margin-top: 12px !important;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--ink-body);
+  word-break: keep-all;
+}
+
+.modalDesc strong {
+  color: var(--danger);
+  font-weight: 850;
+}
+
+.modalSubDesc {
+  margin-top: 10px !important;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--danger-bg);
+  border: 1px solid #f0c2cf;
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: #7a1e35;
+  word-break: keep-all;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.modalActions > button {
+  min-width: 96px;
+}
+
+/* ==================== 궁합 관계·질문 입력 팝업 & 질문 맞춤 풀이 카드 ==================== */
+.compatModalDialog {
+  max-width: 560px;
+  padding: 28px 28px 24px;
+}
+
+.compatModalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #e6edf7;
+}
+
+.compatModalPair {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px !important;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #edf3ff;
+  color: var(--ink);
+  font-size: 16px;
+}
+
+.modalCloseBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid #dce5f2;
+  background: #ffffff;
+  color: var(--muted);
+  font-size: 22px;
+  line-height: 1;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.modalCloseBtn:hover {
+  background: var(--wash);
+  color: var(--ink);
+}
+
+.compatModalSection {
+  margin-top: 20px;
+}
+
+.compatModalLabel {
+  display: block;
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.compatModalLabelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.relationPillGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.relationOptionBtn {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 11px;
+  border: 1.5px solid #cfd9e8;
+  background: #ffffff;
+  color: var(--ink-body);
+  font-size: 15px;
+  font-weight: 700;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.relationOptionBtn:hover {
+  border-color: var(--royal);
+  background: #f5f9ff;
+}
+
+.relationOptionBtn[data-selected="true"] {
+  border-color: var(--royal);
+  background: var(--royal);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(33, 88, 220, 0.22);
+}
+
+.parentSelectorBox {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #f5f8fe;
+  border: 1px solid #d5e2f6;
+}
+
+.parentSelectorLabel {
+  display: block;
+  font-size: 14.5px;
+  font-weight: 750;
+  color: var(--royal-dark);
+  margin-bottom: 10px;
+}
+
+.parentSelectorBtns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.parentRoleBtn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1.5px solid #cbd6e6;
+  background: #ffffff;
+  color: var(--ink);
+  font-size: 15px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.parentRoleBtn span {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 750;
+  background: #eef2f8;
+  color: #465872;
+}
+
+.parentRoleBtn[data-selected="true"] {
+  border-color: var(--royal);
+  background: #edf3ff;
+}
+
+.parentRoleBtn[data-selected="true"] span {
+  background: var(--royal);
+  color: #ffffff;
+}
+
+.compatQuestionInput {
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 10px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  border: 1.5px solid #cbd6e6;
+  background: #ffffff;
+  color: var(--ink);
+  font: inherit;
+  font-size: 15.5px;
+  line-height: 1.55;
+  resize: vertical;
+  min-height: 92px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.compatQuestionInput:focus {
+  border-color: var(--royal);
+  box-shadow: 0 0 0 3px rgba(33, 88, 220, 0.13);
+  outline: none;
+}
+
+.compatQuestionInput::placeholder {
+  color: #8494aa;
+}
+
+.compatModalHelper {
+  margin-top: 8px !important;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  word-break: keep-all;
+}
+
+/* 질문 맞춤 풀이 결과 카드 */
+.qaCard {
+  padding: 24px 26px;
+  border-radius: 18px;
+  border: 1.5px solid #bfd3f8;
+  background: linear-gradient(180deg, #f7faff 0%, #ffffff 100%);
+  display: grid;
+  gap: 14px;
+}
+
+.qaHeader {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.qaBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--royal);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.qaQuestion {
+  font-size: clamp(19px, 1.6vw, 22px);
+  font-weight: 850;
+  color: var(--ink);
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.qaAnswer {
+  font-size: clamp(18px, 1.45vw, 20.5px);
+  line-height: 1.85;
+  color: var(--ink-body);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.historyQuestion {
+  display: block;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--royal-dark);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+@media (max-width: 540px) {
+  .compatModalDialog {
+    padding: 22px 18px 20px;
+  }
+  .relationPillGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .parentSelectorBtns {
+    grid-template-columns: 1fr;
+  }
+}

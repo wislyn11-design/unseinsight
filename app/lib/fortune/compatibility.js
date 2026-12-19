@@ -14,6 +14,20 @@ const clashes = ["자오", "축미", "인신", "묘유", "진술", "사해"];
 const grievances = ["자미", "축오", "인유", "묘신", "진해", "사술"];
 const tripleGroups = ["신자진", "해묘미", "인오술", "사유축"];
 const seasonalGroups = ["인묘진", "사오미", "신유술", "해자축"];
+const stemElement = { 갑: "목", 을: "목", 병: "화", 정: "화", 무: "토", 기: "토", 경: "금", 신: "금", 임: "수", 계: "수" };
+const branchElement = { 자: "수", 축: "토", 인: "목", 묘: "목", 진: "토", 사: "화", 오: "화", 미: "토", 신: "금", 유: "금", 술: "토", 해: "수" };
+const generates = { 목: "화", 화: "토", 토: "금", 금: "수", 수: "목" };
+const controls = { 목: "토", 화: "금", 토: "수", 금: "목", 수: "화" };
+const mother = { 목: "수", 화: "목", 토: "화", 금: "토", 수: "금" };
+const controlledBy = { 목: "금", 화: "수", 토: "목", 금: "화", 수: "토" };
+const tripleElement = { 신자진: "수", 해묘미: "목", 인오술: "화", 사유축: "금" };
+const seasonalElement = { 인묘진: "목", 사오미: "화", 신유술: "금", 해자축: "수" };
+const pillarMeaning = {
+  년주: "초년·배경·기본 성향",
+  월주: "사회성·일 처리 기준·환경",
+  일주: "본성·속마음·자아",
+  시주: "미래·결실·결과물",
+};
 const seasonClimate = {
   인: [-.45, .15], 묘: [-.12, .2], 진: [.2, .5],
   사: [.55, -.15], 오: [1, -.45], 미: [.8, -.65],
@@ -65,6 +79,368 @@ function complement(receiver, giver) {
 
 function pairMatches(list, a, b) {
   return list.includes(a + b) || list.includes(b + a);
+}
+
+function labeledPillars(person) {
+  return [
+    { pos: "년주", jiPos: "년지", ...person.year },
+    { pos: "월주", jiPos: "월지", ...person.month },
+    { pos: "일주", jiPos: "일지", ...person.day },
+    ...(person.hour ? [{ pos: "시주", jiPos: "시지", ...person.hour }] : []),
+  ];
+}
+
+function sipseongGroup(dayElem, targetElem) {
+  if (targetElem === dayElem) return "비겁";
+  if (targetElem === generates[dayElem]) return "식상";
+  if (targetElem === controls[dayElem]) return "재성";
+  if (targetElem === controlledBy[dayElem]) return "관살";
+  return "인성";
+}
+
+function formatPillarWithHanja(pillar) {
+  const gIdx = stems.indexOf(pillar.gan);
+  const bIdx = branches.indexOf(pillar.ji);
+  return `${pillar.gan}${pillar.ji}(${stemHanja[gIdx] || ""}${branchHanja[bIdx] || ""})`;
+}
+
+function formatBranchWithHanja(ji) {
+  const idx = branches.indexOf(ji);
+  return `${ji}(${branchHanja[idx] || ""})`;
+}
+
+/** 개인 원국 내부의 십성 편중·결핍, 자체 합·충, 겉과 속의 심리 구조를 추출한다. */
+function extractIndividualDynamics(person) {
+  const dayElem = stemElement[person.day.gan];
+  const groupElements = {
+    비겁: dayElem,
+    식상: generates[dayElem],
+    재성: controls[dayElem],
+    관살: controlledBy[dayElem],
+    인성: mother[dayElem],
+  };
+  const groupCounts = Object.fromEntries(
+    Object.entries(groupElements).map(([group, elem]) => [group, person.counts[elem] ?? 0]),
+  );
+  const excessGroups = Object.entries(groupCounts)
+    .filter(([, count]) => count >= 3)
+    .map(([group, count]) => ({ group, element: groupElements[group], elementLabel: names[groupElements[group]], count }));
+  const missingGroups = Object.entries(groupCounts)
+    .filter(([, count]) => count === 0)
+    .map(([group]) => ({ group, element: groupElements[group], elementLabel: names[groupElements[group]] }));
+
+  const list = labeledPillars(person);
+  const branchSet = new Set(list.map(item => item.ji));
+  const internalClashes = [];
+  const internalGrievances = [];
+  const internalHarmonies = [];
+
+  for (let i = 0; i < list.length; i++) {
+    for (let j = i + 1; j < list.length; j++) {
+      const p1 = list[i];
+      const p2 = list[j];
+      const g1 = sipseongGroup(dayElem, branchElement[p1.ji]);
+      const g2 = sipseongGroup(dayElem, branchElement[p2.ji]);
+      if (pairMatches(clashes, p1.ji, p2.ji)) {
+        const isMonthDay = p1.jiPos === "월지" && p2.jiPos === "일지";
+        internalClashes.push({
+          pair: p1.ji + p2.ji,
+          label: `${formatBranchWithHanja(p1.ji)}·${formatBranchWithHanja(p2.ji)} 충`,
+          positions: `${p1.jiPos}-${p2.jiPos}`,
+          groups: `${g1}-${g2}`,
+          isMonthDay,
+          note: isMonthDay
+            ? `${p1.jiPos}(${g1})와 ${p2.jiPos}(${g2})가 정면으로 부딪히는 내면 충이라 평소엔 생각이 깊다가도 답답하거나 억울한 지점을 건드리면 순간적으로 예민해지고 직설적으로 반응하기 쉬워요.`
+            : `${p1.jiPos}(${g1})와 ${p2.jiPos}(${g2}) 사이에 내부 충이 있어 환경 변화나 압박이 클 때 마음의 기복이 생길 수 있어요.`,
+        });
+      }
+      if (pairMatches(grievances, p1.ji, p2.ji)) {
+        internalGrievances.push({
+          pair: p1.ji + p2.ji,
+          label: `${formatBranchWithHanja(p1.ji)}·${formatBranchWithHanja(p2.ji)} 원진`,
+          positions: `${p1.jiPos}-${p2.jiPos}`,
+        });
+      }
+      if (pairMatches(sixHarmonies, p1.ji, p2.ji)) {
+        internalHarmonies.push({
+          type: "육합",
+          label: `${formatBranchWithHanja(p1.ji)}·${formatBranchWithHanja(p2.ji)} 육합`,
+          positions: `${p1.jiPos}-${p2.jiPos}`,
+        });
+      }
+    }
+  }
+
+  const ownedGroupElements = new Set();
+  for (const group of tripleGroups) {
+    if ([...group].every(ji => branchSet.has(ji))) {
+      const elem = tripleElement[group];
+      ownedGroupElements.add(elem);
+      internalHarmonies.push({
+        type: "자체 삼합",
+        group,
+        element: elem,
+        label: `원국 자체 ${group} 삼합(${names[elem]} 국)`,
+        note: `원국 안에 ${group} 삼합이 완성되어 ${names[elem]} 기운이 크게 뭉쳐 있어요. 겉모습보다 속에는 자기 주관과 일을 판으로 키우는 힘이 단단하게 숨어 있어요.`,
+      });
+    }
+  }
+  for (const group of seasonalGroups) {
+    if ([...group].every(ji => branchSet.has(ji))) {
+      const elem = seasonalElement[group];
+      ownedGroupElements.add(elem);
+      internalHarmonies.push({
+        type: "자체 방합",
+        group,
+        element: elem,
+        label: `원국 자체 ${group} 방합(${names[elem]} 국)`,
+        note: `원국 안에 ${group} 방합이 완성되어 ${names[elem]} 기운의 결속력과 고집이 매우 뚜렷해요.`,
+      });
+    }
+  }
+
+  // 심리·행동 특성 신호 요약 (오직 계산된 과다·결핍·내부 충/합에서만 도출)
+  const psychologySignals = [];
+  for (const item of excessGroups) {
+    const desc = {
+      관살: `관살(${item.elementLabel})이 ${item.count}자로 과다해 겉으로는 묵직하고 무심해 보여도, 속으로는 책임감·완벽주의·자존심 때문에 압박을 많이 삭이는 구조예요.`,
+      인성: `인성(${item.elementLabel})이 ${item.count}자로 많아 눈치와 흡수력이 빠르고 생각이 깊은 대신, 머릿속 고민이 많아져 실행이 늦어지거나 예민해질 수 있어요.`,
+      비겁: `비겁(${item.elementLabel})이 ${item.count}자로 강해 자기 주체성과 자존심이 뚜렷하고, 남에게 지거나 통제받는 상황을 특히 싫어해요.`,
+      식상: `식상(${item.elementLabel})이 ${item.count}자로 활발해 아이디어와 표현 욕구가 넘치고, 답답한 틀에 갇히면 바로 말이나 행동으로 돌파하려 해요.`,
+      재성: `재성(${item.elementLabel})이 ${item.count}자로 강해 현실 감각과 목표 의식이 뚜렷하고 결과에 민감한 대신, 챙길 일이 많아 스스로를 몰아붙이기 쉬워요.`,
+    }[item.group];
+    if (desc) psychologySignals.push(desc);
+  }
+  for (const item of missingGroups) {
+    const desc = {
+      식상: `식상(${item.elementLabel})이 0자라 머릿속에 기준과 구상은 많아도, 감정이나 생각을 가볍게 표현하거나 바깥으로 풀어내는 출구가 막혀 속으로 쌓아두기 쉬워요.`,
+      재성: `재성(${item.elementLabel})이 0자라 돈이나 현실적 마무리를 챙기는 감각이 약해지기 쉬워, 구체적 기준과 관리 틀이 필요해요.`,
+      관살: `관살(${item.elementLabel})이 0자라 외부 규칙이나 눈치보다 자기 리듬대로 움직이려는 성향이 강해, 약속된 기한과 선을 의식적으로 지켜야 해요.`,
+      인성: `인성(${item.elementLabel})이 0자라 남의 조언을 기다리기보다 직접 부딪혀 익히는 편이며, 혼자 쉬며 마음을 달래는 여유가 부족해지기 쉬워요.`,
+      비겁: `비겁(${item.elementLabel})이 0자라 주변 상황과 타인의 기대에 맞추느라 자기 몫이나 속마음을 뒤로 미루기 쉬워요.`,
+    }[item.group];
+    if (desc) psychologySignals.push(desc);
+  }
+  internalClashes.forEach(c => psychologySignals.push(c.note));
+  internalHarmonies.filter(h => h.note).forEach(h => psychologySignals.push(h.note));
+
+  return {
+    dayElement: dayElem,
+    groupElements,
+    groupCounts,
+    excessGroups,
+    missingGroups,
+    internalClashes,
+    internalGrievances,
+    internalHarmonies,
+    ownedGroupElements: [...ownedGroupElements],
+    psychologySignals,
+  };
+}
+
+/** 두 사람의 4기둥 전체 교차 사건(동주 일치, 교차 충·합, 천합지합, 기능적 해소 작용)을 추출한다. */
+function extractCrossDynamics(a, b, indivA, indivB) {
+  const pillarsA = labeledPillars(a);
+  const pillarsB = labeledPillars(b);
+
+  const identicalPillars = [];
+  const skyEarthCombos = [];
+  const crossClashes = [];
+  const crossGrievances = [];
+  const crossSixHarmonies = [];
+
+  for (const pA of pillarsA) {
+    for (const pB of pillarsB) {
+      const isDayToDay = pA.pos === "일주" && pB.pos === "일주";
+      if (pA.gan === pB.gan && pA.ji === pB.ji) {
+        identicalPillars.push({
+          pillar: formatPillarWithHanja(pA),
+          posA: pA.pos,
+          posB: pB.pos,
+          meaningA: pillarMeaning[pA.pos],
+          meaningB: pillarMeaning[pB.pos],
+          note: `A의 ${pA.pos}(${pillarMeaning[pA.pos]})와 B의 ${pB.pos}(${pillarMeaning[pB.pos]})가 ${formatPillarWithHanja(pA)}로 완전히 일치하는 동주 인연이에요.`,
+        });
+      }
+      const stemCombo = pairMatches(stemPairs, pA.gan, pB.gan);
+      const branchSix = pairMatches(sixHarmonies, pA.ji, pB.ji);
+      const branchClash = pairMatches(clashes, pA.ji, pB.ji);
+      const branchGrieve = pairMatches(grievances, pA.ji, pB.ji);
+
+      if (stemCombo && branchSix) {
+        skyEarthCombos.push({
+          type: "천합지합",
+          posA: pA.pos,
+          posB: pB.pos,
+          detail: `${pA.pos} ${formatPillarWithHanja(pA)} ↔ ${pB.pos} ${formatPillarWithHanja(pB)}`,
+        });
+      }
+      if (branchClash) {
+        crossClashes.push({
+          pair: pA.ji + pB.ji,
+          label: `${formatBranchWithHanja(pA.ji)}·${formatBranchWithHanja(pB.ji)} 충`,
+          posA: pA.jiPos,
+          posB: pB.jiPos,
+          isDayToDay,
+          meaning: isDayToDay
+            ? "속마음과 생활 리듬의 자리(일지)가 정면으로 부딪혀 끌림과 마찰이 함께 커요."
+            : `A의 ${pA.jiPos}(${pillarMeaning[pA.pos]})와 B의 ${pB.jiPos}(${pillarMeaning[pB.pos]})가 충을 이루어 일 처리 기준이나 자존심이 걸린 순간 날카롭게 어긋나기 쉬워요.`,
+        });
+      }
+      if (branchGrieve && !isDayToDay) {
+        crossGrievances.push({
+          pair: pA.ji + pB.ji,
+          label: `${formatBranchWithHanja(pA.ji)}·${formatBranchWithHanja(pB.ji)} 원진`,
+          posA: pA.jiPos,
+          posB: pB.jiPos,
+        });
+      }
+      if (branchSix && !isDayToDay) {
+        crossSixHarmonies.push({
+          pair: pA.ji + pB.ji,
+          label: `${formatBranchWithHanja(pA.ji)}·${formatBranchWithHanja(pB.ji)} 육합`,
+          posA: pA.jiPos,
+          posB: pB.jiPos,
+        });
+      }
+    }
+  }
+
+  // 두 원국을 합쳤을 때 새로 완성되는 삼합/방합 (개인 원국에 이미 있던 것 제외)
+  const setA = new Set(pillarsA.map(p => p.ji));
+  const setB = new Set(pillarsB.map(p => p.ji));
+  const mergedSet = new Set([...setA, ...setB]);
+  const crossGroupHarmonies = [];
+  for (const group of tripleGroups) {
+    const inMerged = [...group].every(ji => mergedSet.has(ji));
+    const hasBoth = [...group].some(ji => setA.has(ji)) && [...group].some(ji => setB.has(ji));
+    if (inMerged && hasBoth) {
+      crossGroupHarmonies.push({
+        type: "삼합",
+        group,
+        element: tripleElement[group],
+        label: `${group} 삼합(${names[tripleElement[group]]} 국)`,
+      });
+    }
+  }
+  for (const group of seasonalGroups) {
+    const inMerged = [...group].every(ji => mergedSet.has(ji));
+    const hasBoth = [...group].some(ji => setA.has(ji)) && [...group].some(ji => setB.has(ji));
+    if (inMerged && hasBoth) {
+      crossGroupHarmonies.push({
+        type: "방합",
+        group,
+        element: seasonalElement[group],
+        label: `${group} 방합(${names[seasonalElement[group]]} 국)`,
+      });
+    }
+  }
+
+  // 기능적 해소 작용 (무오행 구원, 식상제살/소토, 관인상생, 인성 현실화 등)
+  const functionalRemedies = [];
+  function checkRemedies(giver, giverIndiv, receiver, receiverIndiv, direction) {
+    const hasStrong = elem => (giver.counts[elem] ?? 0) >= 2 || giverIndiv.ownedGroupElements.includes(elem);
+
+    // 1. 무오행(0자) 구원
+    for (const missing of receiverIndiv.missingGroups) {
+      if (hasStrong(missing.element)) {
+        const groupImpact = {
+          식상: "막혀 있던 표현력과 실행의 출구를 열어 주어 속으로 쌓인 답답함을 바깥으로 풀어 주는",
+          재성: "약했던 현실 감각과 돈·결과의 그릇을 단단하게 받쳐 주는",
+          관살: "느슨해지기 쉬운 기준과 책임의 틀을 잡아 주는",
+          인성: "부족했던 여유·배움·정서적 버팀목이 되어 주는",
+          비겁: "혼자 흔들릴 때 곁에서 중심과 추진력을 보태 주는",
+        }[missing.group];
+        functionalRemedies.push({
+          direction,
+          type: "결핍 십성 해소",
+          element: missing.element,
+          targetGroup: missing.group,
+          summary: `상대에게 0자인 ${missing.group}(${missing.elementLabel})을 강한 ${names[missing.element]} 기운으로 직접 채워, ${groupImpact} 결정적 역할을 해요.`,
+        });
+      }
+    }
+
+    // 2. 과다 십성(3자 이상) 제어·전환 작용
+    for (const excess of receiverIndiv.excessGroups) {
+      if (excess.group === "관살") {
+        const siksangElem = receiverIndiv.groupElements.식상;
+        const insungElem = receiverIndiv.groupElements.인성;
+        if (hasStrong(siksangElem)) {
+          functionalRemedies.push({
+            direction,
+            type: "식상제살(압박 해소)",
+            element: siksangElem,
+            targetGroup: "관살",
+            summary: `상대의 과한 관살(${excess.elementLabel} ${excess.count}자)로 인한 속압박과 경직을 강한 ${names[siksangElem]} 기운(상대 기준 식상)으로 뚫어 숨통을 틔워 주는 식상제살 작용이 일어나요.`,
+          });
+        } else if (hasStrong(insungElem)) {
+          functionalRemedies.push({
+            direction,
+            type: "살인상생(압박 전환)",
+            element: insungElem,
+            targetGroup: "관살",
+            summary: `상대의 과한 관살(${excess.elementLabel} ${excess.count}자) 부담을 ${names[insungElem]} 기운(상대 기준 인성)으로 감싸 지혜와 안정감으로 바꿔 주는 살인상생 작용이 일어나요.`,
+          });
+        }
+      } else if (excess.group === "인성") {
+        const jaesungElem = receiverIndiv.groupElements.재성;
+        if (hasStrong(jaesungElem)) {
+          functionalRemedies.push({
+            direction,
+            type: "재성 현실화(생각을 결과로)",
+            element: jaesungElem,
+            targetGroup: "인성",
+            summary: `상대의 많은 인성(${excess.elementLabel} ${excess.count}자) 때문에 생각과 감정이 앞설 때, 강한 ${names[jaesungElem]} 기운(상대 기준 재성)이 현실적 틀과 돈·성과의 그릇으로 잡아 주는 작용이 일어나요.`,
+          });
+        }
+      } else if (excess.group === "비겁") {
+        const siksangElem = receiverIndiv.groupElements.식상;
+        const gwanElem = receiverIndiv.groupElements.관살;
+        if (hasStrong(siksangElem)) {
+          functionalRemedies.push({
+            direction,
+            type: "식상 설기(추진력을 성과로)",
+            element: siksangElem,
+            targetGroup: "비겁",
+            summary: `상대의 강한 비겁(${excess.elementLabel} ${excess.count}자) 에너지를 ${names[siksangElem]} 기운으로 풀어 생산적인 실행과 표현으로 연결해 줘요.`,
+          });
+        } else if (hasStrong(gwanElem)) {
+          functionalRemedies.push({
+            direction,
+            type: "관살 조율(방향과 기준)",
+            element: gwanElem,
+            targetGroup: "비겁",
+            summary: `상대의 강한 비겁(${excess.elementLabel} ${excess.count}자) 고집에 ${names[gwanElem]} 기운으로 명확한 기준과 질서를 세워 줘요.`,
+          });
+        }
+      } else if (excess.group === "식상") {
+        const jaesungElem = receiverIndiv.groupElements.재성;
+        if (hasStrong(jaesungElem)) {
+          functionalRemedies.push({
+            direction,
+            type: "식상생재(아이디어를 수익으로)",
+            element: jaesungElem,
+            targetGroup: "식상",
+            summary: `상대의 넘치는 식상(${excess.elementLabel} ${excess.count}자) 아이디어를 ${names[jaesungElem]} 기운으로 실제 성과와 수익으로 연결해 주는 식상생재 흐름이 생겨요.`,
+          });
+        }
+      }
+    }
+  }
+
+  checkRemedies(a, indivA, b, indivB, "A→B");
+  checkRemedies(b, indivB, a, indivA, "B→A");
+
+  return {
+    identicalPillars,
+    skyEarthCombos,
+    crossClashes,
+    crossGrievances,
+    crossSixHarmonies,
+    crossGroupHarmonies,
+    functionalRemedies,
+  };
 }
 
 function branchAnalysis(a, b) {
@@ -198,18 +574,26 @@ export function analyzeCompatibility(personA, personB, { relationType, names: pe
     `전체 조화 추정: 오행 균형 ${percent(overall.balance)}(0~1), 온도 ${percent(overall.heat)}, 습도 ${percent(overall.moisture)}(-1~1). 월지를 참고한 간이값입니다.`,
     `서비스 척도: ${score}점 / ${reading.grade}`,
   ].join("\n");
+
+  // 정통 명리 심층 구조 (개인 내부 충·합·십성 편중 + 두 사람 4기둥 전체 교차 작용)
+  const indivA = extractIndividualDynamics(a);
+  const indivB = extractIndividualDynamics(b);
+  const cross = extractCrossDynamics(a, b, indivA, indivB);
+
   // Gemini 풀이에 넘길 계산 결과. 새로 계산하지 않고 위에서 구한 값만 모은다.
   const yang = person => person.pillars.reduce((sum, { gan, ji }) => sum + "갑병무경임".includes(gan) + "자인진오신술".includes(ji), 0);
-  const side = person => ({
+  const side = (person, indiv) => ({
     pillars: displayPillars(person), day: person.day, monthBranch: person.month.ji,
     counts: person.counts, yang: yang(person), total: person.pillars.length * 2, hourIncluded: Boolean(person.hour),
+    dynamics: indiv,
   });
   const chartFacts = {
-    a: side(a), b: side(b),
+    a: side(a, indivA), b: side(b, indivB),
     stem: { relation: stem.relation, combination: stem.combination, aToB: stem.aToB, bToA: stem.bToA },
     branch: { tags: day.tags, facts: day.facts },
     complement: { toA: aHelp.filled, toB: bHelp.filled, aLow: aHelp.needs, bLow: bHelp.needs },
     climate: { balance: Number(percent(overall.balance)), heat: Number(percent(overall.heat)), moisture: Number(percent(overall.moisture)) },
+    cross,
   };
   return { lineStyle, complementaryElements, highlights, detailPromptData, chartFacts, ...reading };
 }

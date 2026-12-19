@@ -3,6 +3,10 @@ import { Lunar, Solar } from "lunar-typescript";
 import fs from "fs";
 import path from "path";
 import { createClient } from "@/app/lib/supabase/server";
+import {
+  refundServiceCharge,
+  unlockOrChargeService,
+} from "@/app/lib/billing/coupon-wallet";
 
 import { DAILY_PROMPT_VERSION } from "../../../lib/fortune/daily-content-version.js";
 
@@ -459,7 +463,6 @@ async function generateGeminiFortune(ai, saju, target, send, signal) {
       validateFortuneShape(fortune);
       return fortune;
     } catch (error) {
-      // 요청 취소와 스트림 종료는 새 Gemini 호출로 재시도하지 않습니다.
       if (signal.aborted || error?.name === "AbortError" || error?.code === "ERR_INVALID_STATE") {
         throw error;
       }
@@ -511,7 +514,6 @@ function createNdjsonResponse(producer, requestSignal) {
     try {
       streamController.close();
     } catch {
-      // 응답 전송 계층에서 이미 종료했다면 추가 작업도 중단합니다.
       abortController.abort();
     }
   };
@@ -542,7 +544,6 @@ function createNdjsonResponse(producer, requestSignal) {
         }
       };
 
-      // producer의 동기 오류부터 종료까지 한 흐름에서 처리합니다.
       void (async () => {
         try {
           await producer(send, signal);
@@ -563,7 +564,6 @@ function createNdjsonResponse(producer, requestSignal) {
       })();
     },
     cancel() {
-      // 취소된 ReadableStream의 controller는 다시 닫지 않습니다.
       closed = true;
       detach();
       abortController.abort();
@@ -647,16 +647,13 @@ export async function POST(request) {
     const existingInterpretation = existingResult.data || null;
 
     const cachedFortune = existingInterpretation?.structured_result;
-   
-    
+
     const cacheMatches =
       existingInterpretation?.prompt_version === DAILY_PROMPT_VERSION &&
       existingInterpretation?.model_name === MODEL &&
       existingInterpretation?.generation_status === "completed" &&
       existingInterpretation?.input_snapshot?.target?.sinsalVersion ===
         target.sinsalVersion;
-    
-    
 
     if (cacheMatches) {
       try {
@@ -677,64 +674,112 @@ export async function POST(request) {
       }
     }
 
-    return createNdjsonResponse(async (send, signal) => {
-      send({
-        type: "status",
-        stage: "generating",
-        message: LOADING_MESSAGE,
-      });
-
-      configureGoogleCredentials();
-      const ai = new GoogleGenAI({
-        vertexai: true,
-        project: PROJECT_ID,
-        location: LOCATION,
-      });
-
-      const fortune = await generateGeminiFortune(ai, saju, target, send, signal);
-      signal.throwIfAborted();
-
-      const interpretationPayload = {
-        user_id: user.id,
-        saju_chart_id: ownedChart.id,
-        interpretation_type: "daily",
-        period_key: target.date,
-        title: fortune.dailyInsight.headline || fortune.overall.title,
-        content: collectContent(fortune),
-        structured_result: fortune,
-        model_name: MODEL,
-        prompt_version: DAILY_PROMPT_VERSION,
-        engine_version: ownedChart.engine_version || "manseryeok-v1",
-        input_snapshot: {
-          chartId: ownedChart.id,
-          target,
-          source: "saju_charts.chart_data",
+    // 새 오늘의 운세 생성 직전 쿠폰 검증/차감 (같은 날·같은 사주는 재열람 무료)
+    const billingResult = await unlockOrChargeService(supabase, {
+      serviceCode: "today_fortune",
+      targetKey: `chart:${ownedChart.id}:${targetDate}`,
+      description: `오늘의 운세 열람 (${targetDate})`,
+    });
+    if (!billingResult.ok) {
+      return Response.json(
+        {
+          success: false,
+          code: billingResult.errorCode || "INSUFFICIENT_BALANCE",
+          error: `오늘의 운세 열람에 ${billingResult.required.toLocaleString("ko-KR")}원이 필요하지만, 현재 사용 가능한 잔액이 ${billingResult.available.toLocaleString("ko-KR")}원입니다. 충전금·쿠폰 메뉴에서 충전해 주세요.`,
+          required: billingResult.required,
+          available: billingResult.available,
         },
-        generation_status: "completed",
-        quality_status: "validated",
-        is_training_approved: false,
-        user_consent_for_improvement: false,
+        { status: 402 },
+      );
+    }
+
+    const chargedTxId = billingResult.transactionId;
+    if (request.signal?.aborted) {
+      if (chargedTxId) {
+        await refundServiceCharge(supabase, chargedTxId, "요청 취소로 인한 쿠폰 자동 복구");
+      }
+      return jsonError("요청이 취소되었습니다.", 499);
+    }
+
+    return createNdjsonResponse(async (send, signal) => {
+      let refunded = false;
+      const refundIfNeeded = async (reason) => {
+        if (!chargedTxId || refunded) return;
+        refunded = true;
+        await refundServiceCharge(supabase, chargedTxId, reason);
       };
 
-      const saveQuery = existingInterpretation
-        ? supabase
-            .from("saju_interpretations")
-            .update(interpretationPayload)
-            .eq("id", existingInterpretation.id)
-            .eq("user_id", user.id)
-        : supabase.from("saju_interpretations").insert(interpretationPayload);
+      try {
+        send({
+          type: "status",
+          stage: "generating",
+          message: LOADING_MESSAGE,
+        });
 
-      const { data: saved, error: saveError } = await saveQuery.select("id").single();
-      if (saveError) throw saveError;
+        configureGoogleCredentials();
+        const ai = new GoogleGenAI({
+          vertexai: true,
+          project: PROJECT_ID,
+          location: LOCATION,
+        });
 
-      send({
-        type: "complete",
-        promptVersion: DAILY_PROMPT_VERSION,
-        fortune,
-        target,
-        interpretationId: saved.id,
-        reused: false,
-      });
+        const fortune = await generateGeminiFortune(ai, saju, target, send, signal);
+        signal.throwIfAborted();
+
+        const interpretationPayload = {
+          user_id: user.id,
+          saju_chart_id: ownedChart.id,
+          interpretation_type: "daily",
+          period_key: target.date,
+          title: fortune.dailyInsight.headline || fortune.overall.title,
+          content: collectContent(fortune),
+          structured_result: fortune,
+          model_name: MODEL,
+          prompt_version: DAILY_PROMPT_VERSION,
+          engine_version: ownedChart.engine_version || "manseryeok-v1",
+          input_snapshot: {
+            chartId: ownedChart.id,
+            target,
+            source: "saju_charts.chart_data",
+          },
+          generation_status: "completed",
+          quality_status: "validated",
+          is_training_approved: false,
+          user_consent_for_improvement: false,
+        };
+
+        const saveQuery = existingInterpretation
+          ? supabase
+              .from("saju_interpretations")
+              .update(interpretationPayload)
+              .eq("id", existingInterpretation.id)
+              .eq("user_id", user.id)
+          : supabase.from("saju_interpretations").insert(interpretationPayload);
+
+        const { data: saved, error: saveError } = await saveQuery.select("id").single();
+        if (saveError) throw saveError;
+
+        send({
+          type: "complete",
+          promptVersion: DAILY_PROMPT_VERSION,
+          fortune,
+          target,
+          interpretationId: saved.id,
+          reused: false,
+          billing: {
+            charged: billingResult.charged,
+            alreadyUnlocked: billingResult.alreadyUnlocked,
+            wallet: billingResult.wallet,
+          },
+        });
+      } catch (err) {
+        await refundIfNeeded(
+          signal.aborted || err?.name === "AbortError"
+            ? "오늘의 운세 요청 취소로 인한 쿠폰 자동 복구"
+            : "오늘의 운세 생성 오류로 인한 쿠폰 자동 복구",
+        );
+        throw err;
+      }
     }, request.signal);
   } catch (error) {
     console.error("오늘의 운세 API 오류:", error);

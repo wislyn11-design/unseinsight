@@ -4,6 +4,10 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@/app/lib/supabase/server";
+import {
+  refundServiceCharge,
+  unlockOrChargeService,
+} from "@/app/lib/billing/coupon-wallet";
 import { buildMonthlyRemedy } from "../../../lib/fortune/monthly-remedy.js";
 import {
   buildTojeongInput, buildTojeongPrompt, TojeongInputError, TojeongValidationError,
@@ -30,11 +34,42 @@ const sectionKey = (section) => `${PERIOD_KEY}:${section}`;
 const pending = new Map();
 const resetting = new Set();
 
-// Same rule as the page header: the default profile names are not shown as a customer name.
+function extractProfile(chart) {
+  return Array.isArray(chart?.birth_profiles) ? chart.birth_profiles[0] : chart?.birth_profiles;
+}
+
 function customerName(chart) {
-  const profile = Array.isArray(chart.birth_profiles) ? chart.birth_profiles[0] : chart.birth_profiles;
+  const profile = extractProfile(chart);
   const name = typeof profile?.profile_name === "string" ? profile.profile_name.trim() : "";
   return ["내 사주", "다른 사람"].includes(name) ? "" : name;
+}
+
+function chartPillarsSignature(natalChart) {
+  return ["year", "month", "day", "hour"]
+    .map((key) => {
+      const p = natalChart?.[key];
+      return p?.gan && p?.ji ? `${p.gan}${p.ji}` : "--";
+    })
+    .join("");
+}
+
+/** 사주 데이터 + 실제 프롬프트 본문 + 스키마까지 함께 해시해 프롬프트가 바뀌면 캐시를 자동 갱신한다. */
+function buildCacheInputHash(engineVersion, input) {
+  const promptDigest = createHash("sha256")
+    .update(JSON.stringify({
+      yearlyOverview: buildTojeongPrompt(input, "yearlyOverview"),
+      categories: buildTojeongPrompt(input, "categories"),
+      monthSample: buildTojeongPrompt(input, input.monthly2027[0]?.monthId || `${TOJEONG_YEAR}-01`),
+      schemas: {
+        yearlyOverview: tojeongResponseSchema("yearlyOverview"),
+        categories: tojeongResponseSchema("categories"),
+        months: tojeongResponseSchema("months"),
+      },
+    }))
+    .digest("hex");
+  return createHash("sha256")
+    .update(JSON.stringify({ engineVersion, input, promptDigest }))
+    .digest("hex");
 }
 
 function remedyForPeriod(chart, input, monthItem, userName) {
@@ -139,7 +174,7 @@ async function generateReading(input, section) {
   }
 }
 
-async function findOrGenerate(supabase, userId, chartId, engineVersion, input, inputHash, section) {
+async function findOrGenerate(supabase, userId, chartId, engineVersion, input, inputHash, billingTargetKey, section) {
   const isAnnualReading = section === "yearlyOverview" || chapterGroups[section] === "yearlyOverview";
   const promptVersion = isAnnualReading ? `${STAGED_PROMPT_VERSION}-annual-v10` : STAGED_PROMPT_VERSION;
   const filter = readingsFor(supabase, userId, chartId);
@@ -161,7 +196,34 @@ async function findOrGenerate(supabase, userId, chartId, engineVersion, input, i
     }
   }
 
-  const result = await generateReading(input, section);
+  // 결제 키는 사주(chartId+원국 4기둥)와 연도 기준으로 고정해, 프롬프트가 개선되어도 중복 차감되지 않게 한다.
+  const billingResult = await unlockOrChargeService(supabase, {
+    serviceCode: "tojeong_2027",
+    targetKey: billingTargetKey,
+    description: `${TOJEONG_YEAR}년 토정비결 열람`,
+  });
+  if (!billingResult.ok) {
+    throw new TojeongReadingError(
+      "payment",
+      `${TOJEONG_YEAR}년 토정비결 열람에 ${billingResult.required.toLocaleString("ko-KR")}원이 필요하지만, 현재 사용 가능한 잔액이 ${billingResult.available.toLocaleString("ko-KR")}원입니다. 충전금·쿠폰 메뉴에서 충전해 주세요.`,
+      billingResult,
+    );
+  }
+
+  let result;
+  try {
+    result = await generateReading(input, section);
+  } catch (genError) {
+    if (billingResult.transactionId) {
+      await refundServiceCharge(
+        supabase,
+        billingResult.transactionId,
+        `${TOJEONG_YEAR}년 토정비결 생성 오류로 인한 쿠폰 자동 복구`,
+      );
+    }
+    throw genError;
+  }
+
   const payload = {
     user_id: userId, saju_chart_id: chartId, interpretation_type: "overall", period_key: sectionKey(section),
     title: "2027년 토정비결",
@@ -175,11 +237,16 @@ async function findOrGenerate(supabase, userId, chartId, engineVersion, input, i
   const { error: saveError } = await (existing
     ? filter((table) => table.update(payload)).eq("id", existing.id)
     : supabase.from("saju_interpretations").insert(payload));
+  const billing = {
+    charged: billingResult.charged,
+    alreadyUnlocked: billingResult.alreadyUnlocked,
+    wallet: billingResult.wallet,
+  };
   if (saveError && saveError.code !== "23505") {
     console.error("2027 토정비결 저장 오류", { stage: "save", section, code: saveError.code });
-    return { reading: result, warning: "풀이는 생성됐지만 저장하지 못했습니다. 다음에 열면 다시 생성될 수 있습니다." };
+    return { reading: result, billing, warning: "풀이는 생성됐지만 저장하지 못했습니다. 다음에 열면 다시 생성될 수 있습니다." };
   }
-  return { reading: result };
+  return { reading: result, billing };
 }
 
 export function GET() {
@@ -203,7 +270,7 @@ async function handleReading(request, remove = false) {
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) return jsonError("로그인이 필요합니다.", 401);
     const { data: chart, error } = await supabase.from("saju_charts")
-      .select(remove ? "id" : "id, chart_data, engine_version, birth_profiles(profile_name)").eq("id", chartId).eq("user_id", user.id).maybeSingle();
+      .select(remove ? "id" : "id, chart_data, engine_version, birth_profiles(*)").eq("id", chartId).eq("user_id", user.id).maybeSingle();
     if (error) throw error;
     if (!chart) return jsonError("본인의 저장된 만세력을 찾을 수 없습니다.", 404);
 
@@ -220,7 +287,6 @@ async function handleReading(request, remove = false) {
           .in("period_key", [PERIOD_KEY, ...requestSections.map(sectionKey)]).select("id");
         if (deleteError) throw deleteError;
 
-        // With restrictive DELETE policies, a request may succeed while leaving all rows in place.
         const { data: remaining, error: checkError } = await filter((table) => table.select("id"))
           .in("period_key", [PERIOD_KEY, ...requestSections.map(sectionKey)]).limit(1);
         if (checkError) throw checkError;
@@ -232,7 +298,8 @@ async function handleReading(request, remove = false) {
     }
 
     const engineVersion = chart.engine_version || chart.chart_data?.engineVersion || "manseryeok-v1";
-    const input = buildTojeongInput(chart.chart_data, engineVersion);
+    const profile = extractProfile(chart);
+    const input = buildTojeongInput(chart.chart_data, engineVersion, profile);
     const includeRemedies = section === "signals" || section === "months"
       || input.monthly2027.some(({ monthId }) => monthId === section);
     const natalChart = chart.chart_data?.chart ?? chart.chart_data;
@@ -246,11 +313,12 @@ async function handleReading(request, remove = false) {
     if (section === "signals") {
       return Response.json({ success: true, ...timing }, { headers: { "Cache-Control": "private, no-store" } });
     }
-    const inputHash = createHash("sha256").update(JSON.stringify({ engineVersion, input })).digest("hex");
+    const inputHash = buildCacheInputHash(engineVersion, input);
+    const billingTargetKey = `chart:${chartId}:${TOJEONG_YEAR}:${chartPillarsSignature(natalChart)}`;
     const key = `${chartKey}${section}:${inputHash}`;
     let job = pending.get(key);
     if (!job) {
-      job = findOrGenerate(supabase, user.id, chartId, engineVersion, input, inputHash, section)
+      job = findOrGenerate(supabase, user.id, chartId, engineVersion, input, inputHash, billingTargetKey, section)
         .finally(() => pending.delete(key));
       pending.set(key, job);
     }
@@ -281,6 +349,18 @@ async function handleReading(request, remove = false) {
       elapsedMs: Math.round(performance.now() - started),
     });
     if (error instanceof TojeongReadingError) {
+      if (error.stage === "payment") {
+        return Response.json(
+          {
+            success: false,
+            code: cause?.errorCode || "INSUFFICIENT_BALANCE",
+            error: error.message,
+            required: cause?.required ?? 0,
+            available: cause?.available ?? 0,
+          },
+          { status: 402 },
+        );
+      }
       if (error.stage === "rate_limit") {
         const seconds = Math.max(1, Math.ceil((nextGenerationAt - Date.now()) / 1000));
         return jsonError(error.message, 429, { "Retry-After": String(seconds) });

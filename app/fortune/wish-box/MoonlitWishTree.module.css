@@ -1,0 +1,1000 @@
+.pageWrap {
+  width: 100%;
+  padding: 20px 0 36px;
+  font-family: "Pretendard", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+  height: clamp(720px, calc(100dvh - 144px), 940px);
+  border-radius: 28px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 24%, #1a2750 0%, #0d1633 52%, #070c1e 100%);
+  box-shadow: 0 22px 54px rgba(10, 18, 42, 0.24);
+  user-select: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.stageDragging {
+  cursor: grabbing;
+}
+
+.skyBackdrop {
+  position: absolute;
+  inset: -4%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 18%, rgba(255, 224, 150, 0.22) 0%, rgba(255, 210, 120, 0.05) 28%, transparent 56%),
+    radial-gradient(circle at 50% 84%, rgba(226, 200, 224, 0.3) 0%, rgba(162, 148, 194, 0.12) 40%, transparent 72%),
+    linear-gradient(180deg, #091026 0%, #142044 45%, #2a2c4f 75%, #463f63 100%);
+  transition: transform 0.22s ease-out;
+}
+
+/* 2.5D 줌 & 패닝 카메라 레이어 */
+.cameraLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.stageDragging .cameraLayer {
+  transition: none;
+}
+
+/* 원본 달빛 느티나무 프레임 (가로 광폭 PC에서도 좌우 경계가 밤하늘에 자연스럽게 녹아듦) */
+.treePlane {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 558 / 1013;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.treeImage {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.94) 9%,
+    #000 18%,
+    #000 82%,
+    rgba(0, 0, 0, 0.94) 91%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.94) 9%,
+    #000 18%,
+    #000 82%,
+    rgba(0, 0, 0, 0.94) 91%,
+    transparent 100%
+  );
+}
+
+.missingImgGuide {
+  padding: 28px;
+  border-radius: 20px;
+  border: 1px dashed rgba(247, 212, 136, 0.55);
+  background: rgba(10, 18, 40, 0.85);
+  color: #f8f2e2;
+  text-align: center;
+  max-width: 380px;
+  line-height: 1.7;
+  font-size: 16px;
+}
+
+.missingImgGuide code {
+  color: #fbd379;
+  font-weight: 700;
+}
+
+/* 나뭇가지 소원패 레이어 */
+.plaquesLayer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+}
+
+.plaqueBtn {
+  position: absolute;
+  transform-origin: top center;
+  transform: translate(-50%, 0) scale(var(--plaque-scale, 1));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  animation: gentleSway 4.8s ease-in-out infinite;
+  transition: filter 0.2s ease;
+}
+
+.plaqueBtn:hover {
+  z-index: 25;
+  filter: drop-shadow(0 0 14px rgba(255, 224, 130, 0.85));
+}
+
+.plaqueBtn:hover .plaqueBody {
+  transform: scale(1.12);
+  border-color: #ffe399;
+}
+
+@keyframes gentleSway {
+  0%,
+  100% {
+    transform: translate(-50%, 0) scale(var(--plaque-scale, 1)) rotate(-2.2deg);
+  }
+  50% {
+    transform: translate(-50%, 0) scale(var(--plaque-scale, 1)) rotate(2.4deg);
+  }
+}
+
+.plaqueCord {
+  width: 2px;
+  height: 14px;
+  background: linear-gradient(180deg, #b8332a 0%, #e04f3e 100%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+.plaqueKnot {
+  width: 7px;
+  height: 7px;
+  margin-top: -2px;
+  border-radius: 9999px;
+  background: #d84339;
+  border: 1px solid #ffd4a8;
+  z-index: 2;
+}
+
+.plaqueBody {
+  position: relative;
+  margin-top: -2px;
+  min-width: 44px;
+  max-width: 54px;
+  padding: 8px 6px 14px;
+  border-radius: 6px 6px 10px 10px;
+  border: 1.5px solid rgba(235, 198, 126, 0.9);
+  background: linear-gradient(180deg, #fbf0d3 0%, #edd39c 55%, #d9b26f 100%);
+  box-shadow:
+    0 8px 16px rgba(8, 12, 24, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+}
+
+.plaqueTitle {
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.24;
+  color: #462b10;
+  text-align: center;
+  word-break: keep-all;
+  letter-spacing: -0.04em;
+}
+
+.plaqueSeal {
+  position: absolute;
+  bottom: 3px;
+  right: 4px;
+  font-size: 8.5px;
+  font-weight: 900;
+  line-height: 1;
+  color: #b82924;
+  border: 1px solid rgba(184, 41, 36, 0.72);
+  padding: 1px 2px;
+  border-radius: 2px;
+  background: rgba(255, 248, 240, 0.7);
+}
+
+.plaqueMine {
+  z-index: 20;
+}
+
+.plaqueMine .plaqueBody {
+  border: 2px solid #fff0b8;
+  background: linear-gradient(180deg, #fff8dc 0%, #f8d87d 55%, #e3ad42 100%);
+  box-shadow:
+    0 0 22px rgba(255, 214, 102, 0.85),
+    0 10px 20px rgba(8, 12, 24, 0.5);
+}
+
+.mineBadge {
+  position: absolute;
+  top: -16px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, #ffe285 0%, #e09f2b 100%);
+  color: #1c1406;
+  font-size: 9.5px;
+  font-weight: 900;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+}
+
+.plaqueSelected .plaqueBody {
+  transform: scale(1.16);
+  border-color: #ffffff;
+  box-shadow: 0 0 26px rgba(255, 232, 152, 0.95);
+}
+
+/* 별빛·풍등·눈송이 캔버스 (클릭 통과) */
+.effectsCanvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* 상단 타이틀 & 툴바 */
+.topOverlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 12;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 24px 28px 16px;
+  background: linear-gradient(180deg, rgba(6, 11, 28, 0.84) 0%, rgba(6, 11, 28, 0.35) 68%, transparent 100%);
+  pointer-events: none;
+}
+
+.titleBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 620px;
+}
+
+.brandChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(246, 214, 138, 0.42);
+  background: rgba(13, 21, 46, 0.65);
+  color: #f6d58b;
+  font-size: 14.5px;
+  font-weight: 700;
+  backdrop-filter: blur(8px);
+}
+
+.moonDot {
+  font-size: 14px;
+}
+
+.headline {
+  margin: 0;
+  font-size: clamp(28px, 2.8vw, 40px);
+  font-weight: 900;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  color: #fff7e2;
+  text-shadow: 0 4px 20px rgba(246, 200, 96, 0.35);
+}
+
+.subline {
+  margin: 0;
+  font-size: clamp(14.5px, 1.25vw, 17px);
+  font-weight: 500;
+  line-height: 1.5;
+  color: rgba(235, 241, 255, 0.88);
+  word-break: keep-all;
+}
+
+.liveTicker {
+  margin-top: 4px;
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 224, 150, 0.32);
+  background: rgba(12, 20, 44, 0.72);
+  color: #fce7b2;
+  font-size: 14.5px;
+  font-weight: 700;
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+}
+
+.toolControls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.iconBtn {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 228, 166, 0.36);
+  background: rgba(12, 20, 44, 0.72);
+  color: #fdf2d4;
+  font-size: 18px;
+  font-weight: 800;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.iconBtn:hover {
+  transform: translateY(-1px);
+  background: rgba(33, 52, 102, 0.88);
+  border-color: #f8d483;
+}
+
+.resetBtn {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 228, 166, 0.5);
+  background: rgba(246, 204, 106, 0.22);
+  color: #fff3cf;
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+/* 인터랙션 안내 배지 */
+.hintPill {
+  position: absolute;
+  left: 50%;
+  bottom: 274px;
+  transform: translateX(-50%);
+  z-index: 11;
+  padding: 7px 16px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(10, 16, 36, 0.65);
+  color: rgba(244, 247, 255, 0.9);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+/* 하단 컨트롤 카드 */
+.bottomDock {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  z-index: 15;
+  width: min(500px, calc(100% - 28px));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.bottomDockCollapsed {
+  bottom: 18px;
+}
+
+.collapseToggle {
+  padding: 6px 16px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 232, 174, 0.42);
+  background: rgba(12, 20, 44, 0.78);
+  color: #fce7b2;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+  transition: background 0.15s ease;
+}
+
+.collapseToggle:hover {
+  background: rgba(26, 40, 82, 0.92);
+}
+
+.controlCard {
+  width: 100%;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.96);
+  color: #131f3a;
+  padding: 20px 22px 18px;
+  box-shadow: 0 18px 44px rgba(5, 10, 26, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  backdrop-filter: blur(12px);
+}
+
+.ticketRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.ticketLeft {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.giftBox {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fff4d2 0%, #fde199 100%);
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  flex-shrink: 0;
+}
+
+.ticketTitle {
+  font-size: 19px;
+  font-weight: 800;
+  color: #121e38;
+  line-height: 1.25;
+}
+
+.ticketDesc {
+  margin-top: 2px;
+  font-size: 14px;
+  font-weight: 500;
+  color: #5b6b86;
+}
+
+.ticketCount {
+  font-size: 20px;
+  font-weight: 800;
+  color: #1c2c4e;
+  white-space: nowrap;
+}
+
+.ticketCount strong {
+  font-size: 26px;
+  font-weight: 900;
+  color: #c78316;
+  margin-right: 2px;
+}
+
+.progressWrap {
+  margin-top: 14px;
+}
+
+.progressHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+  color: #556684;
+  margin-bottom: 6px;
+}
+
+.progressHeader strong {
+  color: #b8730f;
+  font-weight: 800;
+}
+
+.progressTrack {
+  width: 100%;
+  height: 9px;
+  border-radius: 9999px;
+  background: #edf1f8;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #f6c95e 0%, #e09323 100%);
+  transition: width 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.primaryCta {
+  margin-top: 15px;
+  width: 100%;
+  height: 54px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #fbe296 0%, #ebb543 52%, #d5911f 100%);
+  color: #181307;
+  font-size: 18.5px;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(213, 145, 31, 0.34);
+  transition: transform 0.16s ease, filter 0.16s ease;
+}
+
+.primaryCta:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.04);
+}
+
+.secondaryRow {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: 1fr 1.25fr;
+  gap: 8px;
+}
+
+.secondaryBtn {
+  height: 44px;
+  border-radius: 13px;
+  border: 1px solid #e0e7f3;
+  background: #f8faff;
+  color: #243657;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.secondaryBtn:hover {
+  background: #edf3ff;
+  border-color: #bfd4f9;
+}
+
+/* 모달 공통 */
+.modalBackdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(6, 11, 26, 0.68);
+  backdrop-filter: blur(6px);
+}
+
+.modalCard,
+.modalCardWide {
+  width: 100%;
+  max-height: 88%;
+  overflow-y: auto;
+  border-radius: 26px;
+  border: 1px solid rgba(242, 206, 126, 0.42);
+  background: linear-gradient(180deg, #121b38 0%, #0c1329 100%);
+  color: #f8f4ea;
+  padding: 24px;
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.6);
+}
+
+.modalCard {
+  max-width: 440px;
+}
+
+.modalCardWide {
+  max-width: 520px;
+}
+
+.modalHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.modalBadgeRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.modalTag {
+  padding: 5px 12px;
+  border-radius: 9999px;
+  background: rgba(246, 206, 112, 0.18);
+  border: 1px solid rgba(246, 206, 112, 0.42);
+  color: #fbd784;
+  font-size: 13.5px;
+  font-weight: 800;
+}
+
+.modalTime {
+  font-size: 13px;
+  color: #9ba9c6;
+}
+
+.modalTitle {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 800;
+  color: #fff6e0;
+}
+
+.modalSub {
+  margin: 4px 0 0;
+  font-size: 14.5px;
+  color: #b7c3db;
+}
+
+.modalSub strong {
+  color: #fbd47c;
+}
+
+.modalClose {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #dbe3f4;
+  font-size: 16px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wishShowcase {
+  border-radius: 18px;
+  padding: 22px 20px;
+  background: linear-gradient(180deg, #fbf0d3 0%, #eed297 100%);
+  color: #3e250c;
+  text-align: center;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+
+.wishShowcaseTitle {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 9999px;
+  background: rgba(114, 68, 22, 0.12);
+  font-size: 15px;
+  font-weight: 900;
+  color: #6b3d10;
+}
+
+.wishShowcaseContent {
+  margin: 14px 0 12px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.6;
+  word-break: keep-all;
+}
+
+.wishAuthor {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #7c5228;
+}
+
+.wishPrizeLine {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 14px;
+  color: #c2cde2;
+}
+
+.wishPrizeLine strong {
+  color: #fce29d;
+  font-weight: 800;
+}
+
+.modalActions {
+  margin-top: 16px;
+  display: flex;
+  gap: 8px;
+}
+
+.cheerBtn {
+  flex: 1;
+  height: 50px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #fbe296 0%, #e4a32d 100%);
+  color: #191306;
+  font-size: 17px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.cheerBtnDone {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f4d68c;
+  border: 1px solid rgba(244, 214, 140, 0.4);
+}
+
+.nextWishBtn {
+  height: 50px;
+  padding: 0 16px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e4ebf9;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 소원 작성 폼 */
+.formStack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.fieldBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fieldLabel {
+  font-size: 15px;
+  font-weight: 700;
+  color: #f3dfb0;
+}
+
+.prizeGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.prizeOption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.05);
+  color: #eef2fb;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.prizeOptionActive {
+  border-color: #f7cf73;
+  background: rgba(247, 207, 115, 0.18);
+}
+
+.prizeIcon {
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.prizeText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 14.5px;
+}
+
+.prizeText small {
+  font-size: 12px;
+  color: #b7c4dc;
+}
+
+.quickChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.quickChip {
+  padding: 6px 12px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #dbe4f5;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.quickChipActive {
+  border-color: #f6cf73;
+  background: #f6cf73;
+  color: #1b1305;
+}
+
+.textInput,
+.textArea {
+  width: 100%;
+  border-radius: 13px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(6, 11, 26, 0.65);
+  color: #ffffff;
+  padding: 12px 14px;
+  font-size: 16px;
+  font-family: inherit;
+  outline: none;
+}
+
+.textInput:focus,
+.textArea:focus {
+  border-color: #f6cf73;
+}
+
+.charCount {
+  text-align: right;
+  font-size: 12.5px;
+  color: #9ba9c6;
+}
+
+/* 선물 목록 모달 */
+.prizeList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.prizeListItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.prizeListIcon {
+  width: 46px;
+  height: 46px;
+  border-radius: 13px;
+  background: rgba(246, 206, 112, 0.16);
+  display: grid;
+  place-items: center;
+  font-size: 24px;
+  flex-shrink: 0;
+}
+
+.prizeListBody {
+  flex: 1;
+}
+
+.prizeListTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.prizeListTop strong {
+  font-size: 16.5px;
+  color: #fff6e0;
+}
+
+.prizeListTag {
+  padding: 3px 9px;
+  border-radius: 9999px;
+  background: rgba(246, 206, 112, 0.2);
+  color: #fbd784;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.prizeListBody p {
+  margin: 6px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: #c2cde2;
+  word-break: keep-all;
+}
+
+/* 토스트 */
+.toast {
+  position: absolute;
+  top: 138px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 50;
+  padding: 12px 22px;
+  border-radius: 9999px;
+  border: 1px solid rgba(251, 214, 126, 0.55);
+  background: rgba(12, 19, 42, 0.94);
+  color: #fff2cc;
+  font-size: 15.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.48);
+  backdrop-filter: blur(10px);
+}
+
+@media (max-width: 767px) {
+  .pageWrap {
+    padding: 8px 0 24px;
+  }
+
+  .stage {
+    height: calc(100dvh - 156px);
+    min-height: 620px;
+    border-radius: 22px;
+  }
+
+  .topOverlay {
+    padding: 16px 16px 12px;
+  }
+
+  .headline {
+    font-size: 26px;
+  }
+
+  .subline {
+    font-size: 13.5px;
+  }
+
+  .liveTicker {
+    font-size: 13px;
+    padding: 6px 12px;
+  }
+
+  .iconBtn {
+    width: 38px;
+    height: 38px;
+    font-size: 16px;
+  }
+
+  .hintPill {
+    display: none;
+  }
+
+  .controlCard {
+    padding: 16px 16px 14px;
+    border-radius: 22px;
+  }
+
+  .ticketTitle {
+    font-size: 17px;
+  }
+
+  .primaryCta {
+    height: 48px;
+    font-size: 16.5px;
+  }
+
+  .secondaryBtn {
+    font-size: 13.5px;
+  }
+
+  .prizeGrid {
+    grid-template-columns: 1fr;
+  }
+
+  .toast {
+    max-width: calc(100% - 28px);
+    white-space: normal;
+    text-align: center;
+    font-size: 14px;
+  }
+}

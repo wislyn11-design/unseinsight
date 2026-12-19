@@ -39,8 +39,13 @@ function hash(input) {
   return createHash("sha256").update(JSON.stringify(input)).digest("hex");
 }
 
-function pairFingerprint(personIds) {
-  return hash({ compatibilityPair: personIds });
+function pairFingerprint(personIds, relationType = "", question = "") {
+  const rel = typeof relationType === "string" ? relationType.trim() : "";
+  const q = typeof question === "string" ? question.replace(/\s+/g, " ").trim() : "";
+  if (!rel && !q) {
+    return hash({ compatibilityPair: personIds });
+  }
+  return hash({ compatibilityPair: personIds, relationType: rel, question: q });
 }
 
 async function findPairReading(db, userId, fingerprint) {
@@ -97,7 +102,7 @@ export async function POST(request) {
     const { db, user } = await getContext();
     if (!user) return json({ error: "로그인한 뒤 궁합 결과를 저장해 주세요." }, 401);
     const body = await request.text();
-    if (body.length > 24000) return json({ error: "저장할 풀이가 너무 깁니다." }, 413);
+    if (body.length > 32000) return json({ error: "저장할 풀이가 너무 깁니다." }, 413);
     let input;
     try { input = JSON.parse(body); } catch { return json({ error: "요청 형식이 올바르지 않습니다." }, 400); }
     if (isPeopleRequest(request)) {
@@ -113,7 +118,15 @@ export async function POST(request) {
     if (!checkOnly && !reading) return json({ error: "궁합 결과 형식이 올바르지 않습니다." }, 400);
     const personIds = checkOnly ? normalizeCompatibilityPair(input?.personIds) : reading.personIds;
     if (checkOnly && !personIds) return json({ error: "궁합 볼 두 사람을 다시 선택해 주세요." }, 400);
-    const fingerprint = personIds ? pairFingerprint(personIds) : hash(reading);
+
+    const relationType = checkOnly
+      ? (typeof input?.relationType === "string" ? input.relationType.trim() : "")
+      : (reading.analysis.relationBadge === "두 사람 궁합" ? "" : reading.analysis.relationBadge.replace(/ 궁합$/, ""));
+    const question = checkOnly
+      ? (typeof input?.question === "string" ? input.question.replace(/\s+/g, " ").trim().slice(0, 300) : "")
+      : (reading.analysis.question ?? "");
+
+    const fingerprint = personIds ? pairFingerprint(personIds, relationType, question) : hash(reading);
     if (personIds) {
       const people = await findUnifiedCompatibilityPeopleByIds(db, user.id, personIds);
       if (people.length !== 2) return json({ error: "등록된 사주 두 사람을 다시 선택해 주세요." }, 400);
@@ -123,7 +136,9 @@ export async function POST(request) {
         if (!checkOnly && reading.requestId && existing.requestId === reading.requestId) return json({ saved: true });
         return duplicateResponse();
       }
-      if (await hasLegacyReading(db, user.id, people.map((p) => p.name))) return duplicateResponse();
+      if (!relationType && !question && await hasLegacyReading(db, user.id, people.map((p) => p.name))) {
+        return duplicateResponse();
+      }
       if (checkOnly) return json({ available: true });
       if (!reading.requestId) return json({ error: "궁합 요청 번호를 확인할 수 없어요." }, 400);
     }

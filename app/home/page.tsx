@@ -101,6 +101,10 @@ function FaceIcon({ className = "h-12 w-12" }: IconProps) {
   return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><rect x="10" y="7" width="28" height="34" rx="14"/><path d="M18 21h.1M30 21h.1M23 23l-1 4h3M19 32c2.7 2 7.3 2 10 0"/></svg>;
 }
 
+function BriefcaseIcon({ className = "h-12 w-12" }: IconProps) {
+  return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><rect x="7" y="14" width="34" height="25" rx="5"/><path d="M17 14v-3.5A3.5 3.5 0 0 1 20.5 7h7A3.5 3.5 0 0 1 31 10.5V14"/><path d="M7 24.5h34"/><path d="M21 24.5v3.5h6v-3.5"/></svg>;
+}
+
 function ConsultationIcon({ className = "h-12 w-12" }: IconProps) {
   return <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true"><path d="M13 10h22a6 6 0 0 1 6 6v12a6 6 0 0 1-6 6H21l-9 7v-7a6 6 0 0 1-5-6V16a6 6 0 0 1 6-6Z"/><path d="M15 20h18M15 26h11"/></svg>;
 }
@@ -141,7 +145,7 @@ const services: ServiceItem[] = [
   { title:"재물운", description:"재물 흐름과 기회를\n미리 살펴보세요", href:"/fortune/wealth", icon:<ChartIcon/>, color:"text-[#2774dd]" },
   { title:"자녀운", description:"자녀와의 인연과 성장의\n흐름을 살펴보세요", href:"/fortune/children", icon:<ChildIcon/>, color:"text-[#4d77df]" },
   { title:"궁합", description:"두 사람의 조화와\n궁합을 확인해보세요", href:"/fortune/compatibility", icon:<PeopleIcon/>, color:"text-[#3177db]" },
-  { title:"관상", description:"관상 서비스를 준비하고 있어요", href:null, icon:<FaceIcon/>, color:"text-[#8068ba]" },
+  { title:"직업운", description:"나에게 맞는 일과 이직·취업\n커리어 흐름을 살펴보세요", href:"/fortune/career", icon:<BriefcaseIcon/>, color:"text-[#1e45a8]" },
   { title:"토정비결", description:"다가오는 한 해의 흐름을\n미리 준비하세요", href:"/fortune/tojeong/2027", icon:<DocumentIcon/>, color:"text-[#2873df]" },
   { title:"1:1운세상담", description:"운세에 대한 고민을\n상담으로 풀어보세요", href:"/consult/general", icon:<ConsultationIcon/>, color:"text-[#4d67ba]" },
 ];

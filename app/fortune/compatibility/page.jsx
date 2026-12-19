@@ -6,6 +6,7 @@ import { compatibilityStrengthSummary, getCompatibilityPresentation } from "../.
 import { analyzeCompatibility } from "../../lib/fortune/compatibility.js";
 import { withCompatibilityParticle as particle } from "../../lib/fortune/compatibility-particles.js";
 import { createClient } from "@/app/lib/supabase/client";
+import { notifyWalletUpdated } from "@/app/lib/billing/wallet-client";
 import {
   compatibilityRelations as relations, compatibilityPeopleEndpoint, compatibilityHistoryEndpoint,
   compatibilityDuplicateMessage, normalizeCompatibilityPair, normalizeCompatibilityPerson,
@@ -27,15 +28,101 @@ const readingLoadingMessage = "두 분의 궁합 풀이를 쓰고 있어요. 30�
 
 const romance = relation => ["배우자", "연인"].includes(relation);
 
-async function readBirth(values) {
-  const name = String(values.get("name")).trim();
-  if (!name) throw new Error("이름 또는 별칭을 입력해 주세요.");
-  const [year, month, day] = String(values.get("birthDate")).split("-").map(Number);
-  if (!Number.isInteger(year) || year < 1900 || year > 2099 || !Number.isInteger(month)
-    || month < 1 || month > 12 || !Number.isInteger(day) || day < 1 || day > 31) {
-    throw new Error("생년월일을 YYYY-MM-DD 형식으로 입력해 주세요.");
+const MODAL_RELATION_OPTIONS = [
+  { id: "배우자", label: "배우자" },
+  { id: "연인", label: "연인" },
+  { id: "부모·자녀", label: "부모 · 자녀" },
+  { id: "형제·자매", label: "형제 · 자매" },
+  { id: "친구", label: "친구" },
+  { id: "동업자", label: "동업자" },
+  { id: "기타", label: "기타" },
+];
+
+const QUESTION_PLACEHOLDERS = {
+  배우자: "예: 부부 사이에 가장 자주 부딪히는 지점과 재테크·역할 분담이 궁금해요.",
+  연인: "예: 연락 스타일이나 애정 표현 차이가 큰데 오래 잘 만날 수 있을까요?",
+  "부모·자녀": "예: 아이와 대화가 더 잘 통하려면 부모가 어떤 태도로 다가가는 게 좋을까요?",
+  "형제·자매": "예: 둘이 자주 다투는데 사이좋게 지내려면 어떻게 중재하면 좋을까요?",
+  친구: "예: 오래 편하게 지내려면 서로 조심해야 할 점과 잘 맞는 활동이 궁금해요.",
+  동업자: "예: 함께 사업을 시작하려는데 역할 분담과 수익 배분을 어떻게 하면 좋을까요?",
+  기타: "예: 두 사람이 함께할 때 가장 시너지가 나는 점과 주의할 점이 궁금해요.",
+};
+
+function pickOlderPersonId(a, b) {
+  const dateA = String(a?.birth?.date || "9999-99-99");
+  const dateB = String(b?.birth?.date || "9999-99-99");
+  return dateA <= dateB ? a.id : b.id;
+}
+
+function inferModalDefaults(p1, p2) {
+  if (!p1 || !p2) return { uiRelation: "기타", parentId: "" };
+  const olderId = pickOlderPersonId(p1, p2);
+  const byRel = [p1.relation, p2.relation];
+
+  if (p1.relation === "본인" || p2.relation === "본인") {
+    const selfEntry = p1.relation === "본인" ? p1 : p2;
+    const otherEntry = selfEntry === p1 ? p2 : p1;
+    if (otherEntry.relation === "자녀") {
+      return { uiRelation: "부모·자녀", parentId: selfEntry.id };
+    }
+    if (otherEntry.relation === "부모") {
+      return { uiRelation: "부모·자녀", parentId: otherEntry.id };
+    }
+    if (["배우자", "연인", "형제·자매", "친구", "동업자"].includes(otherEntry.relation)) {
+      return { uiRelation: otherEntry.relation, parentId: olderId };
+    }
+    return { uiRelation: "기타", parentId: olderId };
   }
-  const calType = values.get("calType");
+
+  if (p1.relation === "자녀" && p2.relation === "자녀") {
+    return { uiRelation: "형제·자매", parentId: olderId };
+  }
+  if (byRel.includes("배우자") && byRel.includes("자녀")) {
+    const spouse = p1.relation === "배우자" ? p1 : p2;
+    return { uiRelation: "부모·자녀", parentId: spouse.id };
+  }
+  if (p1.relation === "부모" && p2.relation === "부모") {
+    return { uiRelation: "배우자", parentId: olderId };
+  }
+  if (p1.relation === "동업자" || p2.relation === "동업자") {
+    return { uiRelation: "동업자", parentId: olderId };
+  }
+  if (p1.relation === "친구" && p2.relation === "친구") {
+    return { uiRelation: "친구", parentId: olderId };
+  }
+  return { uiRelation: "기타", parentId: olderId };
+}
+
+function parseBirthDate(rawValue, calType) {
+  const text = String(rawValue || "").trim();
+  let year;
+  let month;
+  let day;
+
+  if (/[-./\s]/.test(text)) {
+    const parts = text.split(/[-./\s]+/).filter(Boolean);
+    if (parts.length !== 3 || parts[0].length !== 4) {
+      throw new Error("생년월일을 숫자 8자리로 입력해 주세요. (예: 19900520)");
+    }
+    [year, month, day] = parts.map(Number);
+  } else {
+    const digits = text.replace(/\D/g, "");
+    if (digits.length !== 8) {
+      throw new Error("생년월일을 숫자 8자리로 입력해 주세요. (예: 19900520)");
+    }
+    year = Number(digits.slice(0, 4));
+    month = Number(digits.slice(4, 6));
+    day = Number(digits.slice(6, 8));
+  }
+
+  if (
+    !Number.isInteger(year) || year < 1900 || year > 2099 ||
+    !Number.isInteger(month) || month < 1 || month > 12 ||
+    !Number.isInteger(day) || day < 1 || day > 31
+  ) {
+    throw new Error("올바른 생년월일 8자리를 입력해 주세요. (예: 19900520)");
+  }
+
   if (calType === "양력") {
     const date = new Date(Date.UTC(year, month - 1, day));
     if (date.getUTCFullYear() !== year || date.getUTCMonth() + 1 !== month || date.getUTCDate() !== day) {
@@ -44,8 +131,83 @@ async function readBirth(values) {
   } else if (day > 30) {
     throw new Error("음력 날짜는 30일까지 입력할 수 있습니다.");
   }
+
+  const formatted = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  return { year, month, day, formatted };
+}
+
+function parseBirthTime(rawValue) {
+  const text = String(rawValue || "").trim();
+  if (!text) {
+    throw new Error("태어난 시간을 24시간 숫자로 입력해 주세요. (예: 오후 7시 30분 → 1930, 오전 7시 30분 → 0730 또는 730)");
+  }
+
+  let hour;
+  let minute;
+
+  if (text.includes(":")) {
+    const parts = text.split(":");
+    if (parts.length !== 2 || !/^\d{1,2}$/.test(parts[0]) || !/^\d{1,2}$/.test(parts[1])) {
+      throw new Error("태어난 시간을 숫자로 입력해 주세요. (예: 1930 또는 730)");
+    }
+    hour = Number(parts[0]);
+    minute = Number(parts[1]);
+  } else {
+    const digits = text.replace(/\D/g, "");
+    if (digits.length === 4) {
+      hour = Number(digits.slice(0, 2));
+      minute = Number(digits.slice(2, 4));
+    } else if (digits.length === 3) {
+      hour = Number(digits.slice(0, 1));
+      minute = Number(digits.slice(1, 3));
+    } else {
+      throw new Error("태어난 시간을 3~4자리 숫자로 입력해 주세요. (예: 1930, 0730 또는 730)");
+    }
+  }
+
+  if (
+    !Number.isInteger(hour) || hour < 0 || hour > 23 ||
+    !Number.isInteger(minute) || minute < 0 || minute > 59
+  ) {
+    throw new Error("시간은 0000~2359 범위의 숫자로 입력해 주세요. (예: 오후 7시 30분 → 1930)");
+  }
+
+  const hh = String(hour).padStart(2, "0");
+  const mm = String(minute).padStart(2, "0");
+  return { hour, minute, formatted: `${hh}:${mm}`, hourInput: `${hh}${mm}` };
+}
+
+function formatDatePreview(rawValue, calType) {
+  try {
+    const { year, month, day } = parseBirthDate(rawValue, calType);
+    return `${year}.${String(month).padStart(2, "0")}.${String(day).padStart(2, "0")}`;
+  } catch {
+    return "";
+  }
+}
+
+function formatTimePreview(rawValue) {
+  try {
+    const { hour, minute } = parseBirthTime(rawValue);
+    const period = hour < 12 ? "오전" : "오후";
+    const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+    return `${period} ${displayHour}시 ${String(minute).padStart(2, "0")}분`;
+  } catch {
+    return "";
+  }
+}
+
+async function readBirth(values) {
+  const name = String(values.get("name")).trim();
+  if (!name) throw new Error("이름 또는 별칭을 입력해 주세요.");
+
+  const calType = values.get("calType");
+  const parsedDate = parseBirthDate(values.get("birthDate"), calType);
+  const { year, month, day } = parsedDate;
+
   const unknownTime = values.has("unknownTime");
-  const time = String(values.get("time") || "");
+  const parsedTime = unknownTime ? { hour: 12, formatted: "", hourInput: "" } : parseBirthTime(values.get("time"));
+
   const gender = values.get("gender");
   const isLeap = calType === "음력" && values.has("isLeap");
   const yajasi = !unknownTime && values.has("yajasi");
@@ -56,8 +218,8 @@ async function readBirth(values) {
       year, month, day, gender, calType,
       isLeap,
       isLeapMonth: isLeap,
-      hour: unknownTime ? 12 : Number(time.slice(0, 2)),
-      hourInput: unknownTime ? "" : time.replace(":", ""),
+      hour: parsedTime.hour,
+      hourInput: parsedTime.hourInput,
       yajasi,
     }),
   });
@@ -70,7 +232,7 @@ async function readBirth(values) {
     name,
     gender,
     relation: values.get("relation"),
-    birth: { date: String(values.get("birthDate")), calType, time, unknownTime, isLeap, yajasi },
+    birth: { date: parsedDate.formatted, calType, time: parsedTime.formatted, unknownTime, isLeap, yajasi },
     chart: { ...result, unknownTime },
     rawSaju: result.saju,
   };
@@ -78,9 +240,13 @@ async function readBirth(values) {
 
 function BirthForm({ onSave, current, onCancel, selfExists, busy, setBusy, accountEpoch }) {
   const [calendar, setCalendar] = useState(current?.birth.calType ?? "양력");
-  const [date, setDate] = useState(current?.birth.date ?? "");
+  const [date, setDate] = useState(() => (current?.birth.date ? current.birth.date.replaceAll("-", "") : ""));
+  const [time, setTime] = useState(() => (current?.birth.unknownTime ? "" : (current?.birth.time ?? "").replace(":", "")));
   const [unknown, setUnknown] = useState(current?.birth.unknownTime ?? false);
   const [error, setError] = useState("");
+
+  const datePreview = date ? formatDatePreview(date, calendar) : "";
+  const timePreview = !unknown && time ? formatTimePreview(time) : "";
 
   async function submit(event) {
     event.preventDefault();
@@ -134,14 +300,41 @@ function BirthForm({ onSave, current, onCancel, selfExists, busy, setBusy, accou
             </select>
           </label>
           <label className={styles.field}>
-            <span>생년월일</span>
-            {calendar === "양력"
-              ? <input name="birthDate" type="date" min="1900-01-01" max="2099-12-31" value={date} onChange={event => setDate(event.target.value)} required />
-              : <input name="birthDate" type="text" pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}" title="YYYY-MM-DD" placeholder="예: 1990-05-10" value={date} onChange={event => setDate(event.target.value)} required />}
+            <span className={styles.fieldLabelRow}>
+              <span>생년월일</span>
+              {datePreview
+                ? <small className={styles.fieldPreview}>{datePreview}</small>
+                : <small className={styles.fieldHint}>숫자 8자리</small>}
+            </span>
+            <input
+              name="birthDate"
+              type="text"
+              inputMode="numeric"
+              maxLength={10}
+              placeholder="예: 19900520"
+              value={date}
+              onChange={event => setDate(event.target.value.replace(/[^0-9-]/g, "").slice(0, 10))}
+              required
+            />
           </label>
           <label className={styles.field}>
-            <span>태어난 시간</span>
-            <input name="time" type="time" defaultValue={current?.birth.time} disabled={unknown} required={!unknown} />
+            <span className={styles.fieldLabelRow}>
+              <span>태어난 시간</span>
+              {!unknown && (timePreview
+                ? <small className={styles.fieldPreview}>{timePreview}</small>
+                : <small className={styles.fieldHint}>24시간 숫자</small>)}
+            </span>
+            <input
+              name="time"
+              type="text"
+              inputMode="numeric"
+              maxLength={5}
+              placeholder={unknown ? "시간 모름" : "예: 1930 또는 730"}
+              value={unknown ? "" : time}
+              onChange={event => setTime(event.target.value.replace(/[^0-9:]/g, "").slice(0, 5))}
+              disabled={unknown}
+              required={!unknown}
+            />
           </label>
         </div>
 
@@ -281,6 +474,22 @@ function CompatibilityResult({ reading, onSave, saveStatus }) {
       </div>
 
       {saveStatus?.message && <p className={styles.saveStatus} role="status">{saveStatus.message}</p>}
+
+      {analysis.question && analysis.questionAnswer && (
+        <section className={styles.qaCard} aria-label="질문 맞춤 풀이">
+          <div className={styles.qaHeader}>
+            <span className={styles.qaBadge}>질문 맞춤 풀이</span>
+            <h4 className={styles.qaQuestion}>Q. {analysis.question}</h4>
+          </div>
+          <p className={styles.qaAnswer}>{analysis.questionAnswer}</p>
+          {analysis.questionReason && (
+            <div className={styles.sectionReason}>
+              <strong>이렇게 풀이했어요</strong>
+              <p>{analysis.questionReason}</p>
+            </div>
+          )}
+        </section>
+      )}
 
       <dl className={styles.keywords}>
         <div className={styles.keywordCard} data-accent="good">
@@ -491,6 +700,7 @@ function CompatibilityHistory({ revision, page, setPage, draft, setDraft, expand
             const number = record.id ? (current?.total ?? 0) - (current?.offset ?? 0) - index + Number(Boolean(showDraft)) : "NEW";
             const relationText = record.reading.analysis.relationBadge;
             const tone = relationTone(relationText.replace(/ 궁합$/, ""));
+            const askedQuestion = record.reading.analysis.question;
             return (
               <div key={key} className={styles.historyCard} data-open={open}>
                 <div className={styles.historyCardHeader}>
@@ -511,6 +721,9 @@ function CompatibilityHistory({ revision, page, setPage, draft, setDraft, expand
                           <span className={styles.scoreChip}>{record.reading.analysis.score}점</span>
                         </span>
                       </span>
+                      {askedQuestion && (
+                        <span className={styles.historyQuestion}>Q. {askedQuestion}</span>
+                      )}
                       {record.created_at && (
                         <time className={styles.historyDate} dateTime={record.created_at}>
                           저장일 {dateFormat.format(new Date(record.created_at))}
@@ -574,6 +787,7 @@ export default function CompatibilityPage() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [editing, setEditing] = useState(null);
   const [pendingDelete, setPendingDelete] = useState(null);
+  const [compatModal, setCompatModal] = useState(null); // { uiRelation, parentId, question }
   const [formVersion, setFormVersion] = useState(0);
   const [busy, setBusy] = useState(false);
   const [outcome, setOutcome] = useState(null);
@@ -581,6 +795,7 @@ export default function CompatibilityPage() {
   const formSection = useRef(null);
   const deleteTriggerRef = useRef(null);
   const editTriggerRef = useRef(null);
+  const compatTriggerRef = useRef(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -614,6 +829,7 @@ export default function CompatibilityPage() {
       setSelectedIds([]);
       setOutcome(null);
       setPendingDelete(null);
+      setCompatModal(null);
       setEditing(null);
       setBusy(false);
       setDraft(null);
@@ -627,6 +843,24 @@ export default function CompatibilityPage() {
     });
     return () => subscription.unsubscribe();
   }, []);
+
+  // 팝업 모달 열렸을 때 ESC 키로 닫기
+  useEffect(() => {
+    if (!pendingDelete && !compatModal) return;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape" && !busy) {
+        if (pendingDelete) {
+          setPendingDelete(null);
+          deleteTriggerRef.current?.focus();
+        } else if (compatModal) {
+          setCompatModal(null);
+          compatTriggerRef.current?.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pendingDelete, compatModal, busy]);
 
   const canEnter = peopleStatus.state === "ready" || peopleStatus.state === "guest";
   const self = entries.find(entry => entry.relation === "본인");
@@ -732,6 +966,7 @@ export default function CompatibilityPage() {
   function startEdit(entry, trigger) {
     editTriggerRef.current = trigger;
     setPendingDelete(null);
+    setCompatModal(null);
     setNotice("");
     setEditing(entry);
     formSection.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -740,8 +975,32 @@ export default function CompatibilityPage() {
   function requestDelete(entry, trigger) {
     deleteTriggerRef.current = trigger;
     setEditing(null);
+    setCompatModal(null);
     setNotice("");
     setPendingDelete(entry);
+  }
+
+  function cancelDelete() {
+    if (busy) return;
+    setPendingDelete(null);
+    deleteTriggerRef.current?.focus();
+  }
+
+  function openCompatibilityModal(trigger) {
+    if (!anchor || !person || busy || draft?.saveStatus?.state === "saving") return;
+    compatTriggerRef.current = trigger;
+    const defaults = inferModalDefaults(anchor, person);
+    setCompatModal({
+      uiRelation: defaults.uiRelation,
+      parentId: defaults.parentId,
+      question: "",
+    });
+  }
+
+  function closeCompatibilityModal() {
+    if (busy) return;
+    setCompatModal(null);
+    compatTriggerRef.current?.focus();
   }
 
   async function removeEntry() {
@@ -758,7 +1017,6 @@ export default function CompatibilityPage() {
         } else {
           const wasActive = readActiveSajuChart()?.birthProfileId === entry.id;
           const { nextChartId } = await deleteSajuProfile(entry.id);
-          // 혹시 구 궁합 테이블에 같은 ID가 남아있다면 함께 정리
           await fetch(`${compatibilityPeopleEndpoint}&id=${encodeURIComponent(entry.id)}`, { method: "DELETE" }).catch(() => {});
           if (wasActive) {
             if (nextChartId) {
@@ -816,10 +1074,35 @@ export default function CompatibilityPage() {
     return true;
   }
 
-  async function showCompatibility() {
-    if (!anchor || !person || busy || draft?.saveStatus?.state === "saving") return;
+  async function confirmAndShowCompatibility(event) {
+    event?.preventDefault();
+    if (!anchor || !person || !compatModal || busy || draft?.saveStatus?.state === "saving") return;
+
+    const { uiRelation, parentId } = compatModal;
+    const question = compatModal.question.replace(/\s+/g, " ").trim().slice(0, 300);
+
+    let resolvedAnchor = anchor;
+    let resolvedPerson = person;
+    let relationType = uiRelation;
+
+    if (uiRelation === "부모·자녀") {
+      const parentEntry = [anchor, person].find(item => item.id === parentId) ?? anchor;
+      const childEntry = parentEntry === anchor ? person : anchor;
+      if (childEntry.relation === "본인") {
+        resolvedAnchor = childEntry;
+        resolvedPerson = parentEntry;
+        relationType = "부모";
+      } else {
+        resolvedAnchor = parentEntry;
+        resolvedPerson = childEntry;
+        relationType = "자녀";
+      }
+    }
+
+    setCompatModal(null);
+
     const epoch = accountEpoch.current;
-    const personIds = normalizeCompatibilityPair([anchor.id, person.id]);
+    const personIds = normalizeCompatibilityPair([resolvedAnchor.id, resolvedPerson.id]);
     if (!personIds) return;
     setBusy(true);
     setOutcome(null);
@@ -827,37 +1110,60 @@ export default function CompatibilityPage() {
       const signedIn = peopleStatus.state === "ready";
       if (signedIn) {
         const response = await fetch(`${compatibilityHistoryEndpoint}?kind=pair`, {
-          method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ personIds }),
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ personIds, relationType, question }),
         });
         const result = await readCompatibilityResponse(response, "저장한 궁합이 있는지 확인하지 못했어요.");
         if (result?.available !== true) throw new Error("저장한 궁합을 확인할 수 없어요. 궁합 API를 확인해 주세요.");
-      } else if (guestReadings.some(({ reading }) => reading.personIds.every((id, index) => id === personIds[index]))) {
+      } else if (
+        guestReadings.some(({ reading }) =>
+          reading.personIds.every((id, index) => id === personIds[index]) &&
+          reading.analysis.relationBadge === `${relationType} 궁합` &&
+          (reading.analysis.question ?? "") === question
+        )
+      ) {
         window.alert(compatibilityDuplicateMessage);
         return;
       }
       if (epoch !== accountEpoch.current) return;
 
-      const names = [anchor.name, person.name];
+      const names = [resolvedAnchor.name, resolvedPerson.name];
       let analysis;
       if (signedIn) {
         setNotice(readingLoadingMessage);
         const response = await fetch(compatibilityReadingEndpoint, {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ anchorId: anchor.id, personId: person.id }),
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            anchorId: resolvedAnchor.id,
+            personId: resolvedPerson.id,
+            relationType,
+            question,
+          }),
         });
         const data = await readCompatibilityResponse(response, "궁합 풀이를 만들지 못했어요.");
         if (!Array.isArray(data?.analysis?.sections)) throw new Error("궁합 풀이 형식을 확인하지 못했어요.");
+        if (data?.billing?.wallet) notifyWalletUpdated(data.billing.wallet);
         if (epoch !== accountEpoch.current) return;
         analysis = data.analysis;
       } else {
-        analysis = analyzeCompatibility(anchor.chart, person.chart, {
-          relationType: anchor.relation === "본인" ? person.relation : undefined,
+        analysis = analyzeCompatibility(resolvedAnchor.chart, resolvedPerson.chart, {
+          relationType,
           names,
+          genders: [resolvedAnchor.gender, resolvedPerson.gender],
         });
+        if (question) {
+          analysis = {
+            ...analysis,
+            question,
+            questionAnswer: `${names[0]}님과 ${names[1]}님의 ${relationType} 궁합에서는 ‘${analysis.goodPoint}’의 강점을 살리고 ‘${analysis.adjustPoint}’의 기준을 먼저 맞추는 것이 질문하신 상황의 핵심 열쇠예요. ${analysis.summary} 로그인하시면 입력하신 질문에 맞춘 AI 상세 풀이를 바로 받아보실 수 있어요.`,
+          };
+        }
       }
       const reading = {
         requestId: crypto.randomUUID(), personIds, names, analysis,
-        unknownTime: Boolean(anchor.chart.unknownTime || person.chart.unknownTime),
+        unknownTime: Boolean(resolvedAnchor.chart.unknownTime || resolvedPerson.chart.unknownTime),
       };
       if (signedIn) {
         setDraft({ reading });
@@ -968,30 +1274,8 @@ export default function CompatibilityPage() {
               </div>
             </div>
             <p className={styles.instruction}>
-              궁합을 볼 <strong>두 사람의 카드</strong>를 눌러 선택해 주세요. 만세력에서 등록한 사주도 여기에 자동으로 표시됩니다.
+              궁합을 볼 <strong>두 사람의 카드</strong>를 눌러 선택해 주세요. 나와 다른 사람뿐 아니라 등록된 두 사람끼리의 궁합도 자유롭게 볼 수 있어요.
             </p>
-
-            {pendingDelete && (
-              <div className={styles.confirm} role="group" aria-label="사주 삭제 확인">
-                <p>
-                  <strong>{pendingDelete.name}</strong>님의 사주를 삭제할까요?
-                  {pendingDelete.source !== "legacy" && " 만세력 및 다른 운세 서비스의 사주 목록에서도 함께 삭제됩니다."}
-                </p>
-                <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.secondary}
-                    autoFocus
-                    onClick={() => { setPendingDelete(null); deleteTriggerRef.current?.focus(); }}
-                  >
-                    취소
-                  </button>
-                  <button type="button" className={styles.danger} disabled={busy} onClick={removeEntry}>
-                    삭제 확인
-                  </button>
-                </div>
-              </div>
-            )}
 
             {people.length ? (
               <ol className={styles.people} aria-label="등록한 사람 목록">
@@ -1101,7 +1385,7 @@ export default function CompatibilityPage() {
                 type="button"
                 className={styles.ctaPrimary}
                 disabled={!anchor || !person || Boolean(editing) || busy || draft?.saveStatus?.state === "saving"}
-                onClick={showCompatibility}
+                onClick={event => openCompatibilityModal(event.currentTarget)}
               >
                 {isGeneratingReading ? "궁합 풀이 작성 중…" : "궁합 보기 →"}
               </button>
@@ -1112,7 +1396,7 @@ export default function CompatibilityPage() {
                 <span className={styles.spinner} aria-hidden="true" />
                 <div>
                   <strong>{readingLoadingMessage}</strong>
-                  <p>두 분의 일간·일지·오행 조화를 정밀하게 분석하고 있어요. 잠시만 기다려 주세요.</p>
+                  <p>두 분의 일간·일지·오행 조화와 질문하신 내용을 정밀하게 분석하고 있어요. 잠시만 기다려 주세요.</p>
                 </div>
               </div>
             ) : (
@@ -1138,6 +1422,172 @@ export default function CompatibilityPage() {
           )}
         </div>
       </div>
+
+      {/* 궁합 관계 선택 & 질문 입력 팝업 창 */}
+      {compatModal && anchor && person && (
+        <div
+          className={styles.modalBackdrop}
+          role="presentation"
+          onClick={closeCompatibilityModal}
+        >
+          <form
+            className={`${styles.modalDialog} ${styles.compatModalDialog}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="compat-modal-title"
+            onClick={event => event.stopPropagation()}
+            onSubmit={confirmAndShowCompatibility}
+          >
+            <div className={styles.compatModalHeader}>
+              <div>
+                <h3 id="compat-modal-title" className={styles.modalTitle}>두 사람의 관계와 궁금한 점</h3>
+                <p className={styles.compatModalPair}>
+                  <strong>{anchor.name}</strong>
+                  <span className={styles.pairHeart} aria-hidden="true">♥</span>
+                  <strong>{person.name}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                className={styles.modalCloseBtn}
+                aria-label="닫기"
+                onClick={closeCompatibilityModal}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className={styles.compatModalSection}>
+              <span className={styles.compatModalLabel}>두 사람은 어떤 관계인가요?</span>
+              <div className={styles.relationPillGrid} role="radiogroup" aria-label="두 사람의 관계 선택">
+                {MODAL_RELATION_OPTIONS.map(option => {
+                  const selected = compatModal.uiRelation === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      className={styles.relationOptionBtn}
+                      data-selected={selected}
+                      onClick={() => setCompatModal(current => ({ ...current, uiRelation: option.id }))}
+                    >
+                      {option.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {compatModal.uiRelation === "부모·자녀" && (
+                <div className={styles.parentSelectorBox}>
+                  <span className={styles.parentSelectorLabel}>어느 분이 부모님이신가요?</span>
+                  <div className={styles.parentSelectorBtns}>
+                    {[anchor, person].map(member => {
+                      const isParent = compatModal.parentId === member.id;
+                      return (
+                        <button
+                          key={member.id}
+                          type="button"
+                          className={styles.parentRoleBtn}
+                          data-selected={isParent}
+                          onClick={() => setCompatModal(current => ({ ...current, parentId: member.id }))}
+                        >
+                          <strong>{member.name}</strong>
+                          <span>{isParent ? "부모" : "자녀"}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className={styles.compatModalSection}>
+              <label htmlFor="compat-question-input" className={styles.compatModalLabelRow}>
+                <span className={styles.compatModalLabel}>이 궁합에서 특별히 궁금한 점 (선택)</span>
+                <small className={styles.fieldHint}>{compatModal.question.length} / 300</small>
+              </label>
+              <textarea
+                id="compat-question-input"
+                className={styles.compatQuestionInput}
+                rows={3}
+                maxLength={300}
+                placeholder={QUESTION_PLACEHOLDERS[compatModal.uiRelation] || QUESTION_PLACEHOLDERS.기타}
+                value={compatModal.question}
+                onChange={event => setCompatModal(current => ({ ...current, question: event.target.value }))}
+              />
+              <p className={styles.compatModalHelper}>
+                질문을 적으면 기본 5단계 궁합 풀이와 함께 질문에 대한 맞춤 답변을 같이 풀이해 드려요. 비워두면 기본 궁합만 바로 볼 수 있어요.
+              </p>
+            </div>
+
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.secondary}
+                disabled={busy}
+                onClick={closeCompatibilityModal}
+              >
+                취소
+              </button>
+              <button
+                type="submit"
+                className={styles.primary}
+                disabled={busy}
+              >
+                궁합 풀이 보기 →
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* 사주 삭제 확인 팝업 메시지 창 */}
+      {pendingDelete && (
+        <div
+          className={styles.modalBackdrop}
+          role="presentation"
+          onClick={cancelDelete}
+        >
+          <div
+            className={styles.modalDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-person-modal-title"
+            aria-describedby="delete-person-modal-desc"
+            onClick={event => event.stopPropagation()}
+          >
+            <h3 id="delete-person-modal-title" className={styles.modalTitle}>사주 삭제 확인</h3>
+            <p id="delete-person-modal-desc" className={styles.modalDesc}>
+              <strong>‘{pendingDelete.name}’</strong>님의 사주를 삭제하시겠습니까?
+            </p>
+            {pendingDelete.source !== "legacy" && (
+              <p className={styles.modalSubDesc}>
+                만세력 및 다른 운세 서비스(사주총평·오늘의 운세·자녀운)의 사주 목록에서도 함께 삭제됩니다.
+              </p>
+            )}
+            <div className={styles.modalActions}>
+              <button
+                type="button"
+                className={styles.secondary}
+                autoFocus
+                disabled={busy}
+                onClick={cancelDelete}
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                className={styles.danger}
+                disabled={busy}
+                onClick={removeEntry}
+              >
+                {busy ? "삭제 중…" : "삭제"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

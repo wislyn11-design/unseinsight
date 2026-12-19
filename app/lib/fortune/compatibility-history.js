@@ -2,7 +2,7 @@ import { compatibilitySectionIds, getCompatibilityPresentation } from "./compati
 
 // 이전에 저장한 4단 풀이도 계속 읽을 수 있게 둔다. 새 5단 풀이는 소제목이 있어야 한다.
 const legacySectionIds = ["temperament", "communication", "daily-life", "synergy"];
-const badges = new Set(["두 사람 궁합", "배우자 궁합", "연인 궁합", "자녀 궁합", "부모 궁합", "형제·자매 궁합", "친구 궁합", "기타 궁합"]);
+const badges = new Set(["두 사람 궁합", "배우자 궁합", "연인 궁합", "자녀 궁합", "부모 궁합", "형제·자매 궁합", "친구 궁합", "동업자 궁합", "기타 궁합"]);
 const grades = new Set(["천생연분", "설레는 인연", "신중한 관계"]);
 
 function text(value, limit) {
@@ -47,18 +47,41 @@ export function normalizeSavedCompatibility(input) {
       : { id: section.id, title: section.title.trim(), ...(subtitle && { subtitle }), sentences };
   });
   if (sections.some(section => !section)) return null;
-  return { names: named, unknownTime, ...(requestId && { requestId }), ...(pair && { personIds: pair }), analysis: {
-    score: analysis.score, grade: analysis.grade, relationBadge: analysis.relationBadge, ...copy, sections, ...(basis && { basis }),
-  } };
+
+  // 선택 입력 질문 & 답변 (있을 때만 검증 후 포함)
+  const hasQuestion = analysis.question !== undefined && analysis.question !== null && String(analysis.question).trim() !== "";
+  const question = hasQuestion ? text(analysis.question, 300) : null;
+  const questionAnswer = hasQuestion ? text(analysis.questionAnswer, 2000) : null;
+  const questionReason = hasQuestion && analysis.questionReason !== undefined && analysis.questionReason !== null && String(analysis.questionReason).trim() !== ""
+    ? text(analysis.questionReason, 1200)
+    : null;
+  if (hasQuestion && (!question || !questionAnswer)) return null;
+
+  return {
+    names: named,
+    unknownTime,
+    ...(requestId && { requestId }),
+    ...(pair && { personIds: pair }),
+    analysis: {
+      score: analysis.score,
+      grade: analysis.grade,
+      relationBadge: analysis.relationBadge,
+      ...copy,
+      sections,
+      ...(basis && { basis }),
+      ...(question && { question, questionAnswer, ...(questionReason && { questionReason }) }),
+    },
+  };
 }
 
 // Gemini 풀이의 각 항목 끝 문단은 명리 근거 설명이다. 저장 형식을 바꾸지 않으려고 문단 앞에 이 표시를 붙인다.
 export const compatibilityReasonPrefix = "풀이 근거 · ";
 export const compatibilityReadingEndpoint = "/api/fortune/compatibility-reading";
 
-export const compatibilityRelations =["본인", "배우자", "연인", "자녀", "부모", "형제·자매", "친구", "기타"];
+export const compatibilityRelations = ["본인", "배우자", "연인", "자녀", "부모", "형제·자매", "친구", "동업자", "기타"];
+export const compatibilityPairRelations = ["배우자", "연인", "자녀", "부모", "형제·자매", "친구", "동업자", "기타"];
 export const compatibilityHistoryEndpoint = "/api/fortune/compatibility-history";
-export const compatibilityDuplicateMessage = "이 둘은 이미 궁합을 봤습니다. 저장한 궁합에서 확인하거나 기존 기록을 삭제한 뒤 다시 볼 수 있어요.";
+export const compatibilityDuplicateMessage = "같은 두 사람과 동일한 관계·질문으로 이미 궁합을 봤습니다. 저장한 궁합에서 확인하거나 다른 질문을 입력해 다시 볼 수 있어요.";
 export const compatibilityPeopleEndpoint = `${compatibilityHistoryEndpoint}?kind=people`;
 
 export function validCompatibilityPersonId(id) {

@@ -110,6 +110,16 @@ const presentations = {
       harmonyTitle,
     ],
   },
+  동업자: {
+    grades: ["최고의 사업 파트너", "든든한 동업자", "신중한 동업"],
+    sections: [
+      ["사업 주도권", "누가 방향을 이끌고 누가 실무를 받쳐줄까?"],
+      ["동업 재물복", "함께 사업하면 매출과 수익이 커질까?"],
+      ["동업 갈등", "왜 꼭 이 지점에서 의견이 부딪힐까?"],
+      ["조율방법", "오래 가는 동업을 위한 파트너십 처방"],
+      harmonyTitle,
+    ],
+  },
   기타: partnershipPresentation,
 };
 
@@ -166,6 +176,11 @@ const profiles = {
     adjust: "약속과 참여의 경계", action: "부담 없는 취미 약속",
     summary: "짧은 산책이나 전시처럼 부담이 작은 약속부터 잡고, 일정이 바뀔 때는 대안을 가볍게 제안해 보세요.",
   },
+  동업자: {
+    headline: "역할과 수익 기준이 분명할수록 커지는 사업 파트너",
+    adjust: "의사결정 권한과 수익 배분", action: "주간 정산·업무 점검 미팅",
+    summary: "두 분의 동업 시너지는 각자의 강점을 영업·기획·관리 영역으로 깔끔하게 나누고, 자금과 수익 배분 기준을 처음부터 문서로 정해 둘 때 가장 크게 살아나요.",
+  },
   기타: {
     headline: "역할과 기준을 나누면 편해지는 관계",
     adjust: "기대치와 마감 기준", action: "짧은 진행 상황 공유",
@@ -180,6 +195,7 @@ const voices = {
   부모: { noun: "부모 자녀 사이", bond: "가족", palace: "마음의 자리" },
   "형제·자매": { noun: "형제·자매 사이", bond: "형제·자매", palace: "마음의 자리" },
   친구: { noun: "친구 사이", bond: "친구", palace: "마음의 자리" },
+  동업자: { noun: "동업 파트너", bond: "사업 파트너", palace: "신뢰의 자리" },
   기타: { noun: "파트너", bond: "파트너", palace: "마음의 자리" },
 };
 
@@ -417,6 +433,16 @@ function fortuneSection(A, B, relationType, genders, aHelp, bHelp) {
       spendingLine,
       `데이트 비용은 ${p(type.holder.name, "이/가")} 한 달 예산을 정하고 공동 데이트 통장에 같은 금액씩 넣어 쓰면, 돈 문제로 서운할 일이 줄어요.`,
       `결혼처럼 미래 이야기가 나올 때는 각자의 저축 목표부터 솔직하게 나눠 보세요. ${savingAdvice(type)}`,
+    ];
+  }
+  if (relationType === "동업자") {
+    return [
+      `두 분의 동업 재물 궁합은 한마디로 ‘${type.name}’이에요.`,
+      `${wealthCounts(A, B)} ${type.reason}`,
+      spendingLine,
+      `사업 자금과 회계 관리는 지키고 정리하는 기운이 더 단단한 ${p(type.holder.name, "이/가")} 맡고, 매출과 대외 확장은 ${p(other.name, "이/가")} 힘을 보태는 구조가 안정적이에요.`,
+      "동업은 수익이 나기 시작할 때 갈등이 커지기 쉬우니 지분·수익 배분·비용 처리와 철수 기준까지 시작 전에 동업계약서로 남겨 두세요.",
+      `역할은 ${p(A.name, "은/는")} ‘${A.strength}’, ${p(B.name, "은/는")} ‘${B.strength}’이 빛나는 분야로 나누어 서로의 결정 영역이 겹치지 않게 하는 것이 사업복을 키우는 핵심이에요.`,
     ];
   }
   if (relationType === "기타") {
