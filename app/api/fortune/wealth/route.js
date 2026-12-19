@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@/app/lib/supabase/server";
+import { createNdjsonStreamResponse } from "@/app/lib/fortune/gemini-stream";
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
@@ -651,45 +652,60 @@ export async function POST(request) {
 
     const ai = createGeminiClient();
 
+    const wantsStream = Boolean(body?.stream);
+
     if (mode === "lifetime") {
+      const contents = buildLifetimePrompt(chartSummary);
+      const config = {
+        responseMimeType: "application/json",
+        responseSchema: LIFETIME_SCHEMA,
+        temperature: 0.65,
+        maxOutputTokens: 4096,
+        httpOptions: { timeout: 60_000, retryOptions: { attempts: 1 } },
+        ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      };
+      const meta = {
+        mode: "lifetime",
+        pillarsLabel: chartSummary.pillarsLabel,
+        profileName: chartSummary.name,
+      };
+      const persist = async (report) => {
+        await saveWealthCache({
+          supabase,
+          existingId: existingCache?.id || null,
+          userId: user.id,
+          chartId: chart.id,
+          engineVersion: chart.engine_version,
+          mode: "lifetime",
+          periodKey: WEALTH_CACHE_KEYS.lifetime,
+          pillarsLabel: chartSummary.pillarsLabel,
+          report,
+        });
+      };
+
+      if (wantsStream) {
+        return createNdjsonStreamResponse({
+          ai,
+          model: MODEL,
+          contents,
+          config,
+          meta,
+          startedAt,
+          dbMs,
+          onComplete: persist,
+          errorMessage: "평생 재물사주 풀이를 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        });
+      }
+
       const aiStart = performance.now();
-      const response = await ai.models.generateContent({
-        model: MODEL,
-        contents: buildLifetimePrompt(chartSummary),
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: LIFETIME_SCHEMA,
-          temperature: 0.65,
-          maxOutputTokens: 4096,
-          httpOptions: { timeout: 60_000, retryOptions: { attempts: 1 } },
-          ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-        },
-      });
+      const response = await ai.models.generateContent({ model: MODEL, contents, config });
       const aiMs = Math.round(performance.now() - aiStart);
       const report = parseGeminiJson(response);
-
-      await saveWealthCache({
-        supabase,
-        existingId: existingCache?.id || null,
-        userId: user.id,
-        chartId: chart.id,
-        engineVersion: chart.engine_version,
-        mode: "lifetime",
-        periodKey: WEALTH_CACHE_KEYS.lifetime,
-        pillarsLabel: chartSummary.pillarsLabel,
-        report,
-      });
+      await persist(report);
 
       const totalMs = Math.round(performance.now() - startedAt);
       return Response.json(
-        {
-          success: true,
-          mode: "lifetime",
-          cached: false,
-          pillarsLabel: chartSummary.pillarsLabel,
-          profileName: chartSummary.name,
-          report,
-        },
+        { success: true, cached: false, ...meta, report },
         {
           headers: {
             "Cache-Control": "private, no-store",
@@ -702,31 +718,41 @@ export async function POST(request) {
     if (mode === "block") {
       const answers = Array.isArray(body?.answers) ? body.answers.slice(0, 5) : [];
       const skipped = Boolean(body?.skipped);
+      const contents = buildBlockPrompt(chartSummary, answers, skipped);
+      const config = {
+        responseMimeType: "application/json",
+        responseSchema: BLOCK_SCHEMA,
+        temperature: 0.65,
+        maxOutputTokens: 4096,
+        httpOptions: { timeout: 60_000, retryOptions: { attempts: 1 } },
+        ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      };
+      const meta = {
+        mode: "block",
+        pillarsLabel: chartSummary.pillarsLabel,
+        profileName: chartSummary.name,
+      };
+
+      if (wantsStream) {
+        return createNdjsonStreamResponse({
+          ai,
+          model: MODEL,
+          contents,
+          config,
+          meta,
+          startedAt,
+          dbMs,
+          errorMessage: "재물 막힘 진단을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        });
+      }
+
       const aiStart = performance.now();
-      const response = await ai.models.generateContent({
-        model: MODEL,
-        contents: buildBlockPrompt(chartSummary, answers, skipped),
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: BLOCK_SCHEMA,
-          temperature: 0.65,
-          maxOutputTokens: 4096,
-          httpOptions: { timeout: 60_000, retryOptions: { attempts: 1 } },
-          ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-        },
-      });
+      const response = await ai.models.generateContent({ model: MODEL, contents, config });
       const aiMs = Math.round(performance.now() - aiStart);
       const report = parseGeminiJson(response);
       const totalMs = Math.round(performance.now() - startedAt);
       return Response.json(
-        {
-          success: true,
-          mode: "block",
-          cached: false,
-          pillarsLabel: chartSummary.pillarsLabel,
-          profileName: chartSummary.name,
-          report,
-        },
+        { success: true, cached: false, ...meta, report },
         {
           headers: {
             "Cache-Control": "private, no-store",
@@ -737,47 +763,64 @@ export async function POST(request) {
     }
 
     if (mode === "timing") {
-      const aiStart = performance.now();
-      const response = await ai.models.generateContent({
-        model: MODEL,
-        contents: buildTimingPrompt(chartSummary),
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: TIMING_SCHEMA,
-          temperature: 0.65,
-          maxOutputTokens: 4096,
-          httpOptions: { timeout: 60_000, retryOptions: { attempts: 1 } },
-          ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-        },
-      });
-      const aiMs = Math.round(performance.now() - aiStart);
-      const report = parseGeminiJson(response);
-      if (Array.isArray(report.months)) {
-        report.months.sort((a, b) => Number(a.month) - Number(b.month));
+      const contents = buildTimingPrompt(chartSummary);
+      const config = {
+        responseMimeType: "application/json",
+        responseSchema: TIMING_SCHEMA,
+        temperature: 0.65,
+        maxOutputTokens: 4096,
+        httpOptions: { timeout: 60_000, retryOptions: { attempts: 1 } },
+        ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      };
+      const meta = {
+        mode: "timing",
+        pillarsLabel: chartSummary.pillarsLabel,
+        profileName: chartSummary.name,
+      };
+      const transformReport = (report) => {
+        if (Array.isArray(report?.months)) {
+          report.months.sort((a, b) => Number(a.month) - Number(b.month));
+        }
+        return report;
+      };
+      const persist = async (report) => {
+        await saveWealthCache({
+          supabase,
+          existingId: existingCache?.id || null,
+          userId: user.id,
+          chartId: chart.id,
+          engineVersion: chart.engine_version,
+          mode: "timing",
+          periodKey: WEALTH_CACHE_KEYS.timing,
+          pillarsLabel: chartSummary.pillarsLabel,
+          report,
+        });
+      };
+
+      if (wantsStream) {
+        return createNdjsonStreamResponse({
+          ai,
+          model: MODEL,
+          contents,
+          config,
+          meta,
+          startedAt,
+          dbMs,
+          transformReport,
+          onComplete: persist,
+          errorMessage: "2027년 돈복 타이밍을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        });
       }
 
-      await saveWealthCache({
-        supabase,
-        existingId: existingCache?.id || null,
-        userId: user.id,
-        chartId: chart.id,
-        engineVersion: chart.engine_version,
-        mode: "timing",
-        periodKey: WEALTH_CACHE_KEYS.timing,
-        pillarsLabel: chartSummary.pillarsLabel,
-        report,
-      });
+      const aiStart = performance.now();
+      const response = await ai.models.generateContent({ model: MODEL, contents, config });
+      const aiMs = Math.round(performance.now() - aiStart);
+      const report = transformReport(parseGeminiJson(response));
+      await persist(report);
 
       const totalMs = Math.round(performance.now() - startedAt);
       return Response.json(
-        {
-          success: true,
-          mode: "timing",
-          cached: false,
-          pillarsLabel: chartSummary.pillarsLabel,
-          profileName: chartSummary.name,
-          report,
-        },
+        { success: true, cached: false, ...meta, report },
         {
           headers: {
             "Cache-Control": "private, no-store",

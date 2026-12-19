@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import DragonHero from "./DragonHero";
-import HomePrewarmer from "./HomePrewarmer";
 import { type ReactNode, useEffect, useState } from "react";
 import { createClient } from "@/app/lib/supabase/client";
 import { loadActiveSajuChart, readPendingSajuChart, clearPendingSajuChart, persistActiveSajuChart, clearPendingFortunePath } from "@/app/lib/saju/chart-storage";
@@ -218,7 +217,6 @@ export default function HomePage() {
     <SiteHeader />
 
     <main>
-      <HomePrewarmer />
       <DragonHero />
 
       <section id="services" className="bg-white px-4 py-6 sm:px-6 sm:py-8 lg:px-10">

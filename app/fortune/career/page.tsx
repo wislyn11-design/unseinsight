@@ -8,6 +8,7 @@ import {
   loadActiveSajuChart,
 } from "@/app/lib/saju/chart-storage";
 import FortuneMinimalChatBar from "@/app/components/fortune/FortuneMinimalChatBar";
+import { fetchFortuneStream } from "@/app/lib/fortune/stream-client";
 import styles from "./Career.module.css";
 
 type SidebarSectionHash =
@@ -353,6 +354,7 @@ export default function CareerFortunePage() {
   // 리포트 & 월 선택 & 체크리스트 상태
   const [report, setReport] = useState<CareerReport | null>(null);
   const [analyzeError, setAnalyzeError] = useState("");
+  const [reportStreaming, setReportStreaming] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(1);
   const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
 
@@ -508,38 +510,53 @@ export default function CareerFortunePage() {
         return;
       }
       setStage("analyzing");
+      setReportStreaming(true);
       setAnalyzeError("");
       setCheckedItems({});
+      let switchedToReport = false;
       try {
-        const res = await fetch("/api/fortune/career", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const data = await fetchFortuneStream<CareerReport>(
+          "/api/fortune/career",
+          {
             mode: "analyze",
             chartId,
             topicId: topic.id,
             topicTitle: topic.title,
             answers: collectedAnswers,
             skipped,
-          }),
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.success || !data?.report) {
-          throw new Error(data?.error || "직업운 풀이를 생성하지 못했습니다.");
-        }
+          },
+          {
+            onMeta: (meta) => {
+              if (typeof meta.pillarsLabel === "string" && meta.pillarsLabel) setPillarsLabel(meta.pillarsLabel);
+              if (typeof meta.profileName === "string" && meta.profileName) setProfileName(meta.profileName);
+            },
+            onPartial: (partial) => {
+              if (partial.coreSentence) {
+                setReport(partial as CareerReport);
+                if (!switchedToReport) {
+                  switchedToReport = true;
+                  setStage("report");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }
+              }
+            },
+          },
+        );
         if (data.pillarsLabel) setPillarsLabel(data.pillarsLabel);
         if (data.profileName) setProfileName(data.profileName);
-        setReport(data.report as CareerReport);
+        setReport(data.report);
 
-        const firstOpportunity = (data.report as CareerReport).months?.find(
+        const firstOpportunity = data.report.months?.find(
           (m) => m.signal === "opportunity",
         );
         setSelectedMonth(firstOpportunity?.month ?? 1);
         setStage("report");
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (!switchedToReport) window.scrollTo({ top: 0, behavior: "smooth" });
       } catch (err) {
         setAnalyzeError(err instanceof Error ? err.message : "직업운 풀이 중 오류가 발생했습니다.");
         setStage("interview");
+      } finally {
+        setReportStreaming(false);
       }
     },
     [chartId],
@@ -590,10 +607,14 @@ export default function CareerFortunePage() {
 
       const reportSummary = report
         ? [
-            `핵심 한 문장: ${report.coreSentence}`,
-            ...report.narrative,
-            `갈림길: ${report.optionA.label} vs ${report.optionB.label}`,
-          ].join("\n")
+            report.coreSentence ? `핵심 한 문장: ${report.coreSentence}` : "",
+            ...(Array.isArray(report.narrative) ? report.narrative : []),
+            report.optionA?.label && report.optionB?.label
+              ? `갈림길: ${report.optionA.label} vs ${report.optionB.label}`
+              : "",
+          ]
+            .filter(Boolean)
+            .join("\n")
         : "";
 
       try {
@@ -940,6 +961,7 @@ export default function CareerFortunePage() {
             </section>
 
             {/* 2) 사주 × 현재 상황 상세 풀이 */}
+            {report.narrative?.length > 0 && (
             <section className={styles.card}>
               <div className={styles.cardHeader}>
                 <h2 className={styles.cardTitle}>
@@ -962,8 +984,10 @@ export default function CareerFortunePage() {
                 ))}
               </div>
             </section>
+            )}
 
             {/* 3) 갈림길 비교 카드 (A vs B) */}
+            {(report.optionA?.label || report.optionB?.label) && (
             <section className={styles.card}>
               <div className={styles.cardHeader}>
                 <h2 className={styles.cardTitle}>
@@ -981,37 +1005,38 @@ export default function CareerFortunePage() {
               <div className={styles.dilemmaGrid}>
                 <div className={`${styles.optionCard} ${styles.optionCardA}`}>
                   <span className={`${styles.optionTag} ${styles.optionTagA}`}>
-                    선택 A · {report.optionA.tag}
+                    선택 A · {report.optionA?.tag}
                   </span>
-                  <h3 className={styles.optionTitle}>{report.optionA.label}</h3>
+                  <h3 className={styles.optionTitle}>{report.optionA?.label}</h3>
                   <ul className={styles.optionPros}>
-                    {report.optionA.pros.map((item, idx) => (
+                    {(report.optionA?.pros || []).map((item, idx) => (
                       <li key={idx}>{item}</li>
                     ))}
                   </ul>
                   <div className={styles.optionCaution}>
                     <strong>살펴볼 점 · </strong>
-                    {report.optionA.caution}
+                    {report.optionA?.caution}
                   </div>
                 </div>
 
                 <div className={`${styles.optionCard} ${styles.optionCardB}`}>
                   <span className={`${styles.optionTag} ${styles.optionTagB}`}>
-                    선택 B · {report.optionB.tag}
+                    선택 B · {report.optionB?.tag}
                   </span>
-                  <h3 className={styles.optionTitle}>{report.optionB.label}</h3>
+                  <h3 className={styles.optionTitle}>{report.optionB?.label}</h3>
                   <ul className={styles.optionPros}>
-                    {report.optionB.pros.map((item, idx) => (
+                    {(report.optionB?.pros || []).map((item, idx) => (
                       <li key={idx}>{item}</li>
                     ))}
                   </ul>
                   <div className={styles.optionCaution}>
                     <strong>살펴볼 점 · </strong>
-                    {report.optionB.caution}
+                    {report.optionB?.caution}
                   </div>
                 </div>
               </div>
             </section>
+            )}
 
             {/* 4) 2027년 12개월 커리어 타임라인 */}
             {report.months?.length > 0 && (
@@ -1047,12 +1072,12 @@ export default function CareerFortunePage() {
                 </div>
 
                 <div className={styles.monthGrid}>
-                  {report.months.map((m) => {
+                  {report.months.map((m, idx) => {
                     const selected = m.month === (selectedMonthData?.month ?? selectedMonth);
                     const meta = SIGNAL_META[m.signal] ?? SIGNAL_META.steady;
                     return (
                       <button
-                        key={m.month}
+                        key={m.month ?? idx}
                         type="button"
                         className={`${styles.monthCell} ${selected ? styles.monthCellSelected : ""}`}
                         onClick={() => setSelectedMonth(m.month)}
@@ -1120,6 +1145,12 @@ export default function CareerFortunePage() {
                   })}
                 </div>
               </section>
+            )}
+
+            {reportStreaming && (
+              <div className={styles.statusCard} role="status">
+                <span>갈림길 비교와 2027년 12개월 흐름을 실시간으로 채우고 있어요…</span>
+              </div>
             )}
 
             {/* 6) 만세력 명리 근거 (접이식 분리) */}

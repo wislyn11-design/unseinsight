@@ -8,6 +8,7 @@ import {
   loadActiveSajuChart,
 } from "@/app/lib/saju/chart-storage";
 import FortuneMinimalChatBar from "@/app/components/fortune/FortuneMinimalChatBar";
+import { fetchFortuneStream } from "@/app/lib/fortune/stream-client";
 import styles from "./Wealth.module.css";
 
 type WealthTabHash =
@@ -221,6 +222,7 @@ export default function WealthFortunePage() {
   const [blockAnswers, setBlockAnswers] = useState<AnswerPair[]>([]);
   const [blockReport, setBlockReport] = useState<BlockReport | null>(null);
   const [blockError, setBlockError] = useState("");
+  const [blockStreaming, setBlockStreaming] = useState(false);
   const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
 
   // 3) 다가오는 돈복 타이밍 (2027) 상태
@@ -356,18 +358,24 @@ export default function WealthFortunePage() {
       setLifetimeLoading(true);
       setLifetimeError("");
       try {
-        const res = await fetch("/api/fortune/wealth", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "lifetime", chartId, forceRefresh }),
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.success || !data?.report) {
-          throw new Error(data?.error || "평생 재물사주를 불러오지 못했습니다.");
-        }
+        const data = await fetchFortuneStream<LifetimeReport>(
+          "/api/fortune/wealth",
+          { mode: "lifetime", chartId, forceRefresh },
+          {
+            onMeta: (meta) => {
+              if (typeof meta.pillarsLabel === "string" && meta.pillarsLabel) setPillarsLabel(meta.pillarsLabel);
+              if (typeof meta.profileName === "string" && meta.profileName) setProfileName(meta.profileName);
+            },
+            onPartial: (partial) => {
+              if (partial.coreSentence || partial.vesselType) {
+                setLifetimeReport(partial as LifetimeReport);
+              }
+            },
+          },
+        );
         if (data.pillarsLabel) setPillarsLabel(data.pillarsLabel);
         if (data.profileName) setProfileName(data.profileName);
-        const rep = data.report as LifetimeReport;
+        const rep = data.report;
         setLifetimeReport(rep);
         writeCache(cacheKey, rep);
         if (rep.decades?.length) {
@@ -405,18 +413,24 @@ export default function WealthFortunePage() {
       setTimingLoading(true);
       setTimingError("");
       try {
-        const res = await fetch("/api/fortune/wealth", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "timing", chartId, forceRefresh }),
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.success || !data?.report) {
-          throw new Error(data?.error || "2027년 돈복 타이밍을 불러오지 못했습니다.");
-        }
+        const data = await fetchFortuneStream<TimingReport>(
+          "/api/fortune/wealth",
+          { mode: "timing", chartId, forceRefresh },
+          {
+            onMeta: (meta) => {
+              if (typeof meta.pillarsLabel === "string" && meta.pillarsLabel) setPillarsLabel(meta.pillarsLabel);
+              if (typeof meta.profileName === "string" && meta.profileName) setProfileName(meta.profileName);
+            },
+            onPartial: (partial) => {
+              if (partial.coreSentence || partial.yearHighlight) {
+                setTimingReport(partial as TimingReport);
+              }
+            },
+          },
+        );
         if (data.pillarsLabel) setPillarsLabel(data.pillarsLabel);
         if (data.profileName) setProfileName(data.profileName);
-        const rep = data.report as TimingReport;
+        const rep = data.report;
         setTimingReport(rep);
         writeCache(cacheKey, rep);
         setSelectedMonth(rep.bestMonths?.[0] ?? 1);
@@ -457,31 +471,46 @@ export default function WealthFortunePage() {
     async (collectedAnswers: AnswerPair[], skipped: boolean) => {
       if (!chartId) return;
       setBlockStage("analyzing");
+      setBlockStreaming(true);
       setBlockError("");
       setCheckedItems({});
+      let switchedToReport = false;
       try {
-        const res = await fetch("/api/fortune/wealth", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
+        const data = await fetchFortuneStream<BlockReport>(
+          "/api/fortune/wealth",
+          {
             mode: "block",
             chartId,
             answers: collectedAnswers,
             skipped,
-          }),
-        });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.success || !data?.report) {
-          throw new Error(data?.error || "재물 막힘 진단을 생성하지 못했습니다.");
-        }
+          },
+          {
+            onMeta: (meta) => {
+              if (typeof meta.pillarsLabel === "string" && meta.pillarsLabel) setPillarsLabel(meta.pillarsLabel);
+              if (typeof meta.profileName === "string" && meta.profileName) setProfileName(meta.profileName);
+            },
+            onPartial: (partial) => {
+              if (partial.coreSentence) {
+                setBlockReport(partial as BlockReport);
+                if (!switchedToReport) {
+                  switchedToReport = true;
+                  setBlockStage("report");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }
+              }
+            },
+          },
+        );
         if (data.pillarsLabel) setPillarsLabel(data.pillarsLabel);
         if (data.profileName) setProfileName(data.profileName);
-        setBlockReport(data.report as BlockReport);
+        setBlockReport(data.report);
         setBlockStage("report");
-        window.scrollTo({ top: 0, behavior: "smooth" });
+        if (!switchedToReport) window.scrollTo({ top: 0, behavior: "smooth" });
       } catch (err) {
         setBlockError(err instanceof Error ? err.message : "진단 중 오류가 발생했습니다.");
         setBlockStage("interview");
+      } finally {
+        setBlockStreaming(false);
       }
     },
     [chartId],
@@ -534,11 +563,11 @@ export default function WealthFortunePage() {
         );
       }
       if (blockReport) {
-        summaryPieces.push(`[막힘 진단] ${blockReport.coreSentence} / 누수: ${blockReport.mainLeak.title}`);
+        summaryPieces.push(`[막힘 진단] ${blockReport.coreSentence || ""} / 누수: ${blockReport.mainLeak?.title || ""}`);
       }
       if (timingReport) {
         summaryPieces.push(
-          `[2027 흐름] ${timingReport.coreSentence} / 좋은 달: ${timingReport.bestMonths.join(",")}월`,
+          `[2027 흐름] ${timingReport.coreSentence || ""} / 좋은 달: ${(timingReport.bestMonths || []).join(",")}월`,
         );
       }
 
@@ -776,7 +805,7 @@ export default function WealthFortunePage() {
         ============================================================ */}
         {chartId && activeTab === "wealth-lifetime" && (
           <div id="wealth-lifetime" className={styles.reportStack}>
-            {lifetimeLoading && (
+            {lifetimeLoading && !lifetimeReport && (
               <section className={styles.loadingCard} role="status" aria-live="polite">
                 <div className={styles.loadingRing} aria-hidden="true" />
                 <h2 className={styles.loadingTitle}>
@@ -801,7 +830,7 @@ export default function WealthFortunePage() {
               </div>
             )}
 
-            {lifetimeReport && !lifetimeLoading && (
+            {lifetimeReport && (
               <>
                 <div className={styles.topActionBar}>
                   <div className={styles.topActionTitle}>
@@ -825,6 +854,7 @@ export default function WealthFortunePage() {
                 </section>
 
                 {/* 나의 재물 그릇 유형 카드 */}
+                {lifetimeReport.vesselType && (
                 <section className={styles.vesselCard}>
                   <div className={styles.cardHeader} style={{ marginBottom: "10px" }}>
                     <span className={styles.vesselTypeBadge}>나의 재물 그릇 유형</span>
@@ -848,8 +878,10 @@ export default function WealthFortunePage() {
                     </div>
                   )}
                 </section>
+                )}
 
                 {/* 돈이 붙는 길 vs 새는 구멍 */}
+                {(lifetimeReport.earnWay?.title || lifetimeReport.leakHole?.title) && (
                 <section className={styles.card}>
                   <div className={styles.cardHeader}>
                     <h2 className={styles.cardTitle}>
@@ -869,15 +901,15 @@ export default function WealthFortunePage() {
                       <span className={`${styles.compareTag} ${styles.compareTagEarn}`}>
                         ✦ 돈이 붙는 길
                       </span>
-                      <h3 className={styles.compareTitle}>{lifetimeReport.earnWay.title}</h3>
+                      <h3 className={styles.compareTitle}>{lifetimeReport.earnWay?.title}</h3>
                       <ul className={styles.compareList}>
-                        {lifetimeReport.earnWay.points.map((pt, i) => (
+                        {(lifetimeReport.earnWay?.points || []).map((pt, i) => (
                           <li key={i}>{pt}</li>
                         ))}
                       </ul>
                       <div className={styles.compareTip}>
                         <strong>핵심 팁 · </strong>
-                        {lifetimeReport.earnWay.tip}
+                        {lifetimeReport.earnWay?.tip}
                       </div>
                     </div>
 
@@ -885,19 +917,20 @@ export default function WealthFortunePage() {
                       <span className={`${styles.compareTag} ${styles.compareTagLeak}`}>
                         ◈ 새기 쉬운 구멍
                       </span>
-                      <h3 className={styles.compareTitle}>{lifetimeReport.leakHole.title}</h3>
+                      <h3 className={styles.compareTitle}>{lifetimeReport.leakHole?.title}</h3>
                       <ul className={styles.compareList}>
-                        {lifetimeReport.leakHole.points.map((pt, i) => (
+                        {(lifetimeReport.leakHole?.points || []).map((pt, i) => (
                           <li key={i}>{pt}</li>
                         ))}
                       </ul>
                       <div className={styles.compareTip}>
                         <strong>지키는 법 · </strong>
-                        {lifetimeReport.leakHole.tip}
+                        {lifetimeReport.leakHole?.tip}
                       </div>
                     </div>
                   </div>
                 </section>
+                )}
 
                 {/* 20대~70대+ 평생 재물 전성기 그래프 */}
                 {lifetimeReport.decades?.length > 0 && (
@@ -927,7 +960,7 @@ export default function WealthFortunePage() {
                         const isPeak = clampedScore >= 85;
                         return (
                           <button
-                            key={d.ageRange}
+                            key={d.ageRange || idx}
                             type="button"
                             className={`${styles.decadeCol} ${
                               isSelected ? styles.decadeColSelected : ""
@@ -963,6 +996,7 @@ export default function WealthFortunePage() {
                 )}
 
                 {/* 상세 풀이 3문단 */}
+                {lifetimeReport.narrative?.length > 0 && (
                 <section className={styles.card}>
                   <div className={styles.cardHeader}>
                     <h2 className={styles.cardTitle}>
@@ -985,6 +1019,13 @@ export default function WealthFortunePage() {
                     ))}
                   </div>
                 </section>
+                )}
+
+                {lifetimeLoading && (
+                  <div className={styles.statusCard} role="status">
+                    <span>나머지 상세 풀이와 전성기 흐름을 실시간으로 채우고 있어요…</span>
+                  </div>
+                )}
 
                 {/* 접이식 명리 근거 */}
                 {lifetimeReport.myeongriReason?.summary && (
@@ -1213,6 +1254,7 @@ export default function WealthFortunePage() {
                 )}
 
                 {/* 돌파 전략 풀이 */}
+                {blockReport.narrative?.length > 0 && (
                 <section className={styles.card}>
                   <div className={styles.cardHeader}>
                     <h2 className={styles.cardTitle}>
@@ -1235,6 +1277,13 @@ export default function WealthFortunePage() {
                     ))}
                   </div>
                 </section>
+                )}
+
+                {blockStreaming && (
+                  <div className={styles.statusCard} role="status">
+                    <span>상세 진단과 실천 체크리스트를 실시간으로 이어서 정리하고 있어요…</span>
+                  </div>
+                )}
 
                 {/* 이번 주 실행 체크리스트 */}
                 {blockReport.checklist?.length > 0 && (
@@ -1314,7 +1363,7 @@ export default function WealthFortunePage() {
         ============================================================ */}
         {chartId && activeTab === "wealth-timing" && (
           <div id="wealth-timing" className={styles.reportStack}>
-            {timingLoading && (
+            {timingLoading && !timingReport && (
               <section className={styles.loadingCard} role="status" aria-live="polite">
                 <div className={styles.loadingRing} aria-hidden="true" />
                 <h2 className={styles.loadingTitle}>
@@ -1339,7 +1388,7 @@ export default function WealthFortunePage() {
               </div>
             )}
 
-            {timingReport && !timingLoading && (
+            {timingReport && (
               <>
                 <div className={styles.topActionBar}>
                   <div className={styles.topActionTitle}>
@@ -1366,6 +1415,7 @@ export default function WealthFortunePage() {
                 </section>
 
                 {/* 12개월 신호등 타임라인 */}
+                {timingReport.months?.length > 0 && (
                 <section className={styles.card}>
                   <div className={styles.cardHeader}>
                     <h2 className={styles.cardTitle}>
@@ -1422,12 +1472,12 @@ export default function WealthFortunePage() {
                   </div>
 
                   <div className={styles.monthGrid}>
-                    {timingReport.months.map((m) => {
+                    {timingReport.months.map((m, idx) => {
                       const selected = m.month === (selectedMonthData?.month ?? selectedMonth);
                       const meta = SIGNAL_META[m.signal] ?? SIGNAL_META.steady;
                       return (
                         <button
-                          key={m.month}
+                          key={m.month ?? idx}
                           type="button"
                           className={`${styles.monthCell} ${
                             selected ? styles.monthCellSelected : ""
@@ -1469,6 +1519,13 @@ export default function WealthFortunePage() {
                     </div>
                   )}
                 </section>
+                )}
+
+                {timingLoading && (
+                  <div className={styles.statusCard} role="status">
+                    <span>2027년 12개월 돈복 흐름을 실시간으로 채우고 있어요…</span>
+                  </div>
+                )}
 
                 {/* 접이식 명리 근거 */}
                 {timingReport.myeongriReason?.summary && (

@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@/app/lib/supabase/server";
+import { createNdjsonStreamResponse } from "@/app/lib/fortune/gemini-stream";
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
@@ -421,28 +422,29 @@ export async function POST(request) {
       }
 
       const ai = createGeminiClient();
-      const aiStart = performance.now();
+      const wantsStream = Boolean(body?.stream);
       const prompt = buildAnalyzePrompt(chartSummary, topicTitle, answers, skipped);
-      const response = await ai.models.generateContent({
-        model: MODEL,
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json",
-          responseSchema: ANALYZE_SCHEMA,
-          temperature: 0.65,
-          maxOutputTokens: 4096,
-          httpOptions: { timeout: 60_000, retryOptions: { attempts: 1 } },
-          ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
-        },
-      });
-      const aiMs = Math.round(performance.now() - aiStart);
-
-      const report = parseGeminiJson(response);
-      if (Array.isArray(report.months)) {
-        report.months.sort((a, b) => Number(a.month) - Number(b.month));
-      }
-
-      if (cachePeriodKey) {
+      const config = {
+        responseMimeType: "application/json",
+        responseSchema: ANALYZE_SCHEMA,
+        temperature: 0.65,
+        maxOutputTokens: 4096,
+        httpOptions: { timeout: 60_000, retryOptions: { attempts: 1 } },
+        ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+      };
+      const meta = {
+        mode: "analyze",
+        pillarsLabel: chartSummary.pillarsLabel,
+        profileName: chartSummary.name,
+      };
+      const transformReport = (report) => {
+        if (Array.isArray(report?.months)) {
+          report.months.sort((a, b) => Number(a.month) - Number(b.month));
+        }
+        return report;
+      };
+      const persist = async (report) => {
+        if (!cachePeriodKey) return;
         const payload = {
           user_id: user.id,
           saju_chart_id: chart.id,
@@ -488,18 +490,32 @@ export async function POST(request) {
         } catch (err) {
           console.error("직업운 DB 캐시 저장 예외", { message: err?.message });
         }
+      };
+
+      if (wantsStream) {
+        return createNdjsonStreamResponse({
+          ai,
+          model: MODEL,
+          contents: prompt,
+          config,
+          meta,
+          startedAt,
+          dbMs,
+          transformReport,
+          onComplete: persist,
+          errorMessage: "직업운 풀이를 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        });
       }
+
+      const aiStart = performance.now();
+      const response = await ai.models.generateContent({ model: MODEL, contents: prompt, config });
+      const aiMs = Math.round(performance.now() - aiStart);
+      const report = transformReport(parseGeminiJson(response));
+      await persist(report);
 
       const totalMs = Math.round(performance.now() - startedAt);
       return Response.json(
-        {
-          success: true,
-          mode: "analyze",
-          cached: false,
-          pillarsLabel: chartSummary.pillarsLabel,
-          profileName: chartSummary.name,
-          report,
-        },
+        { success: true, cached: false, ...meta, report },
         {
           headers: {
             "Cache-Control": "private, no-store",
