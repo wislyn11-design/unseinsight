@@ -48,10 +48,10 @@ export async function POST(request) {
     const ai = new GoogleGenAI({
       vertexai: {
         project: '906229574147',
-        location: 'us-central1',
+        location: process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3",
       },
       project: '906229574147',
-      location: 'us-central1',
+      location: process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3",
     });
 
     const responseStream = await ai.models.generateContentStream({

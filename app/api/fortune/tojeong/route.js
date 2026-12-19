@@ -100,7 +100,7 @@ function createGeminiClient() {
   return new GoogleGenAI({
     vertexai: true,
     project: process.env.GOOGLE_CLOUD_PROJECT || "906229574147",
-    location: process.env.GOOGLE_CLOUD_LOCATION || "us-central1",
+    location: process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3",
     googleAuthOptions,
   });
 }
@@ -137,7 +137,7 @@ async function generateReading(input, section) {
           temperature: correction ? 0.5 : (section === "coreSentence" ? 0.75 : 0.65),
           maxOutputTokens: (SECTION_TOKEN_LIMIT[section] ?? (section === "coreSentence" ? 1024 : 3072)) * (correction ? 1.5 : 1),
           httpOptions: { timeout: Math.min(55_000, remaining), retryOptions: { attempts: 1 } },
-          ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 256 } } : {}),
+          ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       });
     } catch (error) {

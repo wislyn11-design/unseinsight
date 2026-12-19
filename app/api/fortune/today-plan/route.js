@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || "906229574147";
-const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "us-central1";
+const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3";
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const PROMPT_VERSION = "today-plan-v2-incremental";
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;

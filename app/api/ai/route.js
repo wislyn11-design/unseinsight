@@ -34,7 +34,7 @@ export async function POST(request) {
     const ai = new GoogleGenAI({
       vertexai: true,
       project: '906229574147',
-      location: 'us-central1',
+      location: process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3",
     });
 
     // 💡 1. 한 번에 받는 generateContent가 아니라, 실시간으로 쏘는 generateContentStream 사용!

@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || "906229574147";
-const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "us-central1";
+const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3";
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 const LOADING_MESSAGE = "오늘의 흐름을 꼼꼼히 살펴 오늘의 운세를 풀이하고 있습니다.";
@@ -408,7 +408,7 @@ async function generateGeminiFortune(ai, saju, target, send, signal) {
           { role: "user", parts: [{ text: `이전 응답이 검증을 통과하지 못했습니다. 오류: ${lastError?.message}\n위 문제를 바로잡아 NDJSON 7줄 전체를 처음부터 다시 작성하세요. 첫 5줄은 type=section, key는 overall·wealth·workStudy·love·health 순서입니다. 6번째는 dailyInsight, 7번째는 extras입니다. extras.value.luckyNumbers는 직접 선택한 숫자 하나를 담은 배열입니다. 모든 항목의 실제 풀이와 필수 필드를 채우고 일반 본문은 쉬운 말로, 전문 근거는 detail.reason에만 작성하세요. 설명이나 코드블록은 추가하지 마세요.` }] },
         ] : prompt,
         config: {
-          thinkingConfig: { thinkingBudget: 256 },
+          thinkingConfig: { thinkingBudget: 0 },
           abortSignal: signal,
           temperature: 0.2,
           maxOutputTokens: 12288,

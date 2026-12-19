@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || "906229574147";
-const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "us-central1";
+const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3";
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const VALID_ELEMENTS = ["木", "火", "土", "金", "水"];
 const CHEONGAN = ["갑", "을", "병", "정", "무", "기", "경", "신", "임", "계"];
@@ -830,7 +830,7 @@ async function generateOverview(ai, featureSnapshot, section, signal) {
           { role: "user", parts: [{ text: `직전 응답이 서버 검증을 통과하지 못했습니다. 오류: ${lastError?.message}\n위 오류를 수정하고 나머지 필수 필드도 모두 점검한 완전한 JSON 객체를 다시 작성하세요. 전문 설명은 ${section.key === "children" ? "각 이야기의 마지막 '이렇게 풀이했어요' 문단" : "evidenceReasons.body"}에만 두고 다른 문자열은 일상어로 작성하세요. 모든 evidenceFactIds는 실제 목록에서 해당 문장의 근거를 골라 1~12개 작성하세요. 누락된 근거를 추측하거나 임의로 채우지 마세요.` }] },
         ] : prompt,
         config: {
-          thinkingConfig: { thinkingBudget: 2048 },
+          thinkingConfig: { thinkingBudget: 0 },
           maxOutputTokens: section.maxOutputTokens || 12288,
           responseMimeType: "application/json",
           temperature: 0.4,

@@ -71,7 +71,7 @@ async function generate(input) {
           temperature: correction ? 0.5 : 0.7,
           maxOutputTokens: correction ? 14336 : 11264,
           httpOptions: { timeout: Math.min(55_000, Math.max(15_000, deadline - Date.now())), retryOptions: { attempts: 1 } },
-          ...(GEMINI_MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 256 } } : {}),
+          ...(GEMINI_MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       });
     } catch (error) {
