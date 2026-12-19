@@ -16,7 +16,7 @@ export function createGeminiClient() {
   return new GoogleGenAI({
     vertexai: true,
     project: process.env.GOOGLE_CLOUD_PROJECT || "906229574147",
-    location: process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3",
+    location: process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast1",
     googleAuthOptions,
   });
 }

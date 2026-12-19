@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || "906229574147";
-const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3";
+const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast1";
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 
 const LOADING_MESSAGE = "오늘의 흐름을 꼼꼼히 살펴 오늘의 운세를 풀이하고 있습니다.";

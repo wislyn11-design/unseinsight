@@ -359,7 +359,7 @@ export default function WealthFortunePage() {
         const res = await fetch("/api/fortune/wealth", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "lifetime", chartId }),
+          body: JSON.stringify({ mode: "lifetime", chartId, forceRefresh }),
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success || !data?.report) {
@@ -408,7 +408,7 @@ export default function WealthFortunePage() {
         const res = await fetch("/api/fortune/wealth", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ mode: "timing", chartId }),
+          body: JSON.stringify({ mode: "timing", chartId, forceRefresh }),
         });
         const data = await res.json().catch(() => null);
         if (!res.ok || !data?.success || !data?.report) {
@@ -807,13 +807,6 @@ export default function WealthFortunePage() {
                   <div className={styles.topActionTitle}>
                     <span>평생 재물사주 &amp; 전성기</span>
                   </div>
-                  <button
-                    type="button"
-                    className={styles.subtleBtn}
-                    onClick={() => void fetchLifetime(true)}
-                  >
-                    풀이 다시 받기
-                  </button>
                 </div>
 
                 {/* 핵심 한 문장 */}
@@ -1352,13 +1345,6 @@ export default function WealthFortunePage() {
                   <div className={styles.topActionTitle}>
                     <span>2027년 다가오는 돈복 타이밍</span>
                   </div>
-                  <button
-                    type="button"
-                    className={styles.subtleBtn}
-                    onClick={() => void fetchTiming(true)}
-                  >
-                    풀이 다시 받기
-                  </button>
                 </div>
 
                 {/* 핵심 한 문장 */}

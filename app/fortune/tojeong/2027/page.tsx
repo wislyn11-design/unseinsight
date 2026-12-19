@@ -841,18 +841,7 @@ export default function Tojeong2027Page() {
               <strong>이 부분 질문하기</strong>를 눌러 하단 채팅창으로 바로 물어보세요.
             </p>
           </div>
-          {chartId && (
-            <div className={styles.topActions}>
-              <button
-                type="button"
-                className={styles.subtleBtn}
-                disabled={resetting || loading}
-                onClick={() => void deleteReading()}
-              >
-                {resetting ? "초기화 중…" : "풀이 다시 받기"}
-              </button>
-            </div>
-          )}
+
         </div>
 
         {error && (

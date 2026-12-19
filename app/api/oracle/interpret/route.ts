@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || "906229574147";
-const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3";
+const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast1";
 const MODEL = "gemini-2.5-flash";
 const PROMPT_VERSION = "oracle-reading-v4-1-concern-timing";
 const NO_SAJU_TIMING_WINDOW = "사주 시기를 특정하기 어려움";

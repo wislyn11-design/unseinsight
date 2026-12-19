@@ -7,7 +7,36 @@ export const runtime = "nodejs";
 export const maxDuration = 90;
 
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast1";
 const TARGET_YEAR = 2027;
+const CAREER_PROMPT_VERSION = "career-v2";
+const CAREER_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30일 자동 갱신 주기
+
+function isWithinCareerCacheTtl(createdAt) {
+  if (!createdAt) return false;
+  const ts = new Date(createdAt).getTime();
+  return Number.isFinite(ts) && Date.now() - ts < CAREER_CACHE_TTL_MS;
+}
+
+function buildCareerPeriodKey(topicTitle, answers, skipped) {
+  const normalizedTopic = String(topicTitle || "default").trim().slice(0, 40);
+  // 사전 질문을 건너뛰었거나 답변이 없는 기본 풀이는 30일 DB 캐시 적용
+  if (skipped || !Array.isArray(answers) || answers.length === 0) {
+    return `career-base:${normalizedTopic}`;
+  }
+  return null;
+}
+
+function isValidCachedCareerReport(report) {
+  return Boolean(
+    report &&
+      typeof report === "object" &&
+      typeof report.coreSentence === "string" &&
+      report.coreSentence.trim().length > 0 &&
+      Array.isArray(report.narrative) &&
+      report.narrative.length > 0,
+  );
+}
 
 function createGeminiClient() {
   const key = process.env.GCP_SERVICE_ACCOUNT_KEY;
@@ -22,7 +51,7 @@ function createGeminiClient() {
   return new GoogleGenAI({
     vertexai: true,
     project: process.env.GOOGLE_CLOUD_PROJECT || "906229574147",
-    location: process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3",
+    location: LOCATION,
     googleAuthOptions,
   });
 }
@@ -296,6 +325,7 @@ ${question}
 }
 
 export async function POST(request) {
+  const startedAt = performance.now();
   try {
     const body = await request.json().catch(() => null);
     const chartId = typeof body?.chartId === "string" ? body.chartId.trim() : "";
@@ -313,29 +343,85 @@ export async function POST(request) {
       return jsonError("로그인이 필요합니다.", 401);
     }
 
-    const { data: chart, error: chartError } = await supabase
+    const topicTitle =
+      typeof body?.topicTitle === "string" && body.topicTitle.trim()
+        ? body.topicTitle.trim().slice(0, 60)
+        : "평생 직업사주 · 적성 찾기";
+    const answers = Array.isArray(body?.answers) ? body.answers.slice(0, 5) : [];
+    const skipped = Boolean(body?.skipped);
+    const cachePeriodKey =
+      mode === "analyze" ? buildCareerPeriodKey(topicTitle, answers, skipped) : null;
+
+    const dbStart = performance.now();
+    const chartPromise = supabase
       .from("saju_charts")
       .select("id, chart_data, engine_version, birth_profiles(*)")
       .eq("id", chartId)
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (chartError) throw chartError;
+    const cachePromise = cachePeriodKey
+      ? supabase
+          .from("saju_interpretations")
+          .select(
+            "id, structured_result, generation_status, prompt_version, model_name, engine_version, created_at",
+          )
+          .eq("user_id", user.id)
+          .eq("saju_chart_id", chartId)
+          .eq("interpretation_type", "overall")
+          .eq("period_key", cachePeriodKey)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null });
+
+    const [chartRes, cacheRes] = await Promise.all([chartPromise, cachePromise]);
+    const dbMs = Math.round(performance.now() - dbStart);
+
+    if (chartRes.error) throw chartRes.error;
+    const chart = chartRes.data;
     if (!chart) {
       return jsonError("본인의 저장된 만세력을 찾을 수 없습니다.", 404);
     }
 
     const chartSummary = summarizeChartForCareer(chart);
-    const ai = createGeminiClient();
+    const existingCache = cacheRes?.error ? null : cacheRes?.data;
 
     if (mode === "analyze") {
-      const topicTitle =
-        typeof body?.topicTitle === "string" && body.topicTitle.trim()
-          ? body.topicTitle.trim().slice(0, 60)
-          : "평생 직업사주 · 적성 찾기";
-      const answers = Array.isArray(body?.answers) ? body.answers.slice(0, 5) : [];
-      const skipped = Boolean(body?.skipped);
+      // DB 캐시 히트 (30일 이내) 시 Gemini 호출 없이 즉시 반환
+      if (
+        cachePeriodKey &&
+        existingCache &&
+        existingCache.generation_status === "completed" &&
+        existingCache.prompt_version === CAREER_PROMPT_VERSION &&
+        existingCache.model_name === MODEL &&
+        isWithinCareerCacheTtl(existingCache.created_at) &&
+        (!chart.engine_version ||
+          !existingCache.engine_version ||
+          existingCache.engine_version === chart.engine_version) &&
+        isValidCachedCareerReport(existingCache.structured_result)
+      ) {
+        const totalMs = Math.round(performance.now() - startedAt);
+        return Response.json(
+          {
+            success: true,
+            mode: "analyze",
+            cached: true,
+            pillarsLabel: chartSummary.pillarsLabel,
+            profileName: chartSummary.name,
+            report: existingCache.structured_result,
+          },
+          {
+            headers: {
+              "Cache-Control": "private, no-store",
+              "Server-Timing": `db;dur=${dbMs}, total;dur=${totalMs}`,
+            },
+          },
+        );
+      }
 
+      const ai = createGeminiClient();
+      const aiStart = performance.now();
       const prompt = buildAnalyzePrompt(chartSummary, topicTitle, answers, skipped);
       const response = await ai.models.generateContent({
         model: MODEL,
@@ -349,22 +435,77 @@ export async function POST(request) {
           ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       });
+      const aiMs = Math.round(performance.now() - aiStart);
 
       const report = parseGeminiJson(response);
-      // 1~12월 순서 보정
       if (Array.isArray(report.months)) {
         report.months.sort((a, b) => Number(a.month) - Number(b.month));
       }
 
+      if (cachePeriodKey) {
+        const payload = {
+          user_id: user.id,
+          saju_chart_id: chart.id,
+          interpretation_type: "overall",
+          period_key: cachePeriodKey,
+          title:
+            (typeof report?.coreSentence === "string" && report.coreSentence.trim().slice(0, 180)) ||
+            topicTitle,
+          content: [
+            report?.coreSentence,
+            ...(Array.isArray(report?.narrative) ? report.narrative : []),
+          ]
+            .filter(Boolean)
+            .join("\n\n"),
+          structured_result: report,
+          model_name: MODEL,
+          prompt_version: CAREER_PROMPT_VERSION,
+          engine_version: chart.engine_version || "v1",
+          input_snapshot: {
+            chartId: chart.id,
+            topicTitle,
+            pillarsLabel: chartSummary.pillarsLabel,
+            source: "career-api",
+          },
+          generation_status: "completed",
+          quality_status: "validated",
+          is_training_approved: false,
+          user_consent_for_improvement: false,
+          created_at: new Date().toISOString(),
+        };
+        try {
+          const saveQuery = existingCache?.id
+            ? supabase
+                .from("saju_interpretations")
+                .update(payload)
+                .eq("id", existingCache.id)
+                .eq("user_id", user.id)
+            : supabase.from("saju_interpretations").insert(payload);
+          const { error: saveError } = await saveQuery;
+          if (saveError) {
+            console.error("직업운 DB 캐시 저장 오류", { message: saveError.message });
+          }
+        } catch (err) {
+          console.error("직업운 DB 캐시 저장 예외", { message: err?.message });
+        }
+      }
+
+      const totalMs = Math.round(performance.now() - startedAt);
       return Response.json(
         {
           success: true,
           mode: "analyze",
+          cached: false,
           pillarsLabel: chartSummary.pillarsLabel,
           profileName: chartSummary.name,
           report,
         },
-        { headers: { "Cache-Control": "private, no-store" } },
+        {
+          headers: {
+            "Cache-Control": "private, no-store",
+            "Server-Timing": `db;dur=${dbMs}, ai;dur=${aiMs}, total;dur=${totalMs}`,
+          },
+        },
       );
     }
 
@@ -374,12 +515,12 @@ export async function POST(request) {
       return jsonError("질문을 2글자 이상 입력해 주세요.", 400);
     }
 
-    const topicTitle = typeof body?.topicTitle === "string" ? body.topicTitle.trim().slice(0, 60) : "";
-    const answers = Array.isArray(body?.answers) ? body.answers.slice(0, 5) : [];
     const reportSummary = typeof body?.reportSummary === "string" ? body.reportSummary : "";
     const history = Array.isArray(body?.history) ? body.history.slice(-8) : [];
     const quotedSection = typeof body?.quotedSection === "string" ? body.quotedSection.slice(0, 140) : "";
 
+    const ai = createGeminiClient();
+    const aiStart = performance.now();
     const prompt = buildFollowupPrompt(
       chartSummary,
       topicTitle,
@@ -402,8 +543,10 @@ export async function POST(request) {
         ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       },
     });
+    const aiMs = Math.round(performance.now() - aiStart);
 
     const parsed = parseGeminiJson(response);
+    const totalMs = Math.round(performance.now() - startedAt);
     return Response.json(
       {
         success: true,
@@ -412,7 +555,12 @@ export async function POST(request) {
         reason: parsed.reason || "",
         followUps: Array.isArray(parsed.followUps) ? parsed.followUps.slice(0, 2) : [],
       },
-      { headers: { "Cache-Control": "private, no-store" } },
+      {
+        headers: {
+          "Cache-Control": "private, no-store",
+          "Server-Timing": `db;dur=${dbMs}, ai;dur=${aiMs}, total;dur=${totalMs}`,
+        },
+      },
     );
   } catch (error) {
     console.error("직업운 API 오류", {

@@ -7,7 +7,20 @@ export const runtime = "nodejs";
 export const maxDuration = 90;
 
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast1";
 const TARGET_YEAR = 2027;
+const WEALTH_PROMPT_VERSION = "wealth-v2";
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30일 자동 갱신 주기
+
+function isWithinCacheTtl(createdAt) {
+  if (!createdAt) return false;
+  const ts = new Date(createdAt).getTime();
+  return Number.isFinite(ts) && Date.now() - ts < CACHE_TTL_MS;
+}
+const WEALTH_CACHE_KEYS = {
+  lifetime: "wealth-lifetime",
+  timing: `wealth-timing-${TARGET_YEAR}`,
+};
 
 function createGeminiClient() {
   const key = process.env.GCP_SERVICE_ACCOUNT_KEY;
@@ -22,9 +35,115 @@ function createGeminiClient() {
   return new GoogleGenAI({
     vertexai: true,
     project: process.env.GOOGLE_CLOUD_PROJECT || "906229574147",
-    location: process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3",
+    location: LOCATION,
     googleAuthOptions,
   });
+}
+
+function isValidCachedWealthReport(mode, report) {
+  if (!report || typeof report !== "object") return false;
+  if (mode === "lifetime") {
+    return (
+      typeof report.coreSentence === "string" &&
+      report.coreSentence.trim().length > 0 &&
+      typeof report.vesselType === "string" &&
+      Array.isArray(report.narrative) &&
+      report.narrative.length > 0 &&
+      Array.isArray(report.decades) &&
+      report.decades.length > 0
+    );
+  }
+  if (mode === "timing") {
+    return (
+      typeof report.coreSentence === "string" &&
+      report.coreSentence.trim().length > 0 &&
+      Array.isArray(report.months) &&
+      report.months.length === 12
+    );
+  }
+  return false;
+}
+
+function collectWealthContent(mode, report) {
+  if (!report || typeof report !== "object") return "";
+  if (mode === "lifetime") {
+    return [
+      report.coreSentence,
+      report.vesselType,
+      report.vesselSubtitle,
+      ...(Array.isArray(report.narrative) ? report.narrative : []),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
+  if (mode === "timing") {
+    return [
+      report.coreSentence,
+      report.yearHighlight,
+      ...(Array.isArray(report.months)
+        ? report.months.map((m) => `${m.month}월(${m.keyword}): ${m.incomeTip}`)
+        : []),
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  }
+  return String(report.coreSentence || "");
+}
+
+async function saveWealthCache({
+  supabase,
+  existingId,
+  userId,
+  chartId,
+  engineVersion,
+  mode,
+  periodKey,
+  pillarsLabel,
+  report,
+}) {
+  const payload = {
+    user_id: userId,
+    saju_chart_id: chartId,
+    interpretation_type: "overall",
+    period_key: periodKey,
+    title:
+      (typeof report?.coreSentence === "string" && report.coreSentence.trim().slice(0, 180)) ||
+      (mode === "timing" ? `${TARGET_YEAR}년 재물 타이밍` : "평생 재물사주"),
+    content: collectWealthContent(mode, report),
+    structured_result: report,
+    model_name: MODEL,
+    prompt_version: WEALTH_PROMPT_VERSION,
+    engine_version: engineVersion || "v1",
+    input_snapshot: {
+      chartId,
+      mode,
+      targetYear: TARGET_YEAR,
+      pillarsLabel,
+      source: "wealth-api",
+    },
+    generation_status: "completed",
+    quality_status: "validated",
+    is_training_approved: false,
+    user_consent_for_improvement: false,
+    created_at: new Date().toISOString(),
+  };
+
+  try {
+    const query = existingId
+      ? supabase
+          .from("saju_interpretations")
+          .update(payload)
+          .eq("id", existingId)
+          .eq("user_id", userId)
+      : supabase.from("saju_interpretations").insert(payload);
+
+    const { error } = await query;
+    if (error) {
+      console.error("재물운 DB 캐시 저장 오류", { mode, message: error.message });
+    }
+  } catch (err) {
+    console.error("재물운 DB 캐시 저장 예외", { mode, message: err?.message });
+  }
 }
 
 function jsonError(error, status = 400) {
@@ -441,6 +560,7 @@ ${question}
 }
 
 export async function POST(request) {
+  const startedAt = performance.now();
   try {
     const body = await request.json().catch(() => null);
     const chartId = typeof body?.chartId === "string" ? body.chartId.trim() : "";
@@ -460,22 +580,79 @@ export async function POST(request) {
       return jsonError("로그인이 필요합니다.", 401);
     }
 
-    const { data: chart, error: chartError } = await supabase
+    const cachePeriodKey = WEALTH_CACHE_KEYS[mode] || null;
+    const dbStart = performance.now();
+
+    const chartPromise = supabase
       .from("saju_charts")
       .select("id, chart_data, engine_version, birth_profiles(*)")
       .eq("id", chartId)
       .eq("user_id", user.id)
       .maybeSingle();
 
-    if (chartError) throw chartError;
+    const cachePromise = cachePeriodKey
+      ? supabase
+          .from("saju_interpretations")
+          .select(
+            "id, structured_result, generation_status, prompt_version, model_name, engine_version, created_at",
+          )
+          .eq("user_id", user.id)
+          .eq("saju_chart_id", chartId)
+          .eq("interpretation_type", "overall")
+          .eq("period_key", cachePeriodKey)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle()
+      : Promise.resolve({ data: null, error: null });
+
+    const [chartRes, cacheRes] = await Promise.all([chartPromise, cachePromise]);
+    const dbMs = Math.round(performance.now() - dbStart);
+
+    if (chartRes.error) throw chartRes.error;
+    const chart = chartRes.data;
     if (!chart) {
       return jsonError("본인의 저장된 만세력을 찾을 수 없습니다.", 404);
     }
 
     const chartSummary = summarizeChartForWealth(chart);
+    const existingCache = cacheRes?.error ? null : cacheRes?.data;
+
+    // DB 캐시 히트 (30일 이내) 시 Gemini 호출 없이 즉시 반환 (약 0.2~0.3초)
+    if (
+      cachePeriodKey &&
+      existingCache &&
+      existingCache.generation_status === "completed" &&
+      existingCache.prompt_version === WEALTH_PROMPT_VERSION &&
+      existingCache.model_name === MODEL &&
+      isWithinCacheTtl(existingCache.created_at) &&
+      (!chart.engine_version ||
+        !existingCache.engine_version ||
+        existingCache.engine_version === chart.engine_version) &&
+      isValidCachedWealthReport(mode, existingCache.structured_result)
+    ) {
+      const totalMs = Math.round(performance.now() - startedAt);
+      return Response.json(
+        {
+          success: true,
+          mode,
+          cached: true,
+          pillarsLabel: chartSummary.pillarsLabel,
+          profileName: chartSummary.name,
+          report: existingCache.structured_result,
+        },
+        {
+          headers: {
+            "Cache-Control": "private, no-store",
+            "Server-Timing": `db;dur=${dbMs}, total;dur=${totalMs}`,
+          },
+        },
+      );
+    }
+
     const ai = createGeminiClient();
 
     if (mode === "lifetime") {
+      const aiStart = performance.now();
       const response = await ai.models.generateContent({
         model: MODEL,
         contents: buildLifetimePrompt(chartSummary),
@@ -488,22 +665,44 @@ export async function POST(request) {
           ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       });
+      const aiMs = Math.round(performance.now() - aiStart);
       const report = parseGeminiJson(response);
+
+      await saveWealthCache({
+        supabase,
+        existingId: existingCache?.id || null,
+        userId: user.id,
+        chartId: chart.id,
+        engineVersion: chart.engine_version,
+        mode: "lifetime",
+        periodKey: WEALTH_CACHE_KEYS.lifetime,
+        pillarsLabel: chartSummary.pillarsLabel,
+        report,
+      });
+
+      const totalMs = Math.round(performance.now() - startedAt);
       return Response.json(
         {
           success: true,
           mode: "lifetime",
+          cached: false,
           pillarsLabel: chartSummary.pillarsLabel,
           profileName: chartSummary.name,
           report,
         },
-        { headers: { "Cache-Control": "private, no-store" } },
+        {
+          headers: {
+            "Cache-Control": "private, no-store",
+            "Server-Timing": `db;dur=${dbMs}, ai;dur=${aiMs}, total;dur=${totalMs}`,
+          },
+        },
       );
     }
 
     if (mode === "block") {
       const answers = Array.isArray(body?.answers) ? body.answers.slice(0, 5) : [];
       const skipped = Boolean(body?.skipped);
+      const aiStart = performance.now();
       const response = await ai.models.generateContent({
         model: MODEL,
         contents: buildBlockPrompt(chartSummary, answers, skipped),
@@ -516,20 +715,29 @@ export async function POST(request) {
           ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       });
+      const aiMs = Math.round(performance.now() - aiStart);
       const report = parseGeminiJson(response);
+      const totalMs = Math.round(performance.now() - startedAt);
       return Response.json(
         {
           success: true,
           mode: "block",
+          cached: false,
           pillarsLabel: chartSummary.pillarsLabel,
           profileName: chartSummary.name,
           report,
         },
-        { headers: { "Cache-Control": "private, no-store" } },
+        {
+          headers: {
+            "Cache-Control": "private, no-store",
+            "Server-Timing": `db;dur=${dbMs}, ai;dur=${aiMs}, total;dur=${totalMs}`,
+          },
+        },
       );
     }
 
     if (mode === "timing") {
+      const aiStart = performance.now();
       const response = await ai.models.generateContent({
         model: MODEL,
         contents: buildTimingPrompt(chartSummary),
@@ -542,19 +750,40 @@ export async function POST(request) {
           ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
         },
       });
+      const aiMs = Math.round(performance.now() - aiStart);
       const report = parseGeminiJson(response);
       if (Array.isArray(report.months)) {
         report.months.sort((a, b) => Number(a.month) - Number(b.month));
       }
+
+      await saveWealthCache({
+        supabase,
+        existingId: existingCache?.id || null,
+        userId: user.id,
+        chartId: chart.id,
+        engineVersion: chart.engine_version,
+        mode: "timing",
+        periodKey: WEALTH_CACHE_KEYS.timing,
+        pillarsLabel: chartSummary.pillarsLabel,
+        report,
+      });
+
+      const totalMs = Math.round(performance.now() - startedAt);
       return Response.json(
         {
           success: true,
           mode: "timing",
+          cached: false,
           pillarsLabel: chartSummary.pillarsLabel,
           profileName: chartSummary.name,
           report,
         },
-        { headers: { "Cache-Control": "private, no-store" } },
+        {
+          headers: {
+            "Cache-Control": "private, no-store",
+            "Server-Timing": `db;dur=${dbMs}, ai;dur=${aiMs}, total;dur=${totalMs}`,
+          },
+        },
       );
     }
 
@@ -570,6 +799,7 @@ export async function POST(request) {
     const history = Array.isArray(body?.history) ? body.history.slice(-8) : [];
     const quotedSection = typeof body?.quotedSection === "string" ? body.quotedSection.slice(0, 140) : "";
 
+    const aiStart = performance.now();
     const response = await ai.models.generateContent({
       model: MODEL,
       contents: buildFollowupPrompt(
@@ -590,8 +820,10 @@ export async function POST(request) {
         ...(MODEL === "gemini-2.5-flash" ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
       },
     });
+    const aiMs = Math.round(performance.now() - aiStart);
 
     const parsed = parseGeminiJson(response);
+    const totalMs = Math.round(performance.now() - startedAt);
     return Response.json(
       {
         success: true,
@@ -600,7 +832,12 @@ export async function POST(request) {
         reason: parsed.reason || "",
         followUps: Array.isArray(parsed.followUps) ? parsed.followUps.slice(0, 2) : [],
       },
-      { headers: { "Cache-Control": "private, no-store" } },
+      {
+        headers: {
+          "Cache-Control": "private, no-store",
+          "Server-Timing": `db;dur=${dbMs}, ai;dur=${aiMs}, total;dur=${totalMs}`,
+        },
+      },
     );
   } catch (error) {
     console.error("재물운 API 오류", {

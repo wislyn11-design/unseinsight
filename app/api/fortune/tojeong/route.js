@@ -20,10 +20,18 @@ export const maxDuration = 120;
 const PERIOD_KEY = `yearly:tojeong:${TOJEONG_YEAR}`;
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const STAGED_PROMPT_VERSION = `${TOJEONG_PROMPT_VERSION}-grounded-reading-5`;
+const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30일 자동 갱신 주기
 const SECTION_TOKEN_LIMIT = { yearlyOverview: 4096, months: 12288, categories: 6144 };
 const RATE_LIMIT_MESSAGE = "풀이 생성 요청이 몰려 잠시 제한되었습니다. 잠시 후 이 항목을 다시 시도해 주세요.";
 const RATE_LIMIT_SECONDS = 15;
 let nextGenerationAt = 0;
+
+function isWithinCacheTtl(createdAt) {
+  if (!createdAt) return false;
+  const ts = new Date(createdAt).getTime();
+  return Number.isFinite(ts) && Date.now() - ts < CACHE_TTL_MS;
+}
+
 class TojeongReadingError extends Error {
   constructor(stage, message, cause) {
     super(message, { cause });
@@ -100,7 +108,7 @@ function createGeminiClient() {
   return new GoogleGenAI({
     vertexai: true,
     project: process.env.GOOGLE_CLOUD_PROJECT || "906229574147",
-    location: process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3",
+    location: process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast1",
     googleAuthOptions,
   });
 }
@@ -179,13 +187,18 @@ async function findOrGenerate(supabase, userId, chartId, engineVersion, input, i
   const promptVersion = isAnnualReading ? `${STAGED_PROMPT_VERSION}-annual-v10` : STAGED_PROMPT_VERSION;
   const filter = readingsFor(supabase, userId, chartId);
   const { data: rows, error } = await filter((table) => table
-    .select("id, structured_result, input_snapshot, generation_status, prompt_version, model_name, period_key"))
+    .select("id, structured_result, input_snapshot, generation_status, prompt_version, model_name, period_key, created_at"))
     .in("period_key", [...new Set([sectionKey(section), sectionKey(chapterGroups[section] ?? section)])]).order("created_at", { ascending: false });
   if (error) throw new TojeongReadingError("cache", "저장된 토정비결을 조회하지 못했습니다.", error);
 
   for (const row of rows) {
-    if (row.generation_status !== "completed" || row.prompt_version !== promptVersion ||
-        row.model_name !== MODEL || row.input_snapshot?.inputHash !== inputHash) continue;
+    if (
+      row.generation_status !== "completed" ||
+      row.prompt_version !== promptVersion ||
+      row.model_name !== MODEL ||
+      row.input_snapshot?.inputHash !== inputHash ||
+      !isWithinCacheTtl(row.created_at)
+    ) continue;
     try {
       const saved = row.structured_result;
       const candidate = chapterGroups[section] === "months" && row.period_key === sectionKey("months")
@@ -196,7 +209,7 @@ async function findOrGenerate(supabase, userId, chartId, engineVersion, input, i
     }
   }
 
-  // 결제 키는 사주(chartId+원국 4기둥)와 연도 기준으로 고정해, 프롬프트가 개선되어도 중복 차감되지 않게 한다.
+  // 결제 키는 사주(chartId+원국 4기둥)와 연도 기준으로 고정해, 30일 자동 갱신이나 프롬프트 개선 시에도 중복 차감되지 않게 한다.
   const billingResult = await unlockOrChargeService(supabase, {
     serviceCode: "tojeong_2027",
     targetKey: billingTargetKey,
@@ -232,6 +245,7 @@ async function findOrGenerate(supabase, userId, chartId, engineVersion, input, i
     input_snapshot: { inputHash, year: TOJEONG_YEAR },
     generation_status: "completed", quality_status: "validated",
     is_training_approved: false, user_consent_for_improvement: false,
+    created_at: new Date().toISOString(),
   };
   const existing = rows.find((row) => row.period_key === sectionKey(section));
   const { error: saveError } = await (existing

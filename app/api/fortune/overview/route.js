@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || "906229574147";
-const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast3";
+const LOCATION = process.env.GOOGLE_CLOUD_LOCATION || "asia-northeast1";
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
 const VALID_ELEMENTS = ["木", "火", "土", "金", "水"];
 const CHEONGAN = ["갑", "을", "병", "정", "무", "기", "경", "신", "임", "계"];
