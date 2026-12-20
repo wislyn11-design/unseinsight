@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import { createClient } from "@/app/lib/supabase/client";
 import { loadActiveSajuChart, readPendingSajuChart, clearPendingSajuChart, persistActiveSajuChart, clearPendingFortunePath } from "@/app/lib/saju/chart-storage";
 import { SiteHeader } from "@/app/components/layout/site-header";
+import MobileHomeView from "@/app/components/mobile/MobileHomeView";
 
 
 
@@ -213,7 +214,12 @@ export default function HomePage() {
     </div>;
   }
 
-  return <div className="min-h-screen bg-white pb-[calc(80px+env(safe-area-inset-bottom))] text-[#071536] lg:pb-0">
+  return (
+    <>
+      <div className="md:hidden">
+        <MobileHomeView />
+      </div>
+      <div className="hidden min-h-screen bg-white text-[#071536] md:block">
     <SiteHeader />
 
     <main>
@@ -271,21 +277,7 @@ export default function HomePage() {
         </dl>
       </div>
     </footer>
-    <nav aria-label="모바일 하단 메뉴" className="fixed inset-x-0 bottom-0 z-30 border-t border-[#e5e9f2] bg-white pb-[env(safe-area-inset-bottom)] lg:hidden">
-      <div className="mx-auto grid max-w-[640px] grid-cols-3 px-2 py-2">
-        <Link href="/fortune/oracle" className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-lg text-[12px] font-medium text-[#344054] hover:bg-[#f3f6ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2862e3]">
-          <ClipboardIcon className="h-6 w-6 text-[#526ff2]" />
-          고민 점괘
-        </Link>
-        <Link href="/fortune/wish-box" className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-lg text-[12px] font-medium text-[#344054] hover:bg-[#f3f6ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2862e3]">
-          <HeartIcon className="h-6 w-6 text-[#526ff2]" />
-          소원함
-        </Link>
-        <Link href="/fortune/manseryeok" className="flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-lg text-[12px] font-medium text-[#344054] hover:bg-[#f3f6ff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2862e3]">
-          <CalendarIcon className="h-6 w-6 text-[#526ff2]" />
-          만세력
-        </Link>
       </div>
-    </nav>
-  </div>;
+    </>
+  );
 }
