@@ -19,6 +19,8 @@ type TodayPreview = {
   subline: string;
 };
 
+const FREE_SAJU_HREF = "/saju/input";
+
 function formatKoreanToday(): string {
   try {
     return new Intl.DateTimeFormat("ko-KR", {
@@ -37,21 +39,6 @@ function formatKoreanToday(): string {
 function getTodayKstDateKey(): string {
   const kst = new Date(Date.now() + 9 * 60 * 60 * 1000);
   return kst.toISOString().slice(0, 10);
-}
-
-function SunBrandIcon() {
-  return (
-    <span
-      className="inline-flex h-8 w-8 items-center justify-center rounded-full shadow-[0_2px_8px_rgba(240,138,36,0.28)]"
-      style={{ background: "linear-gradient(135deg, #F59E2D 0%, #E67E17 100%)" }}
-      aria-hidden="true"
-    >
-      <svg viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" className="h-[19px] w-[19px]">
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2.8v2.2M12 19v2.2M4.8 12H2.6M21.4 12h-2.2M6.2 6.2 4.7 4.7M19.3 19.3l-1.5-1.5M17.8 6.2l1.5-1.5M4.7 19.3l1.5-1.5" />
-      </svg>
-    </span>
-  );
 }
 
 const MENU_TILES: MenuTile[] = [
@@ -260,7 +247,6 @@ export default function MobileHomeView() {
         if (activeEntry?.chartId) {
           setHasChart(true);
 
-          // AI 추가 호출(비용 0원) 없이, 오늘 이미 DB에 저장된 '오늘의 운세' 캐시만 조회
           const todayKey = getTodayKstDateKey();
           const { data: cachedRows } = await supabase
             .from("saju_interpretations")
@@ -299,13 +285,14 @@ export default function MobileHomeView() {
 
   return (
     <div className="min-h-screen bg-white text-[#141D2F]">
-      {/* 모바일 상단 앱 헤더 */}
+      {/* 모바일 상단 앱 헤더 (공식 로고 연결: /brand/unseinsight-starlight.png) */}
       <header className="sticky top-0 z-30 flex h-[56px] items-center justify-between border-b border-[#F0F2F6] bg-white/95 px-4 backdrop-blur-md">
-        <Link href="/home" className="flex items-center gap-2.5">
-          <SunBrandIcon />
-          <span className="text-[19px] font-extrabold tracking-[-0.03em] text-[#141D2F]">
-            운세인사이트
-          </span>
+        <Link href="/home" className="flex items-center" aria-label="운세인사이트 홈">
+          <img
+            src="/brand/unseinsight-starlight.png"
+            alt="운세인사이트"
+            className="h-[32px] w-auto object-contain mix-blend-multiply"
+          />
         </Link>
         <div className="flex items-center gap-1.5">
           <Link
@@ -332,14 +319,14 @@ export default function MobileHomeView() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[520px] px-4 pt-5 pb-6">
+      <main className="w-full pb-6">
         {/* 인사말 & 사주 변경 */}
-        <section className="flex items-start justify-between gap-2">
+        <section className="mx-auto flex max-w-[520px] items-start justify-between gap-2 px-4 pt-3.5 pb-3">
           <div>
-            <h1 className="text-[22px] font-extrabold leading-tight tracking-[-0.03em] text-[#141D2F]">
+            <h1 className="text-[21px] font-extrabold leading-tight tracking-[-0.03em] text-[#141D2F]">
               {displayName}님, 안녕하세요.
             </h1>
-            <p className="mt-1 text-[14px] font-medium text-[#707B8C]">
+            <p className="mt-1 text-[13.5px] font-medium text-[#707B8C]">
               {todayLabel || "오늘의 흐름을 확인해보세요"}
             </p>
           </div>
@@ -352,178 +339,177 @@ export default function MobileHomeView() {
           </Link>
         </section>
 
-        {/* 메인 히어로 배너 (용 영상 loop.mp4 활용) */}
-        <section className="mt-4">
-          <Link
-            href={hasChart ? "/fortune/saju" : "/saju/input"}
-            className="relative block overflow-hidden rounded-[20px] bg-[#14233E] shadow-[0_8px_22px_rgba(20,35,62,0.16)] active:scale-[0.99] transition"
-            style={{ minHeight: "152px" }}
+        {/* 풀블리드 용 히어로 배너 (좌우 끝까지 꽉 찬 직각 배너 + 용 얼굴 중심 + 무료 사주 보기 노란 버튼) */}
+        <section className="relative w-full overflow-hidden bg-[#0E1E3A]" style={{ minHeight: "172px" }}>
+          <video
+            autoPlay
+            loop
+            muted
+            playsInline
+            poster="/brand/dragon-hero/poster.webp"
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[66%_32%]"
           >
-            <video
-              autoPlay
-              loop
-              muted
-              playsInline
-              poster="/brand/dragon-hero/poster.webp"
-              className="pointer-events-none absolute inset-y-0 right-0 h-full w-[58%] object-cover object-center"
-            >
-              <source src="/brand/dragon-hero/loop.mp4" type="video/mp4" />
-            </video>
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  "linear-gradient(90deg, #14233E 0%, #14233E 44%, rgba(20,35,62,0.72) 60%, rgba(20,35,62,0.08) 100%)",
-              }}
-            />
-            <div className="relative z-10 flex h-full flex-col justify-between p-5 pr-[44%]">
-              <div>
-                <p className="text-[13px] font-semibold tracking-[-0.01em] text-[#D8C18B]">
-                  나를 이해하는 시간
-                </p>
-                <h2 className="mt-1.5 text-[21px] font-extrabold leading-[1.3] tracking-[-0.03em] text-white">
-                  내 삶의 흐름을
-                  <br />
-                  살펴보세요
-                </h2>
-              </div>
-              <span className="mt-4 inline-flex items-center gap-1 text-[14px] font-bold text-[#E6C98B]">
-                {hasChart ? "사주총평 보기" : "무료 사주 보기"} <span aria-hidden="true">→</span>
-              </span>
-            </div>
-          </Link>
-        </section>
-
-        {/* 나의 운세 5x2 아이콘 그리드 (10개 핵심 메뉴) */}
-        <section className="mt-6" aria-labelledby="mobile-my-fortune-heading">
-          <h2
-            id="mobile-my-fortune-heading"
-            className="text-[18px] font-extrabold tracking-[-0.03em] text-[#141D2F]"
-          >
-            나의 운세
-          </h2>
-          <div className="mt-3.5 grid grid-cols-5 gap-x-1.5 gap-y-4">
-            {MENU_TILES.map((item) => (
+            <source src="/brand/dragon-hero/loop.mp4" type="video/mp4" />
+          </video>
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(90deg, rgba(11, 24, 49, 0.90) 0%, rgba(11, 24, 49, 0.68) 36%, rgba(11, 24, 49, 0.16) 56%, rgba(11, 24, 49, 0) 74%)",
+            }}
+          />
+          <div className="relative z-10 mx-auto flex min-h-[172px] max-w-[520px] flex-col justify-center px-5 py-5 pr-[46%]">
+            <p className="text-[12.5px] font-semibold tracking-[-0.01em] text-[#E4C988]">
+              나를 이해하는 시간
+            </p>
+            <h2 className="mt-1 text-[20px] font-extrabold leading-[1.3] tracking-[-0.03em] text-white drop-shadow-[0_1px_6px_rgba(0,0,0,0.35)]">
+              내 삶의 흐름을
+              <br />
+              살펴보세요
+            </h2>
+            <div className="mt-3.5">
               <Link
-                key={item.title}
-                href={item.href}
-                className="group flex flex-col items-center text-center active:scale-95 transition"
+                href={FREE_SAJU_HREF}
+                className="inline-flex items-center justify-center rounded-full bg-[#F6C84C] px-4 py-2 text-[13.5px] font-extrabold text-[#10203D] shadow-[0_4px_14px_rgba(246,200,76,0.35)] transition active:scale-95 hover:bg-[#F9D263]"
               >
-                <span
-                  className="flex h-[54px] w-[54px] items-center justify-center rounded-[16px]"
-                  style={{ backgroundColor: item.bg, color: item.fg }}
-                >
-                  {item.icon}
-                </span>
-                <span className="mt-1.5 whitespace-nowrap text-[11.5px] font-semibold tracking-[-0.03em] text-[#283244]">
-                  {item.title}
-                </span>
+                무료 사주 보기
               </Link>
-            ))}
+            </div>
           </div>
         </section>
 
-        <hr className="my-6 border-0 border-t border-[#F0F2F6]" />
-
-        {/* 오늘의 운세 요약 카드 */}
-        <section aria-labelledby="mobile-today-heading">
-          <div className="flex items-center justify-between">
+        <div className="mx-auto max-w-[520px] px-4">
+          {/* 나의 운세 5x2 아이콘 그리드 (기존 아이콘 디자인 그대로 유지) */}
+          <section className="mt-5" aria-labelledby="mobile-my-fortune-heading">
             <h2
-              id="mobile-today-heading"
+              id="mobile-my-fortune-heading"
               className="text-[18px] font-extrabold tracking-[-0.03em] text-[#141D2F]"
             >
-              오늘의 운세
+              나의 운세
             </h2>
+            <div className="mt-3 grid grid-cols-5 gap-x-1.5 gap-y-3.5">
+              {MENU_TILES.map((item) => (
+                <Link
+                  key={item.title}
+                  href={item.href}
+                  className="group flex flex-col items-center text-center transition active:scale-95"
+                >
+                  <span
+                    className="flex h-[54px] w-[54px] items-center justify-center rounded-[16px]"
+                    style={{ backgroundColor: item.bg, color: item.fg }}
+                  >
+                    {item.icon}
+                  </span>
+                  <span className="mt-1.5 whitespace-nowrap text-[11.5px] font-semibold tracking-[-0.03em] text-[#283244]">
+                    {item.title}
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+
+          <hr className="my-5 border-0 border-t border-[#F0F2F6]" />
+
+          {/* 오늘의 운세 요약 카드 */}
+          <section aria-labelledby="mobile-today-heading">
+            <div className="flex items-center justify-between">
+              <h2
+                id="mobile-today-heading"
+                className="text-[18px] font-extrabold tracking-[-0.03em] text-[#141D2F]"
+              >
+                오늘의 운세
+              </h2>
+              <Link
+                href="/fortune/today"
+                className="inline-flex items-center gap-0.5 text-[14px] font-medium text-[#5A6578]"
+              >
+                <span>자세히 보기</span>
+                <span aria-hidden="true" className="text-[16px] leading-none">›</span>
+              </Link>
+            </div>
+
             <Link
               href="/fortune/today"
-              className="inline-flex items-center gap-0.5 text-[14px] font-medium text-[#5A6578]"
+              className="mt-3 flex items-center gap-4 rounded-[18px] bg-[#F5F6FA] px-4 py-4 transition active:bg-[#ECEFF7]"
             >
-              <span>자세히 보기</span>
-              <span aria-hidden="true" className="text-[16px] leading-none">›</span>
-            </Link>
-          </div>
-
-          <Link
-            href="/fortune/today"
-            className="mt-3 flex items-center gap-4 rounded-[18px] bg-[#F5F6FA] px-4 py-4 active:bg-[#ECEFF7] transition"
-          >
-            <div className="relative flex h-[76px] w-[76px] shrink-0 items-center justify-center">
-              <svg viewBox="0 0 76 76" className="h-full w-full -rotate-90" aria-hidden="true">
-                <circle
-                  cx="38"
-                  cy="38"
-                  r={radius}
-                  fill="none"
-                  stroke="#E4E7EE"
-                  strokeWidth="6.5"
-                />
-                <circle
-                  cx="38"
-                  cy="38"
-                  r={radius}
-                  fill="none"
-                  stroke="#C9A25B"
-                  strokeWidth="6.5"
-                  strokeLinecap="round"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={strokeDashoffset}
-                />
-              </svg>
-              <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                <span className="text-[20px] font-extrabold leading-none text-[#1D2B44]">
-                  {todayPreview.score !== null ? todayPreview.score : "오늘"}
-                </span>
-                <span className="mt-1 text-[10px] font-semibold text-[#6F7B8F]">
-                  운세 지수
-                </span>
+              <div className="relative flex h-[76px] w-[76px] shrink-0 items-center justify-center">
+                <svg viewBox="0 0 76 76" className="h-full w-full -rotate-90" aria-hidden="true">
+                  <circle
+                    cx="38"
+                    cy="38"
+                    r={radius}
+                    fill="none"
+                    stroke="#E4E7EE"
+                    strokeWidth="6.5"
+                  />
+                  <circle
+                    cx="38"
+                    cy="38"
+                    r={radius}
+                    fill="none"
+                    stroke="#C9A25B"
+                    strokeWidth="6.5"
+                    strokeLinecap="round"
+                    strokeDasharray={circumference}
+                    strokeDashoffset={strokeDashoffset}
+                  />
+                </svg>
+                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                  <span className="text-[20px] font-extrabold leading-none text-[#1D2B44]">
+                    {todayPreview.score !== null ? todayPreview.score : "오늘"}
+                  </span>
+                  <span className="mt-1 text-[10px] font-semibold text-[#6F7B8F]">
+                    운세 지수
+                  </span>
+                </div>
               </div>
-            </div>
 
-            <div className="min-w-0 flex-1">
-              <h3 className="truncate text-[16px] font-extrabold tracking-[-0.02em] text-[#141D2F]">
-                {todayPreview.headline}
-              </h3>
-              <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-[1.48] text-[#5B6678]">
-                {todayPreview.subline}
-              </p>
-            </div>
-          </Link>
-        </section>
-
-        {/* 별빛 소원나무 배너 */}
-        <section className="mt-4">
-          <Link
-            href="/fortune/wish-box"
-            className="relative block overflow-hidden rounded-[20px] bg-[#10272B] shadow-[0_6px_18px_rgba(16,39,43,0.16)] active:scale-[0.99] transition"
-            style={{ minHeight: "126px" }}
-          >
-            <img
-              src="/images/mobile/wish-tree.png"
-              alt="별빛 소원나무"
-              className="pointer-events-none absolute inset-y-0 right-0 h-full w-[58%] object-cover object-center"
-            />
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  "linear-gradient(90deg, #10272B 0%, #10272B 44%, rgba(16,39,43,0.72) 60%, rgba(16,39,43,0.06) 100%)",
-              }}
-            />
-            <div className="relative z-10 flex h-full flex-col justify-between p-5 pr-[42%]">
-              <div>
-                <h2 className="text-[19px] font-extrabold tracking-[-0.03em] text-[#F4D992]">
-                  별빛 소원나무
-                </h2>
-                <p className="mt-1.5 text-[13px] font-medium leading-[1.45] text-white/95">
-                  당신의 소원을 별에 담아보세요.
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-[16px] font-extrabold tracking-[-0.02em] text-[#141D2F]">
+                  {todayPreview.headline}
+                </h3>
+                <p className="mt-1.5 line-clamp-2 text-[13.5px] leading-[1.48] text-[#5B6678]">
+                  {todayPreview.subline}
                 </p>
               </div>
-              <span className="mt-3 inline-flex items-center gap-1 text-[14px] font-bold text-[#F4D992]">
-                소원 걸기 <span aria-hidden="true">→</span>
-              </span>
-            </div>
-          </Link>
-        </section>
+            </Link>
+          </section>
+
+          {/* 별빛 소원나무 배너 */}
+          <section className="mt-4">
+            <Link
+              href="/fortune/wish-box"
+              className="relative block overflow-hidden rounded-[20px] bg-[#10272B] shadow-[0_6px_18px_rgba(16,39,43,0.16)] transition active:scale-[0.99]"
+              style={{ minHeight: "126px" }}
+            >
+              <img
+                src="/images/mobile/wish-tree.png"
+                alt="별빛 소원나무"
+                className="pointer-events-none absolute inset-y-0 right-0 h-full w-[58%] object-cover object-center"
+              />
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    "linear-gradient(90deg, #10272B 0%, #10272B 44%, rgba(16,39,43,0.72) 60%, rgba(16,39,43,0.06) 100%)",
+                }}
+              />
+              <div className="relative z-10 flex h-full flex-col justify-between p-5 pr-[42%]">
+                <div>
+                  <h2 className="text-[19px] font-extrabold tracking-[-0.03em] text-[#F4D992]">
+                    별빛 소원나무
+                  </h2>
+                  <p className="mt-1.5 text-[13px] font-medium leading-[1.45] text-white/95">
+                    당신의 소원을 별에 담아보세요.
+                  </p>
+                </div>
+                <span className="mt-3 inline-flex items-center gap-1 text-[14px] font-bold text-[#F4D992]">
+                  소원 걸기 <span aria-hidden="true">→</span>
+                </span>
+              </div>
+            </Link>
+          </section>
+        </div>
       </main>
     </div>
   );
