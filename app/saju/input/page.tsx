@@ -7,6 +7,7 @@ import { HeroSection } from "@/app/components/layout/hero-section"
 import { SocialLoginCta } from "@/app/components/layout/social-login-cta"
 import { LoginModal } from "@/app/components/layout/login-modal"
 import { ManseryeokResult } from "@/app/components/saju/ManseryeokResult"
+import SeolhwaMobileFunnel from "@/app/components/mobile/SeolhwaMobileFunnel"
 import {
   clearPendingFortunePath,
   persistActiveSajuChart,
@@ -109,6 +110,15 @@ export default function Page() {
     setLoginOpen(true)
   }, [sajuResult])
 
+  const handleMobileLogin = useCallback((concernHref: string) => {
+    if (concernHref === "/home") {
+      try { sessionStorage.setItem(RETURN_HOME_KEY, "1") } catch { /* 저장소 접근 실패 무시 */ }
+    } else {
+      try { sessionStorage.removeItem(RETURN_HOME_KEY) } catch { /* 저장소 접근 실패 무시 */ }
+    }
+    setLoginOpen(true)
+  }, [])
+
   const handleCloseLogin = useCallback(() => {
     clearPendingFortunePath()
     try { sessionStorage.removeItem(RETURN_HOME_KEY) } catch { /* 저장소 접근 실패 무시 */ }
@@ -209,12 +219,14 @@ export default function Page() {
 
   return (
     <main className="min-h-screen w-full min-w-0 max-w-full bg-background text-foreground">
-      <SiteHeader
-        onUserChange={handleUserChange}
-      />
+      <div className={sajuResult ? "block" : "hidden md:block"}>
+        <SiteHeader
+          onUserChange={handleUserChange}
+        />
+      </div>
 
       {authReady && !isResuming && !currentUser && (
-        <div className="mx-auto flex w-full max-w-[1400px] justify-end px-4 pt-4 sm:px-8">
+        <div className={`${sajuResult ? "flex" : "hidden md:flex"} mx-auto w-full max-w-[1400px] justify-end px-4 pt-4 sm:px-8`}>
           <button type="button" onClick={handleOpenLogin} className="inline-flex min-h-11 items-center rounded-full bg-[#edf3ff] px-5 text-sm font-bold text-[#245bc3] transition hover:bg-[#dfeaff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2862e3]">간편 로그인창 열기 →</button>
         </div>
       )}
@@ -263,11 +275,20 @@ export default function Page() {
         </>
       ) : (
         <>
-          <HeroSection
-            currentUser={currentUser}
-            onSajuSubmit={handleSajuSubmit}
-          />
-          {!currentUser && <SocialLoginCta onLogin={handleOpenLogin} showButton={false} />}
+          <div className="md:hidden">
+            <SeolhwaMobileFunnel
+              currentUser={currentUser}
+              onRequireLogin={handleMobileLogin}
+              onShowFullManseryeok={handleSajuSubmit}
+            />
+          </div>
+          <div className="hidden md:block">
+            <HeroSection
+              currentUser={currentUser}
+              onSajuSubmit={handleSajuSubmit}
+            />
+            {!currentUser && <SocialLoginCta onLogin={handleOpenLogin} showButton={false} />}
+          </div>
         </>
       )}
       {/* @ts-ignore */}

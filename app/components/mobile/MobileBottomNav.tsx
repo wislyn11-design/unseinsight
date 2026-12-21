@@ -94,7 +94,8 @@ export default function MobileBottomNav() {
   if (
     pathname === "/" ||
     pathname.startsWith("/admin") ||
-    pathname.startsWith("/supabase-test")
+    pathname.startsWith("/supabase-test") ||
+    pathname.startsWith("/saju/input")
   ) {
     return null;
   }
