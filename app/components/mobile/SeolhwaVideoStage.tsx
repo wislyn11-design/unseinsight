@@ -24,12 +24,12 @@ export default function SeolhwaVideoStage({
 }: SeolhwaVideoStageProps) {
   const introVideoRef = useRef<HTMLVideoElement | null>(null);
   const idleVideoRef = useRef<HTMLVideoElement | null>(null);
-  const hasAutoPlayedRef = useRef(false);
+  const autoMutedFallbackRef = useRef(false);
 
   const [phase, setPhase] = useState<VideoPhase>("intro");
-  const [isMuted, setIsMuted] = useState(true);
+  const [isMuted, setIsMuted] = useState(false);
 
-  // 1) 최초 진입 시 1회 무음 자동 재생 (동작 줄이기 설정·재생 차단 시 바로 다음 화면 표시)
+  // 1) 진입 시 소리 켜진 상태(유음)로 자동재생 우선 시도 -> 브라우저 차단 시 무음 자동재생 폴백
   useEffect(() => {
     const prefersReducedMotion =
       typeof window !== "undefined" &&
@@ -40,24 +40,41 @@ export default function SeolhwaVideoStage({
       return;
     }
 
-    if (hasAutoPlayedRef.current) return;
     const introEl = introVideoRef.current;
     if (!introEl) return;
 
-    hasAutoPlayedRef.current = true;
-    introEl.muted = true;
-    introEl.play().catch(() => {
-      setPhase("fallback");
-    });
-  }, []);
+    let cancelled = false;
 
-  // 2) 언마운트 시 오디오·재생 완전 정리
-  useEffect(() => {
-    return () => {
-      if (introVideoRef.current) {
-        introVideoRef.current.pause();
-        introVideoRef.current.muted = true;
+    const startIntro = async () => {
+      try {
+        introEl.muted = false;
+        await introEl.play();
+        if (!cancelled) {
+          autoMutedFallbackRef.current = false;
+          setIsMuted(false);
+        }
+      } catch {
+        if (cancelled) return;
+        // 새로고침·외부 링크 직입·iOS 정책 등으로 유음 자동재생이 차단되면 무음으로 자동재생
+        try {
+          introEl.muted = true;
+          autoMutedFallbackRef.current = true;
+          setIsMuted(true);
+          await introEl.play();
+        } catch {
+          if (!cancelled) {
+            setPhase("fallback");
+          }
+        }
       }
+    };
+
+    void startIntro();
+
+    return () => {
+      cancelled = true;
+      introEl.pause();
+      introEl.muted = true;
       idleVideoRef.current?.pause();
     };
   }, []);
@@ -88,15 +105,17 @@ export default function SeolhwaVideoStage({
     setPhase("idle");
   };
 
-  // 소리켜기 / 소리끄기 토글
+  // 소리끄기 / 소리켜기 토글
   const handleToggleSound = () => {
     const introEl = introVideoRef.current;
     if (!introEl || phase !== "intro") return;
 
     if (isMuted) {
-      if (introEl.currentTime > 1.5) {
+      // 브라우저 차단으로 무음 시작했던 경우에만 처음부터 또렷하게 들리도록 되감기
+      if (autoMutedFallbackRef.current && introEl.currentTime > 1.5) {
         introEl.currentTime = 0;
       }
+      autoMutedFallbackRef.current = false;
       introEl.muted = false;
       introEl.play().catch(() => {});
       setIsMuted(false);
@@ -146,7 +165,6 @@ export default function SeolhwaVideoStage({
           poster={VIDEO_SOURCES.poster}
           muted={isMuted}
           playsInline
-          autoPlay
           preload="auto"
           onEnded={switchToIdle}
           onError={() => switchToIdle()}

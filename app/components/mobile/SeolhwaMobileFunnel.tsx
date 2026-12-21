@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useRef } from "react";
 import type { User } from "@supabase/supabase-js";
 import * as chartStorage from "@/app/lib/saju/chart-storage";
 import SeolhwaVideoStage, { SeolhwaIdleBanner } from "./SeolhwaVideoStage";
@@ -341,6 +341,12 @@ export default function SeolhwaMobileFunnel({
   const [minute, setMinute] = useState("");
   const [unknownTime, setUnknownTime] = useState(false);
 
+  const yearInputRef = useRef<HTMLInputElement | null>(null);
+  const monthInputRef = useRef<HTMLInputElement | null>(null);
+  const dayInputRef = useRef<HTMLInputElement | null>(null);
+  const hourInputRef = useRef<HTMLInputElement | null>(null);
+  const minuteInputRef = useRef<HTMLInputElement | null>(null);
+
   const [formError, setFormError] = useState("");
   const [calculating, setCalculating] = useState(false);
   const [sajuData, setSajuData] = useState<any>(null);
@@ -370,6 +376,10 @@ export default function SeolhwaMobileFunnel({
   };
 
   const handleNextToBirth = () => {
+    if (!name.trim()) {
+      setFormError("이름(또는 닉네임)을 입력해 주세요.");
+      return;
+    }
     setFormError("");
     setStep(4);
   };
@@ -610,14 +620,18 @@ export default function SeolhwaMobileFunnel({
 
                 <div className="mt-4 rounded-2xl border border-[#E4E9F4] bg-white p-5 shadow-sm">
                   <label htmlFor="seolhwa-name" className="block text-[14.5px] font-bold text-[#344054]">
-                    이름 (또는 닉네임)
+                    이름 (또는 닉네임) <span className="text-[#D92D20]">*</span>
                   </label>
                   <input
                     id="seolhwa-name"
                     type="text"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="예: 김민수 (비워두셔도 괜찮아요)"
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      if (formError) setFormError("");
+                    }}
+                    placeholder="이름을 입력해 주세요"
+                    required
                     maxLength={20}
                     className="mt-2 w-full rounded-xl border border-[#D0D8E8] bg-[#FAFBFD] px-4 py-3.5 text-[16px] font-semibold text-[#141D2F] outline-none focus:border-[#245BC3] focus:bg-white"
                   />
@@ -644,6 +658,12 @@ export default function SeolhwaMobileFunnel({
                       })}
                     </div>
                   </div>
+
+                  {formError && (
+                    <p role="alert" className="mt-3.5 rounded-xl bg-[#FEF2F2] px-3.5 py-2.5 text-[13.5px] font-bold text-[#B91C1C]">
+                      {formError}
+                    </p>
+                  )}
                 </div>
 
                 <button
@@ -699,11 +719,18 @@ export default function SeolhwaMobileFunnel({
                   <div className="mt-2 grid grid-cols-3 gap-2">
                     <div>
                       <input
+                        ref={yearInputRef}
                         type="text"
                         inputMode="numeric"
                         maxLength={4}
                         value={year}
-                        onChange={(e) => setYear(e.target.value.replace(/\D/g, ""))}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/\D/g, "").slice(0, 4);
+                          setYear(val);
+                          if (val.length === 4) {
+                            monthInputRef.current?.focus();
+                          }
+                        }}
                         placeholder="1985"
                         aria-label="출생 연도"
                         className="w-full rounded-xl border border-[#D0D8E8] bg-[#FAFBFD] px-3 py-3 text-center text-[16px] font-bold text-[#141D2F] outline-none focus:border-[#245BC3] focus:bg-white"
@@ -712,11 +739,23 @@ export default function SeolhwaMobileFunnel({
                     </div>
                     <div>
                       <input
+                        ref={monthInputRef}
                         type="text"
                         inputMode="numeric"
                         maxLength={2}
                         value={month}
-                        onChange={(e) => setMonth(e.target.value.replace(/\D/g, ""))}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/\D/g, "").slice(0, 2);
+                          setMonth(val);
+                          if (val.length === 2) {
+                            dayInputRef.current?.focus();
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Backspace" && !month) {
+                            yearInputRef.current?.focus();
+                          }
+                        }}
                         placeholder="05"
                         aria-label="출생 월"
                         className="w-full rounded-xl border border-[#D0D8E8] bg-[#FAFBFD] px-3 py-3 text-center text-[16px] font-bold text-[#141D2F] outline-none focus:border-[#245BC3] focus:bg-white"
@@ -725,11 +764,23 @@ export default function SeolhwaMobileFunnel({
                     </div>
                     <div>
                       <input
+                        ref={dayInputRef}
                         type="text"
                         inputMode="numeric"
                         maxLength={2}
                         value={day}
-                        onChange={(e) => setDay(e.target.value.replace(/\D/g, ""))}
+                        onChange={(e) => {
+                          const val = e.target.value.replace(/\D/g, "").slice(0, 2);
+                          setDay(val);
+                          if (val.length === 2 && !unknownTime) {
+                            hourInputRef.current?.focus();
+                          }
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Backspace" && !day) {
+                            monthInputRef.current?.focus();
+                          }
+                        }}
                         placeholder="20"
                         aria-label="출생 일"
                         className="w-full rounded-xl border border-[#D0D8E8] bg-[#FAFBFD] px-3 py-3 text-center text-[16px] font-bold text-[#141D2F] outline-none focus:border-[#245BC3] focus:bg-white"
@@ -747,11 +798,23 @@ export default function SeolhwaMobileFunnel({
                       <div className="mt-2 grid grid-cols-2 gap-2">
                         <div className="relative">
                           <input
+                            ref={hourInputRef}
                             type="text"
                             inputMode="numeric"
                             maxLength={2}
                             value={hour}
-                            onChange={(e) => setHour(e.target.value.replace(/\D/g, ""))}
+                            onChange={(e) => {
+                              const val = e.target.value.replace(/\D/g, "").slice(0, 2);
+                              setHour(val);
+                              if (val.length === 2) {
+                                minuteInputRef.current?.focus();
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Backspace" && !hour) {
+                                dayInputRef.current?.focus();
+                              }
+                            }}
                             placeholder="14"
                             aria-label="태어난 시"
                             className="w-full rounded-xl border border-[#D0D8E8] bg-[#FAFBFD] px-3 py-3 pr-9 text-center text-[16px] font-bold text-[#141D2F] outline-none focus:border-[#245BC3] focus:bg-white"
@@ -762,11 +825,20 @@ export default function SeolhwaMobileFunnel({
                         </div>
                         <div className="relative">
                           <input
+                            ref={minuteInputRef}
                             type="text"
                             inputMode="numeric"
                             maxLength={2}
                             value={minute}
-                            onChange={(e) => setMinute(e.target.value.replace(/\D/g, ""))}
+                            onChange={(e) => {
+                              const val = e.target.value.replace(/\D/g, "").slice(0, 2);
+                              setMinute(val);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Backspace" && !minute) {
+                                hourInputRef.current?.focus();
+                              }
+                            }}
                             placeholder="00"
                             aria-label="태어난 분"
                             className="w-full rounded-xl border border-[#D0D8E8] bg-[#FAFBFD] px-3 py-3 pr-9 text-center text-[16px] font-bold text-[#141D2F] outline-none focus:border-[#245BC3] focus:bg-white"
