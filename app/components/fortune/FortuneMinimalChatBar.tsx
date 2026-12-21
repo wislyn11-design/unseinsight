@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
-import { ArrowUp, X } from "lucide-react";
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { ArrowUp, MessageCircle, X } from "lucide-react";
 
 export type MinimalChatPendingAction = {
   message: string;
@@ -31,8 +31,8 @@ export type FortuneMinimalChatBarProps = {
 
 /**
  * 토정비결 · 직업운 공통 초미니멀 하단 채팅창
- * - 입력창 + 전송 화살표(↑) 단일 구조
- * - 불필요한 뱃지/카운터/하단 버튼 제거
+ * - PC(768px 이상): 기존 하단 고정 채팅바 유지
+ * - 모바일(768px 미만): 평소엔 작은 플로팅 버튼으로 접혀 본문을 가리지 않고, 누르거나 '이 부분 질문하기' 선택 시 열림
  */
 export default function FortuneMinimalChatBar({
   value,
@@ -54,13 +54,25 @@ export default function FortuneMinimalChatBar({
 }: FortuneMinimalChatBarProps) {
   const internalRef = useRef<HTMLTextAreaElement | null>(null);
   const textareaRef = inputRef ?? internalRef;
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  const hasActiveContext = Boolean(
+    value.trim() || sending || pinnedLabel || quotedText || pendingAction || error,
+  );
+  const isMobileExpanded = mobileOpen || hasActiveContext;
+
+  useEffect(() => {
+    if (hasActiveContext) {
+      setMobileOpen(true);
+    }
+  }, [hasActiveContext]);
 
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
-  }, [value, textareaRef]);
+  }, [value, textareaRef, isMobileExpanded]);
 
   const trimmed = value.trim();
   const canSend = !disabled && !sending && trimmed.length >= minLength;
@@ -70,13 +82,28 @@ export default function FortuneMinimalChatBar({
     onSubmit(trimmed);
   };
 
-  const buttonBg = !canSend
-    ? "#cbd5e1"
-    : accent === "navy"
+  const handleOpenMobile = () => {
+    setMobileOpen(true);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
+  };
+
+  const handleCloseMobile = () => {
+    setMobileOpen(false);
+    if (onClearPin && (pinnedLabel || quotedText)) {
+      onClearPin();
+    }
+  };
+
+  const accentBg =
+    accent === "navy"
       ? "#0f1e3d"
       : accent === "emerald"
         ? "#0a3d33"
         : "#2158dc";
+
+  const buttonBg = !canSend ? "#cbd5e1" : accentBg;
 
   const focusBorder =
     accent === "navy"
@@ -93,7 +120,25 @@ export default function FortuneMinimalChatBar({
         : "rgba(33, 88, 220, 0.1)";
 
   return (
-    <div className="unse-min-chat-dock" role="region" aria-label={ariaLabel}>
+    <div
+      className={`unse-min-chat-dock ${isMobileExpanded ? "is-mobile-open" : "is-mobile-collapsed"}`}
+      role="region"
+      aria-label={ariaLabel}
+    >
+      {/* 모바일 접힘 상태: 본문을 가리지 않는 작은 플로팅 질문 버튼 */}
+      {!isMobileExpanded && (
+        <button
+          type="button"
+          onClick={handleOpenMobile}
+          className="unse-min-chat-fab"
+          style={{ backgroundColor: accentBg }}
+          aria-label="AI에게 질문하기 열기"
+        >
+          <MessageCircle size={17} strokeWidth={2.2} aria-hidden="true" />
+          <span>질문하기</span>
+        </button>
+      )}
+
       <div className="unse-min-chat-inner">
         {pendingAction && (
           <div className="unse-min-chat-notice" role="status">
@@ -144,6 +189,15 @@ export default function FortuneMinimalChatBar({
         )}
 
         <div className="unse-min-chat-pill">
+          <button
+            type="button"
+            className="unse-min-chat-mobile-close"
+            onClick={handleCloseMobile}
+            aria-label="질문창 접기"
+            title="접기"
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
           <textarea
             ref={textareaRef}
             rows={1}
@@ -195,6 +249,12 @@ export default function FortuneMinimalChatBar({
           z-index: 35;
           pointer-events: none;
           padding: 0 16px;
+        }
+        .unse-min-chat-fab {
+          display: none;
+        }
+        .unse-min-chat-mobile-close {
+          display: none;
         }
         .unse-min-chat-inner {
           pointer-events: auto;
@@ -371,12 +431,75 @@ export default function FortuneMinimalChatBar({
             padding-right: 32px;
           }
         }
-        @media (max-width: 1023px) {
+        @media (max-width: 767px) {
           .unse-min-chat-dock {
-            bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+            bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+            padding: 0 12px;
+          }
+          .unse-min-chat-dock.is-mobile-collapsed .unse-min-chat-inner {
+            display: none;
+          }
+          .unse-min-chat-fab {
+            pointer-events: auto;
+            margin-left: auto;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            height: 42px;
+            padding: 0 15px;
+            border-radius: 9999px;
+            border: 0;
+            color: #ffffff;
+            font-size: 13.5px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            box-shadow: 0 8px 20px rgba(15, 28, 56, 0.24);
+            cursor: pointer;
+          }
+          .unse-min-chat-mobile-close {
+            display: grid;
+            place-items: center;
+            width: 30px;
+            height: 30px;
+            margin-bottom: 3px;
+            border-radius: 9999px;
+            border: 0;
+            background: #f1f5f9;
+            color: #475569;
+            flex-shrink: 0;
+            cursor: pointer;
+          }
+          .unse-min-chat-pill {
+            gap: 7px;
+            padding: 7px 8px 7px 10px;
+            border-radius: 22px;
+            box-shadow: 0 8px 24px rgba(15, 28, 56, 0.16);
           }
           .unse-min-chat-textarea {
-            font-size: 18px;
+            min-height: 24px;
+            padding: 6px 0;
+            font-size: 14.5px;
+            line-height: 1.42;
+          }
+          .unse-min-chat-send {
+            width: 36px;
+            height: 36px;
+          }
+          .unse-min-chat-pin-row {
+            font-size: 13px;
+            padding: 4px 10px;
+          }
+          .unse-min-chat-notice {
+            font-size: 13.5px;
+            padding: 9px 12px;
+          }
+          .unse-min-chat-confirm {
+            font-size: 13px;
+            padding: 6px 10px;
+          }
+          .unse-min-chat-error {
+            font-size: 13px;
+            padding: 7px 11px;
           }
         }
       `}</style>

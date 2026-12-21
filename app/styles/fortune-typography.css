@@ -1,13 +1,13 @@
-/* 운세 풀이 공통 설정 (오늘의 나침반 · 사주총평 · 재물운 · 자녀사주)
+/* 운세 풀이 공통 설정 (오늘의 나침반 · 사주총평 · 재물운 · 자녀사주 · 토정비결 · 직업운)
    PC/모바일 풀이 본문·소제목 글씨 크기는 아래 변수만 조절하면 전체 페이지에 일괄 반영됩니다. */
 #fortune-content {
   --fortune-reading-font-family: "Pretendard", "Pretendard Variable", "Noto Sans KR", "Apple SD Gothic Neo", Arial, sans-serif;
   --fortune-reading-desktop-body: 26px;
   --fortune-reading-desktop-subtitle: 28px;
-  --fortune-reading-mobile-body: 18px;
-  --fortune-reading-mobile-subtitle: 19px;
+  --fortune-reading-mobile-body: 15.5px;
+  --fortune-reading-mobile-subtitle: 17px;
   --fortune-wealth-tab-desktop: 25px;
-  --fortune-wealth-tab-mobile: 18px;
+  --fortune-wealth-tab-mobile: 14px;
 }
 
 /* PC 화면: 재물운뿐 아니라 사주총평·오늘의 나침반·자녀사주 등 전체 풀이 본문에 일괄 확대 적용 */
@@ -30,12 +30,14 @@
   #fortune-content .fortune-reading-body {
     font-family: var(--fortune-reading-font-family);
     font-size: var(--fortune-reading-mobile-body) !important;
-    line-height: 1.85 !important;
+    line-height: 1.78 !important;
+    letter-spacing: -0.015em;
   }
   #fortune-content .fortune-reading-subtitle {
     font-family: var(--fortune-reading-font-family);
     font-size: var(--fortune-reading-mobile-subtitle) !important;
-    line-height: 1.6 !important;
+    line-height: 1.48 !important;
+    letter-spacing: -0.02em;
   }
 }
 
@@ -70,8 +72,139 @@
   }
   #fortune-content #wealth-lifetime [role="tablist"] [role="tab"] {
     flex-shrink: 0;
-    min-width: 170px;
-    min-height: 56px;
+    min-width: auto;
+    min-height: 44px;
+    padding: 8px 14px;
     font-size: var(--fortune-wealth-tab-mobile) !important;
+  }
+}
+
+/* =====================================================================
+   모바일 전용 앱 스타일 정돈 (767px 이하 · PC 화면 100% 무영향)
+   - 모바일 홈 화면과 같은 컴팩트 헤더 · 균형 잡힌 글씨 비율 · 한 줄 탭
+   ===================================================================== */
+@media (max-width: 767px) {
+  /* 상단 헤더를 모바일 홈(56px)과 동일한 슬림 비율로 정돈 */
+  .fortune-header-shell header {
+    min-height: 54px !important;
+    padding-top: 6px !important;
+    padding-bottom: 6px !important;
+  }
+  .fortune-header-shell header img {
+    max-height: 28px !important;
+    width: auto !important;
+  }
+
+  /* 모바일 본문 좌우 여백 및 하단 탭바 여유 공간 확보 */
+  #fortune-content .fortune-main-shell {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+    gap: 0 !important;
+  }
+  #fortune-content main {
+    padding-bottom: 108px;
+  }
+
+  /* 페이지 상단·하단 여백 슬림화 */
+  #fortune-content [class*="Tojeong_page__"],
+  #fortune-content [class*="Career_page__"],
+  #fortune-content [class*="Wealth_page__"],
+  #fortune-content [class*="Compatibility_page__"] {
+    padding-top: 14px !important;
+    padding-bottom: 120px !important;
+  }
+
+  /* 히어로 배너 모바일 비율 정돈 */
+  #fortune-content [class*="hero__"] {
+    min-height: 158px !important;
+    padding: 18px 18px !important;
+    border-radius: 16px !important;
+  }
+  #fortune-content [class*="heroBadge__"] {
+    font-size: 12px !important;
+    padding: 3px 10px !important;
+  }
+  #fortune-content [class*="heroTitle__"] {
+    margin-top: 8px !important;
+    font-size: 22px !important;
+    line-height: 1.28 !important;
+  }
+  #fortune-content [class*="heroDesc__"] {
+    margin-top: 6px !important;
+    font-size: 13.5px !important;
+    line-height: 1.5 !important;
+  }
+
+  /* 페이지 제목 & 설명 문구 모바일 앱 스케일 (모바일 홈과 동일 21px) */
+  #fortune-content [class*="pageTopRow__"] {
+    margin-top: 12px !important;
+    gap: 6px 10px !important;
+  }
+  #fortune-content main h1,
+  #fortune-content [class*="pageTitle__"] {
+    font-size: 21px !important;
+    line-height: 1.32 !important;
+    letter-spacing: -0.03em !important;
+    word-break: keep-all;
+  }
+  #fortune-content main h2 {
+    font-size: 17.5px !important;
+    line-height: 1.38 !important;
+    letter-spacing: -0.025em !important;
+    word-break: keep-all;
+  }
+  #fortune-content main h3 {
+    font-size: 15.5px !important;
+    line-height: 1.42 !important;
+    word-break: keep-all;
+  }
+  #fortune-content main h1 + p,
+  #fortune-content [class*="pageTitleGroup__"] p,
+  #fortune-content [class*="pageDesc__"],
+  #fortune-content [class*="pageLead__"],
+  #fortune-content [class*="pageSub__"],
+  #fortune-content [class*="pageGuide__"],
+  #fortune-content [class*="guideText__"],
+  #fortune-content [class*="helperText__"],
+  #fortune-content [class*="introDesc__"],
+  #fortune-content [class*="subtitle__"] {
+    margin-top: 6px !important;
+    font-size: 13.5px !important;
+    line-height: 1.55 !important;
+    word-break: keep-all;
+  }
+
+  /* 3단·4단 탭 메뉴가 '올해 총 / 운'처럼 2줄로 깨지지 않도록 한 줄 정렬 */
+  #fortune-content [role="tablist"],
+  #fortune-content [class*="tabBar__"],
+  #fortune-content [class*="tabs__"],
+  #fortune-content [class*="viewTabs__"] {
+    gap: 4px !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #fortune-content [role="tablist"]::-webkit-scrollbar,
+  #fortune-content [class*="tabBar__"]::-webkit-scrollbar,
+  #fortune-content [class*="tabs__"]::-webkit-scrollbar,
+  #fortune-content [class*="viewTabs__"]::-webkit-scrollbar {
+    display: none;
+  }
+  #fortune-content [role="tab"],
+  #fortune-content [class*="tabBar__"] button,
+  #fortune-content [class*="tabs__"] button,
+  #fortune-content [class*="viewTabs__"] button,
+  #fortune-content [class*="tabBtn__"],
+  #fortune-content [class*="tabButton__"],
+  #fortune-content [class*="tabItem__"] {
+    font-size: 14.5px !important;
+    line-height: 1.3 !important;
+    padding: 10px 8px !important;
+    white-space: nowrap !important;
+    letter-spacing: -0.025em !important;
+  }
+
+  /* 본문 가독성 보조 */
+  #fortune-content main p {
+    word-break: keep-all;
   }
 }

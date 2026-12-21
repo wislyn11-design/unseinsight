@@ -97,56 +97,12 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
   };
 
   return (
-    <div
-      style={{
-        position: "relative",
-        zIndex: 30,
-        borderBottom: "1px solid #e6edf7",
-        backgroundColor: "#ffffff",
-      }}
-      aria-label="볼 사주 선택"
-    >
-      <div
-        style={{
-          marginLeft: "auto",
-          marginRight: "auto",
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: "12px",
-          width: "100%",
-          maxWidth: "1840px",
-          paddingTop: "14px",
-          paddingBottom: "14px",
-          paddingLeft: "clamp(20px, 3vw, 56px)",
-          paddingRight: "clamp(20px, 3vw, 56px)",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: "14px",
-            minWidth: 0,
-            flex: 1,
-            overflowX: "auto",
-            padding: "2px 0",
-          }}
-        >
-          <span
-            style={{
-              flexShrink: 0,
-              fontSize: "18px",
-              fontWeight: 800,
-              letterSpacing: "-0.02em",
-              color: "#4c5e7a",
-            }}
-          >
-            사주 선택
-          </span>
+    <div className="unse-saju-switcher" aria-label="볼 사주 선택">
+      <div className="unse-saju-switcher-inner">
+        <div className="unse-saju-switcher-list-wrap">
+          <span className="unse-saju-switcher-label">사주 선택</span>
           <div
-            style={{ display: "flex", alignItems: "center", gap: "10px" }}
+            className="unse-saju-switcher-tabs"
             role="tablist"
             aria-label="등록된 사주 목록"
           >
@@ -161,38 +117,14 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
                   aria-selected={active}
                   disabled={Boolean(switchingId)}
                   onClick={() => void handleSelect(item)}
+                  className={`unse-saju-pill ${active ? "is-active" : ""}`}
                   style={{
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: "8px",
-                    height: "44px",
-                    padding: "0 18px",
-                    borderRadius: "9999px",
-                    border: active ? "1px solid #2158dc" : "1px solid #dce5f4",
-                    backgroundColor: active ? "#2158dc" : "#f7faff",
-                    color: active ? "#ffffff" : "#1e2f4d",
-                    fontSize: "17.5px",
-                    fontWeight: 700,
                     cursor: switchingId ? "wait" : "pointer",
                     opacity: switchingId && !loadingThis ? 0.55 : 1,
-                    flexShrink: 0,
-                    whiteSpace: "nowrap",
-                    boxShadow: active ? "0 4px 12px rgba(33, 88, 220, 0.22)" : "none",
-                    transition: "all 0.15s ease",
                   }}
                 >
                   <span>{item.profileName}</span>
-                  <span
-                    style={{
-                      borderRadius: "9999px",
-                      padding: "3px 9px",
-                      fontSize: "14px",
-                      fontWeight: 700,
-                      lineHeight: 1.1,
-                      backgroundColor: active ? "rgba(255,255,255,0.22)" : "#e7effd",
-                      color: active ? "#ffffff" : "#355ba8",
-                    }}
-                  >
+                  <span className="unse-saju-pill-badge">
                     {loadingThis ? "전환 중…" : item.relationLabel}
                   </span>
                 </button>
@@ -201,44 +133,163 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
           </div>
         </div>
 
-        <Link
-          href="/fortune/manseryeok"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            height: "44px",
-            padding: "0 18px",
-            borderRadius: "9999px",
-            border: "1px solid #d5e1f4",
-            backgroundColor: "#ffffff",
-            color: "#2b4268",
-            fontSize: "17px",
-            fontWeight: 700,
-            textDecoration: "none",
-            flexShrink: 0,
-            whiteSpace: "nowrap",
-          }}
-        >
-          + 사주 추가 · 관리
+        <Link href="/fortune/manseryeok" className="unse-saju-manage-btn">
+          <span className="hidden md:inline">+ 사주 추가 · 관리</span>
+          <span className="md:hidden">+ 추가</span>
         </Link>
       </div>
       {error && (
-        <p
-          role="alert"
-          style={{
-            margin: "0 auto",
-            paddingBottom: "10px",
-            maxWidth: "1840px",
-            paddingLeft: "clamp(20px, 3vw, 56px)",
-            paddingRight: "clamp(20px, 3vw, 56px)",
-            fontSize: "15.5px",
-            fontWeight: 600,
-            color: "#dc2626",
-          }}
-        >
+        <p role="alert" className="unse-saju-switcher-error">
           {error}
         </p>
       )}
+
+      <style>{`
+        .unse-saju-switcher {
+          position: relative;
+          z-index: 30;
+          border-bottom: 1px solid #e6edf7;
+          background-color: #ffffff;
+        }
+        .unse-saju-switcher-inner {
+          margin-left: auto;
+          margin-right: auto;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 12px;
+          width: 100%;
+          max-width: 1840px;
+          padding: 14px clamp(20px, 3vw, 56px);
+        }
+        .unse-saju-switcher-list-wrap {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          min-width: 0;
+          flex: 1;
+          overflow-x: auto;
+          padding: 2px 0;
+          scrollbar-width: none;
+        }
+        .unse-saju-switcher-list-wrap::-webkit-scrollbar {
+          display: none;
+        }
+        .unse-saju-switcher-label {
+          flex-shrink: 0;
+          font-size: 18px;
+          font-weight: 800;
+          letter-spacing: -0.02em;
+          color: #4c5e7a;
+        }
+        .unse-saju-switcher-tabs {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+        }
+        .unse-saju-pill {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          height: 44px;
+          padding: 0 18px;
+          border-radius: 9999px;
+          border: 1px solid #dce5f4;
+          background-color: #f7faff;
+          color: #1e2f4d;
+          font-size: 17.5px;
+          font-weight: 700;
+          flex-shrink: 0;
+          white-space: nowrap;
+          transition: all 0.15s ease;
+        }
+        .unse-saju-pill.is-active {
+          border-color: #2158dc;
+          background-color: #2158dc;
+          color: #ffffff;
+          box-shadow: 0 4px 12px rgba(33, 88, 220, 0.22);
+        }
+        .unse-saju-pill-badge {
+          border-radius: 9999px;
+          padding: 3px 9px;
+          font-size: 14px;
+          font-weight: 700;
+          line-height: 1.1;
+          background-color: #e7effd;
+          color: #355ba8;
+        }
+        .unse-saju-pill.is-active .unse-saju-pill-badge {
+          background-color: rgba(255, 255, 255, 0.22);
+          color: #ffffff;
+        }
+        .unse-saju-manage-btn {
+          display: inline-flex;
+          align-items: center;
+          height: 44px;
+          padding: 0 18px;
+          border-radius: 9999px;
+          border: 1px solid #d5e1f4;
+          background-color: #ffffff;
+          color: #2b4268;
+          font-size: 17px;
+          font-weight: 700;
+          text-decoration: none;
+          flex-shrink: 0;
+          white-space: nowrap;
+        }
+        .unse-saju-switcher-error {
+          margin: 0 auto;
+          padding: 0 clamp(20px, 3vw, 56px) 10px;
+          max-width: 1840px;
+          font-size: 15.5px;
+          font-weight: 600;
+          color: #dc2626;
+        }
+        @media (max-width: 767px) {
+          .unse-saju-switcher {
+            border-bottom: 0;
+            background-color: transparent;
+          }
+          .unse-saju-switcher-inner {
+            flex-wrap: nowrap;
+            gap: 6px;
+            padding: 0;
+          }
+          .unse-saju-switcher-label {
+            display: none;
+          }
+          .unse-saju-switcher-list-wrap {
+            gap: 6px;
+            padding: 0;
+          }
+          .unse-saju-switcher-tabs {
+            gap: 6px;
+          }
+          .unse-saju-pill {
+            height: 32px;
+            padding: 0 11px;
+            gap: 5px;
+            font-size: 13px;
+          }
+          .unse-saju-pill.is-active {
+            box-shadow: 0 2px 8px rgba(33, 88, 220, 0.18);
+          }
+          .unse-saju-pill-badge {
+            padding: 2px 6px;
+            font-size: 11px;
+          }
+          .unse-saju-manage-btn {
+            height: 32px;
+            padding: 0 10px;
+            font-size: 12.5px;
+          }
+          .unse-saju-switcher-error {
+            padding: 6px 0 0;
+            font-size: 12.5px;
+          }
+        }
+      `}</style>
     </div>
   );
 }
