@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import * as chartStorage from "@/app/lib/saju/chart-storage";
+import SeolhwaVideoStage, { SeolhwaIdleBanner } from "./SeolhwaVideoStage";
 
 type ConcernKey = "tojeong" | "wealth" | "career" | "love" | "saju";
 
@@ -502,103 +503,17 @@ export default function SeolhwaMobileFunnel({
       `}</style>
 
       {step === 1 && (
-        <div className="relative flex min-h-[100dvh] w-full flex-col justify-between overflow-hidden">
-          <img
-            src="/images/mobile/guide-character.png"
-            alt="운세인사이트 안내자 설화"
-            className="seolhwa-breathe pointer-events-none absolute inset-0 h-full w-full object-cover object-[50%_14%]"
-          />
-
-          <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
-            {[
-              { left: "14%", delay: "0s", size: 5 },
-              { left: "34%", delay: "2.1s", size: 4 },
-              { left: "68%", delay: "1.2s", size: 5 },
-              { left: "84%", delay: "3.6s", size: 4 },
-            ].map((flake, idx) => (
-              <span
-                key={idx}
-                className="seolhwa-snow absolute top-6 rounded-full bg-white/80 blur-[0.5px]"
-                style={{
-                  left: flake.left,
-                  width: flake.size,
-                  height: flake.size,
-                  animationDelay: flake.delay,
-                }}
-              />
-            ))}
-          </div>
-
-          <div
-            className="pointer-events-none absolute inset-0"
-            style={{
-              background:
-                "linear-gradient(180deg, rgba(14,27,51,0.48) 0%, rgba(14,27,51,0.06) 24%, rgba(14,27,51,0.12) 48%, rgba(14,27,51,0.88) 73%, #0E1B33 100%)",
-            }}
-          />
-
-          <header className="relative z-10 flex items-center justify-between px-4 pt-4">
-            <Link
-              href="/home"
-              className="inline-flex items-center gap-1 rounded-full bg-black/30 px-3.5 py-2 text-[13px] font-semibold text-white/95 backdrop-blur-md active:bg-black/45"
-            >
-              <span aria-hidden="true">←</span>
-              <span>홈으로</span>
-            </Link>
-            <span className="rounded-full border border-white/25 bg-black/25 px-3 py-1.5 text-[12px] font-bold tracking-tight text-[#F6DFA2] backdrop-blur-md">
-              운세인사이트 · 설화
-            </span>
-          </header>
-
-          <div className="seolhwa-fade-up relative z-10 mx-auto w-full max-w-[480px] px-5 pb-[calc(28px+env(safe-area-inset-bottom))] pt-10">
-            <div className="rounded-2xl border border-white/15 bg-[#122240]/75 px-4 py-3.5 backdrop-blur-md">
-              <div className="flex items-center gap-2">
-                <span className="inline-block h-2 w-2 rounded-full bg-[#F6C84C]" />
-                <span className="text-[12px] font-bold text-[#F6DFA2]">설화의 인사</span>
-              </div>
-              <p className="mt-1.5 text-[14.5px] leading-[1.58] text-white/95">
-                안녕하세요, <strong>설화</strong>예요. 마음 편히 앉으세요.
-                <br />
-                당신의 타고난 기운과 지금 고민을 편안하고 정확하게 짚어드릴게요.
-              </p>
-            </div>
-
-            <h1 className="mt-5 text-[27px] font-extrabold leading-[1.3] tracking-[-0.03em] text-white">
-              당신의 사주,
-              <br />
-              <span className="text-[#F6D273]">편안하고 정확하게</span> 풀어드릴게요
-            </h1>
-
-            <button
-              type="button"
-              onClick={() => setStep(2)}
-              className="mt-5 flex w-full items-center justify-center gap-1.5 rounded-2xl bg-[#F6C84C] px-5 py-4 text-[17px] font-extrabold text-[#10203D] shadow-[0_8px_24px_rgba(246,200,76,0.34)] transition active:scale-[0.98]"
-            >
-              <span>무료 사주 시작하기</span>
-              <span aria-hidden="true">→</span>
-            </button>
-
-            {!currentUser && (
-              <button
-                type="button"
-                onClick={() => onRequireLogin("/home")}
-                className="mt-3 block w-full py-1.5 text-center text-[13.5px] font-medium text-white/75 underline underline-offset-4 active:text-white"
-              >
-                이미 회원이신가요? 바로 로그인하기
-              </button>
-            )}
-          </div>
-        </div>
+        <SeolhwaVideoStage
+          isLoggedIn={Boolean(currentUser)}
+          onStartFunnel={() => setStep(2)}
+          onRequireLogin={() => onRequireLogin("/home")}
+        />
       )}
 
       {step >= 2 && (
         <div className="flex min-h-[100dvh] w-full flex-col bg-[#F7F8FC] text-[#141D2F]">
           <div className="relative h-[220px] w-full shrink-0 overflow-hidden bg-[#132340]">
-            <img
-              src="/images/mobile/guide-character.png"
-              alt="설화"
-              className="seolhwa-breathe h-full w-full object-cover object-[50%_15%]"
-            />
+            <SeolhwaIdleBanner />
             <div
               className="pointer-events-none absolute inset-0"
               style={{
