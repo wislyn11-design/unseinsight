@@ -127,6 +127,8 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
   }, [activeCounselor?.id]);
 
   // 로그인 세션 확인
+  const [mobileConsultTab, setMobileConsultTab] = useState("counselors");
+
   useEffect(() => {
     let active = true;
     const init = async () => {
@@ -719,7 +721,7 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
 
   return (
     <div
-      className="space-y-5"
+      className="w-full min-w-0 max-w-full space-y-4 overflow-x-hidden pb-24 sm:space-y-5 lg:pb-0"
       style={{
         fontFamily: "'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif",
       }}
@@ -778,18 +780,48 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
         </div>
       )}
 
-      {/* ===================== 메인 2단 고객 상담 관리 허브 (만세력 제거, 크고 시원한 UI) ===================== */}
-      <div className="grid items-start gap-6 lg:grid-cols-[460px_minmax(0,1fr)]">
-        {/* ========== 왼쪽 열: 1) 나의 도사님 목록 (입장 →) + 2) 내 상담 내역 (인라인 대화 확인 & 삭제) ========== */}
-        <div className="flex flex-col gap-5">
-          {/* 1. 나의 도사님 목록 (여러 도사님 선택 + 입장 화살표) */}
-          <section className="rounded-[26px] border border-[#dce6f7] bg-white p-5 shadow-[0_12px_32px_rgba(17,31,60,0.06)] sm:p-6">
+      {/* 모바일 전용 2탭 전환 바 (도사님 선택 / 내 상담 내역) */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#dce6f7] bg-[#f4f7fc] p-1 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setMobileConsultTab("counselors")}
+          className={`rounded-xl py-2.5 text-[14.5px] font-extrabold transition ${
+            mobileConsultTab === "counselors"
+              ? "bg-[#111f3c] text-white shadow-xs"
+              : "text-[#526584]"
+          }`}
+        >
+          도사님 선택 ({counselors.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setMobileConsultTab("history")}
+          className={`rounded-xl py-2.5 text-[14.5px] font-extrabold transition ${
+            mobileConsultTab === "history"
+              ? "bg-[#111f3c] text-white shadow-xs"
+              : "text-[#526584]"
+          }`}
+        >
+          내 상담 내역 ({rooms.length})
+        </button>
+      </div>
+
+      {/* ===================== 메인 2단 고객 상담 관리 허브 ===================== */}
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[460px_minmax(0,1fr)] lg:gap-6">
+        {/* ========== 왼쪽 열: 1) 나의 도사님 목록 + 2) 내 상담 내역 ========== */}
+        <div className="flex min-w-0 flex-col gap-5">
+          {/* 1. 나의 도사님 목록 */}
+          <section
+            className={`${
+              mobileConsultTab === "counselors" ? "block" : "hidden lg:block"
+            } min-w-0 rounded-2xl border border-[#dce6f7] bg-white p-4 shadow-[0_12px_32px_rgba(17,31,60,0.06)] sm:rounded-[26px] sm:p-6`}
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-[22px] font-extrabold tracking-tight text-[#111f3c]">
+                <h2 className="text-[19px] font-extrabold tracking-tight text-[#111f3c] sm:text-[22px]">
                   나의 도사님 선택
                 </h2>
-                <p className="mt-0.5 text-[16px] text-[#526584]">
+                <p className="mt-0.5 text-[14px] text-[#526584] sm:text-[16px]">
                   원하시는 도사님의 <strong>입장 →</strong>을 누르면 메신저로 바로 연결됩니다
                 </p>
               </div>
@@ -850,24 +882,24 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
                           setSelectedCounselorId(c.id);
                         }
                       }}
-                      className={`cursor-pointer rounded-2xl border-2 p-4 transition ${
+                      className={`cursor-pointer rounded-2xl border-2 p-3.5 transition sm:p-4 ${
                         isSelected
                           ? "border-[#2158dc] bg-[#f3f7ff] shadow-xs"
                           : "border-[#e5ecf7] bg-white hover:border-[#b9cdec] hover:bg-[#fafcff]"
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex min-w-0 items-center gap-3.5">
-                          <div className="grid h-13 w-13 shrink-0 place-items-center rounded-2xl bg-[#111f3c] font-serif text-[24px] font-black text-[#f4d48c]">
+                      <div className="flex items-center justify-between gap-2.5 sm:gap-3">
+                        <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3.5">
+                          <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#111f3c] font-serif text-[20px] font-black text-[#f4d48c] sm:h-13 sm:w-13 sm:rounded-2xl sm:text-[24px]">
                             {c.hanja}
                           </div>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <strong className="truncate text-[20px] font-extrabold text-[#111f3c]">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                              <strong className="truncate text-[17px] font-extrabold text-[#111f3c] sm:text-[20px]">
                                 {c.name}
                               </strong>
                               <span
-                                className={`rounded-full px-2.5 py-0.5 text-[14px] font-extrabold ${
+                                className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-extrabold sm:px-2.5 sm:text-[14px] ${
                                   c.accepting
                                     ? "bg-[#ecfdf3] text-[#067647] ring-1 ring-[#abefc6]"
                                     : "bg-[#f1f5f9] text-[#475569] ring-1 ring-[#cbd5e1]"
@@ -891,7 +923,7 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
                                 />
                               </button>
                             </div>
-                            <p className="mt-1 truncate text-[16px] text-[#526584]">{c.title}</p>
+                            <p className="mt-0.5 truncate text-[13.5px] text-[#526584] sm:mt-1 sm:text-[16px]">{c.title}</p>
                           </div>
                         </div>
 
@@ -903,7 +935,7 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
                             e.stopPropagation();
                             void handleEnterCounselor(c);
                           }}
-                          className={`inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl px-4 text-[17px] font-extrabold shadow-xs transition disabled:opacity-60 ${
+                          className={`inline-flex h-10 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-3 text-[14.5px] font-extrabold shadow-xs transition disabled:opacity-60 sm:h-11 sm:gap-1.5 sm:px-4 sm:text-[17px] ${
                             isWaitingOrActive
                               ? "bg-[#067647] text-white hover:bg-[#055e38]"
                               : "bg-[#2158dc] text-white hover:bg-[#1843ad]"
@@ -926,14 +958,18 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
             )}
           </section>
 
-          {/* 2. 내 상담 내역 (클릭하면 왼쪽 카드 안에서 지난 대화 바로 열람 + 삭제) */}
-          <section className="rounded-[26px] border border-[#dce6f7] bg-white p-5 shadow-[0_12px_32px_rgba(17,31,60,0.06)] sm:p-6">
+          {/* 2. 내 상담 내역 */}
+          <section
+            className={`${
+              mobileConsultTab === "history" ? "block" : "hidden lg:block"
+            } min-w-0 rounded-2xl border border-[#dce6f7] bg-white p-4 shadow-[0_12px_32px_rgba(17,31,60,0.06)] sm:rounded-[26px] sm:p-6`}
+          >
             <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-[22px] font-extrabold tracking-tight text-[#111f3c]">
+              <div className="min-w-0">
+                <h2 className="text-[19px] font-extrabold tracking-tight text-[#111f3c] sm:text-[22px]">
                   내 상담 내역 ({rooms.length})
                 </h2>
-                <p className="mt-0.5 text-[16px] text-[#526584]">
+                <p className="mt-0.5 text-[14px] text-[#526584] sm:text-[16px]">
                   상담 항목을 누르면 지난 대화 내용이 아래에 펼쳐집니다
                 </p>
               </div>
@@ -989,15 +1025,15 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
                             void handleToggleHistoryRoom(r);
                           }
                         }}
-                        className="cursor-pointer p-4"
+                        className="cursor-pointer p-3.5 sm:p-4"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex min-w-0 items-center gap-2">
-                            <strong className="truncate text-[19px] font-extrabold text-[#111f3c]">
+                          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-2">
+                            <strong className="truncate text-[16.5px] font-extrabold text-[#111f3c] sm:text-[19px]">
                               {r.adviser_name} 도사님
                             </strong>
                             <span
-                              className="shrink-0 rounded-full px-2.5 py-0.5 text-[14px] font-extrabold"
+                              className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-extrabold sm:px-2.5 sm:text-[14px]"
                               style={{
                                 backgroundColor: badge.bg,
                                 color: badge.color,
@@ -1008,17 +1044,17 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
                             </span>
                           </div>
 
-                          <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
                             <button
                               type="button"
                               onClick={(e) => void handleDeleteRoomFromList(e, r)}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-transparent px-2 text-[15px] font-bold text-[#7c8ca3] transition hover:border-[#fecaca] hover:bg-[#fef2f2] hover:text-[#b42318]"
+                              className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-lg border border-transparent px-1.5 text-[13px] font-bold text-[#7c8ca3] transition hover:border-[#fecaca] hover:bg-[#fef2f2] hover:text-[#b42318] sm:px-2 sm:text-[15px]"
                               title="상담 내역 삭제"
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <Trash2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                               <span>삭제</span>
                             </button>
-                            <span className="grid h-8 w-8 place-items-center rounded-lg bg-[#f1f5fb] text-[#475569]">
+                            <span className="grid h-7 w-7 place-items-center rounded-lg bg-[#f1f5fb] text-[#475569] sm:h-8 sm:w-8">
                               {isExpanded ? (
                                 <ChevronUp className="h-4 w-4" />
                               ) : (
@@ -1028,10 +1064,10 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
                           </div>
                         </div>
 
-                        <p className="mt-1.5 line-clamp-1 text-[17px] text-[#475569]">
+                        <p className="mt-1.5 line-clamp-1 text-[14.5px] text-[#475569] sm:text-[17px]">
                           {r.last_message || "상담 대화 보기"}
                         </p>
-                        <div className="mt-1.5 flex items-center justify-between text-[15px] font-semibold text-[#8a99b0]">
+                        <div className="mt-1.5 flex items-center justify-between gap-2 text-[13px] font-semibold text-[#8a99b0] sm:text-[15px]">
                           <span>대화 {Number(r.message_count || 0)}건</span>
                           <span>{formatShortTime(r.last_message_at)}</span>
                         </div>
@@ -1101,7 +1137,13 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
         </div>
 
         {/* ========== 오른쪽 열: 선택한 도사님 상담 신청 · 연결 관리 보드 (시원하고 큰 글씨) ========== */}
-        <section className="rounded-[28px] border border-[#dce6f7] bg-white p-6 shadow-[0_16px_40px_rgba(17,31,60,0.06)] sm:p-9">
+        <section
+          className={`${
+            mobileConsultTab === "counselors" && selectedCounselor
+              ? "block"
+              : "hidden lg:block"
+          } min-w-0 rounded-2xl border border-[#dce6f7] bg-white p-4 shadow-[0_16px_40px_rgba(17,31,60,0.06)] sm:rounded-[28px] sm:p-9`}
+        >
           {!selectedCounselor ? (
             <div className="space-y-7 py-10 text-center">
               <div>
@@ -1260,7 +1302,7 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
                   type="button"
                   disabled={busy}
                   onClick={() => void handleEnterCounselor(selectedCounselor, preMemo)}
-                  className="inline-flex h-[56px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#2158dc] px-7 text-[20px] font-extrabold text-white shadow-[0_10px_24px_rgba(33,88,220,0.28)] transition hover:bg-[#1843ad] disabled:cursor-not-allowed disabled:opacity-60"
+                  className="inline-flex h-[50px] flex-1 items-center justify-center gap-2 rounded-2xl bg-[#2158dc] px-4 text-[16px] font-extrabold text-white shadow-[0_10px_24px_rgba(33,88,220,0.28)] transition hover:bg-[#1843ad] disabled:cursor-not-allowed disabled:opacity-60 sm:h-[56px] sm:px-7 sm:text-[20px]"
                 >
                   <MessageCircle className="h-5 w-5" />
                   <span>

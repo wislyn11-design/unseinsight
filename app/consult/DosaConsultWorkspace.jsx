@@ -190,6 +190,7 @@ export default function DosaConsultWorkspace() {
   const [scope, setScope] = useState("mine");
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchText, setSearchText] = useState("");
+  const [mobileDosaTab, setMobileDosaTab] = useState("list"); // list | detail
 
   // 알림음 & 신규 요청 감지
   const [soundEnabled, setSoundEnabled] = useState(false);
@@ -919,9 +920,9 @@ export default function DosaConsultWorkspace() {
             {missedAlerts.map((alert) => (
               <div
                 key={alert.roomId}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 border-[#fecaca] bg-[#fef2f2] px-5 py-3.5 text-[#991b1b]"
+                className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border-2 border-[#fecaca] bg-[#fef2f2] px-4 py-3 text-[#991b1b] sm:gap-3 sm:px-5 sm:py-3.5"
               >
-                <div className="text-[16px] font-extrabold">
+                <div className="text-[14.5px] font-extrabold sm:text-[16px]">
                   ⚠️ <span>{alert.customerName}</span> 고객님이 상담을 신청했으나 수락 전 끊어졌습니다.
                   {alert.at && (
                     <span className="ml-2 text-[14px] font-semibold text-[#b91c1c]/80">
@@ -935,6 +936,7 @@ export default function DosaConsultWorkspace() {
                     onClick={() => {
                       setSelectedRoomId(alert.roomId);
                       setMemoSavedRoomId("");
+                      setMobileDosaTab("detail");
                     }}
                     className="rounded-xl bg-white px-3 py-1.5 text-[14px] font-bold text-[#991b1b] ring-1 ring-[#fca5a5] hover:bg-[#fee2e2]"
                   >
@@ -1005,12 +1007,49 @@ export default function DosaConsultWorkspace() {
             </Link>
           </div>
         ) : (
-          /* ===================== 고객 허브와 동일한 2단 디자인 (왼쪽 460px / 오른쪽 관리·만세력 보드) ===================== */
-          <div className="grid items-start gap-6 lg:grid-cols-[460px_minmax(0,1fr)]">
-            {/* ========== 왼쪽 열: 1) 상담 신청 고객 리스트 + 2) 선택 고객 지난 대화 기록 ========== */}
-            <div className="flex flex-col gap-5">
+          /* ===================== 도사님 상담 관리실 (모바일 2탭 / PC 2단) ===================== */
+          <div
+            className={`grid w-full min-w-0 max-w-full grid-cols-[minmax(0,1fr)] items-start gap-5 overflow-x-hidden pb-24 lg:grid-cols-[460px_minmax(0,1fr)] lg:gap-6 lg:pb-0 [&>*]:min-w-0 ${
+              mobileDosaTab === "list"
+                ? "max-lg:[&>*:nth-child(3)]:hidden"
+                : "max-lg:[&>*:nth-child(2)]:hidden"
+            }`}
+          >
+            {/* 1번째 자식: 모바일 전용 2탭 전환 바 (PC에서는 숨김) */}
+            <div className="col-span-full grid grid-cols-2 gap-1.5 rounded-2xl border border-[#dce6f7] bg-[#f4f7fc] p-1 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setMobileDosaTab("list")}
+                className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-[14.5px] font-extrabold transition ${
+                  mobileDosaTab === "list"
+                    ? "bg-[#111f3c] text-white shadow-xs"
+                    : "text-[#526584]"
+                }`}
+              >
+                <span>고객 목록 ({counts.all})</span>
+                {counts.waiting > 0 && (
+                  <span className="rounded-full bg-[#ea580c] px-1.5 py-0.5 text-[11px] font-black text-white">
+                    대기 {counts.waiting}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileDosaTab("detail")}
+                className={`truncate rounded-xl px-2 py-2.5 text-[14.5px] font-extrabold transition ${
+                  mobileDosaTab === "detail"
+                    ? "bg-[#111f3c] text-white shadow-xs"
+                    : "text-[#526584]"
+                }`}
+              >
+                {currentRoom ? `${currentRoom.customer_name} 상세·사주` : "고객 상세·사주"}
+              </button>
+            </div>
+
+            {/* 2번째 자식: 왼쪽 열 (상담 신청 고객 리스트 + 지난 대화 기록) */}
+            <div className="flex min-w-0 flex-col gap-5">
               {/* 1. 상담 신청 고객 리스트 */}
-              <section className="rounded-[26px] border border-[#dce6f7] bg-white p-5 shadow-[0_12px_32px_rgba(17,31,60,0.06)] sm:p-6">
+              <section className="min-w-0 rounded-2xl border border-[#dce6f7] bg-white p-4 shadow-[0_12px_32px_rgba(17,31,60,0.06)] sm:rounded-[26px] sm:p-6">
                 <div className="flex items-center justify-between gap-2">
                   <div>
                     <h2 className="text-[22px] font-extrabold tracking-tight text-[#111f3c]">
@@ -1045,7 +1084,7 @@ export default function DosaConsultWorkspace() {
                         key={tab.key}
                         type="button"
                         onClick={() => setStatusFilter(tab.key)}
-                        className={`rounded-lg py-2 text-[15px] font-extrabold transition ${
+                        className={`whitespace-nowrap rounded-lg py-1.5 text-[13px] font-extrabold transition sm:py-2 sm:text-[15px] ${
                           active
                             ? isAlert
                               ? "bg-[#ea580c] text-white"
@@ -1102,6 +1141,7 @@ const badge = isDropped
                           onClick={() => {
                             setSelectedRoomId(item.room_id);
                             setMemoSavedRoomId("");
+                            setMobileDosaTab("detail");
                           }}
                           role="button"
                           tabIndex={0}
@@ -1110,9 +1150,10 @@ const badge = isDropped
                               e.preventDefault();
                               setSelectedRoomId(item.room_id);
                               setMemoSavedRoomId("");
+                              setMobileDosaTab("detail");
                             }
                           }}
-                          className={`cursor-pointer rounded-2xl border-2 p-4 transition ${
+                          className={`cursor-pointer rounded-2xl border-2 p-3.5 transition sm:p-4 ${
                             isSelected
                               ? "border-[#2158dc] bg-[#f3f7ff] shadow-xs"
                               : item.status === "waiting"
@@ -1120,10 +1161,10 @@ const badge = isDropped
                                 : "border-[#e5ecf7] bg-white hover:border-[#b9cdec] hover:bg-[#fafcff]"
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-3">
-                            <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex items-center justify-between gap-2 sm:gap-3">
+                            <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
                               <div
-                                className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-[21px] font-black ${
+                                className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-[18px] font-black sm:h-12 sm:w-12 sm:rounded-2xl sm:text-[21px] ${
                                   item.status === "waiting"
                                     ? "bg-[#ea580c] text-white"
                                     : item.status === "active"
@@ -1133,13 +1174,13 @@ const badge = isDropped
                               >
                                 {initialChar}
                               </div>
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <strong className="truncate text-[19px] font-extrabold text-[#111f3c]">
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                                  <strong className="truncate text-[16.5px] font-extrabold text-[#111f3c] sm:text-[19px]">
                                     {item.customer_name}
                                   </strong>
                                   <span
-                                    className="shrink-0 rounded-full px-2.5 py-0.5 text-[14px] font-extrabold"
+                                    className="shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[12px] font-extrabold sm:px-2.5 sm:text-[14px]"
                                     style={{
                                       backgroundColor: badge.bg,
                                       color: badge.color,
@@ -1149,12 +1190,12 @@ const badge = isDropped
                                     {badge.label}
                                   </span>
                                   {item.has_saju && (
-                                    <span className="shrink-0 rounded-md bg-[#edf3ff] px-2 py-0.5 text-[13px] font-bold text-[#1843ad]">
+                                    <span className="shrink-0 whitespace-nowrap rounded-md bg-[#edf3ff] px-1.5 py-0.5 text-[11.5px] font-bold text-[#1843ad] sm:px-2 sm:text-[13px]">
                                       만세력
                                     </span>
                                   )}
                                 </div>
-                                <p className="mt-1 line-clamp-1 text-[16px] text-[#526584]">
+                                <p className="mt-0.5 line-clamp-1 text-[14px] text-[#526584] sm:mt-1 sm:text-[16px]">
                                   {item.last_message || "사전 고민이 입력되지 않았습니다."}
                                 </p>
                               </div>
@@ -1167,7 +1208,7 @@ const badge = isDropped
                                 e.stopPropagation();
                                 void openMessengerForRoom(item.room_id);
                               }}
-                              className={`inline-flex h-11 shrink-0 items-center gap-1 rounded-xl px-3.5 text-[16px] font-extrabold text-white shadow-xs transition ${
+                              className={`inline-flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-xl px-3 text-[14px] font-extrabold text-white shadow-xs transition sm:h-11 sm:px-3.5 sm:text-[16px] ${
                                 item.status === "waiting"
                                   ? "bg-[#ea580c] hover:bg-[#c2410c]"
                                   : item.status === "active"
@@ -1589,7 +1630,7 @@ const badge = isDropped
                         key={currentRoom.id}
                         fallback={
                           sajuModel?.hasAnyPillar ? (
-                            <div className="mt-5 grid grid-cols-4 gap-2.5">
+                            <div className="mt-4 grid grid-cols-4 gap-1.5 sm:mt-5 sm:gap-2.5">
                               {sajuModel.pillars.map((p) => {
                                 const stem = p.data?.stem;
                                 const branch = p.data?.branch;

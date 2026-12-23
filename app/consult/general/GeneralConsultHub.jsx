@@ -1053,28 +1053,10 @@ export default function GeneralConsultHub() {
             id="counselor-filter-section"
             style={{ ...WIDE_CONTAINER_STYLE, paddingTop: "38px", paddingBottom: "22px" }}
           >
-            <div
-              style={{
-                borderRadius: "24px",
-                border: "1px solid #E2E8F4",
-                backgroundColor: "#FFFFFF",
-                padding: "24px 28px",
-                boxShadow: "0 6px 22px rgba(14,27,51,0.04)",
-              }}
-            >
-              {/* 1줄: 카테고리 칩 + 검색창 */}
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "14px",
-                  paddingBottom: "18px",
-                  borderBottom: "1px solid #EEF2F9",
-                }}
-              >
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
+            <div className="rounded-2xl border border-[#E2E8F4] bg-white p-4 shadow-[0_6px_22px_rgba(14,27,51,0.04)] sm:rounded-[24px] sm:px-7 sm:py-6">
+              {/* 1줄: 카테고리 칩(모바일 1줄 가로 스크롤) + 검색창 */}
+              <div className="flex flex-col gap-3 border-b border-[#EEF2F9] pb-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-3.5 sm:pb-[18px]">
+                <div className="mobile-chip-strip flex w-full flex-nowrap items-center gap-2 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:gap-2.5 sm:overflow-visible sm:pb-0">
                   {CATEGORIES.map((cat) => {
                     const active = category === cat;
                     return (
@@ -1082,16 +1064,12 @@ export default function GeneralConsultHub() {
                         key={cat}
                         type="button"
                         onClick={() => setCategory(cat)}
+                        className="shrink-0 whitespace-nowrap rounded-xl px-3.5 py-2 text-[14px] font-bold transition sm:rounded-[14px] sm:px-5 sm:py-[11px] sm:text-[18px]"
                         style={{
-                          borderRadius: "14px",
-                          padding: "11px 20px",
-                          fontSize: "18px",
-                          fontWeight: 700,
                           cursor: "pointer",
                           border: active ? "1px solid #0E1B33" : "1px solid #DCE3F0",
                           backgroundColor: active ? "#0E1B33" : "#F7F8FC",
                           color: active ? "#FFFFFF" : "#344054",
-                          transition: "all 0.15s ease",
                         }}
                       >
                         {cat}
@@ -1147,8 +1125,8 @@ export default function GeneralConsultHub() {
                   paddingTop: "18px",
                 }}
               >
-                <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "10px" }}>
-                  <span style={{ fontSize: "17.5px", fontWeight: 800, color: "#475467", marginRight: "4px" }}>
+                <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+                  <span className="mr-1 text-[14.5px] font-extrabold text-[#475467] sm:text-[17.5px]">
                     상담 방식
                   </span>
                   {METHODS.map((m) => {
@@ -1158,11 +1136,8 @@ export default function GeneralConsultHub() {
                         key={m.key}
                         type="button"
                         onClick={() => setMethod(m.key)}
+                        className="whitespace-nowrap rounded-xl px-3 py-2 text-[14px] font-bold sm:px-[18px] sm:py-2.5 sm:text-[17px]"
                         style={{
-                          borderRadius: "12px",
-                          padding: "10px 18px",
-                          fontSize: "17px",
-                          fontWeight: 700,
                           cursor: "pointer",
                           border: active ? "1.5px solid #245BC3" : "1px solid #D5DDEA",
                           backgroundColor: active ? "#EDF3FF" : "#FFFFFF",
@@ -1709,20 +1684,13 @@ export default function GeneralConsultHub() {
                             </span>
                           )}
                         </div>
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "baseline",
-                            justifyContent: "space-between",
-                            gap: "8px",
-                          }}
-                        >
-                          <span style={{ fontSize: "16px", fontWeight: 700, color: "#667085" }}>
+                        <div className="flex flex-wrap items-baseline justify-between gap-2">
+                          <span className="text-[14.5px] font-bold text-[#667085] sm:text-[16px]">
                             15분 집중
                           </span>
-                          <span style={{ fontSize: "20px", fontWeight: 800, color: "#0E1B33" }}>
+                          <span className="text-[18px] font-extrabold text-[#0E1B33] sm:text-[20px]">
                             {c.price15.toLocaleString()}원{" "}
-                            <span style={{ fontSize: "14.5px", fontWeight: 600, color: "#667085" }}>
+                            <span className="text-[13px] font-semibold text-[#667085] sm:text-[14.5px]">
                               / 질문 {c.priceLetter.toLocaleString()}원
                             </span>
                           </span>
@@ -1731,44 +1699,20 @@ export default function GeneralConsultHub() {
                     </div>
 
                     {/* 하단 버튼 2개 */}
-                    <div
-                      style={{
-                        marginTop: "22px",
-                        display: "grid",
-                        gridTemplateColumns: "1fr 1fr",
-                        gap: "10px",
-                      }}
-                    >
+                    <div className="mt-5 grid grid-cols-2 gap-2.5">
                       <button
                         type="button"
                         onClick={() => openDetail(c)}
-                        style={{
-                          borderRadius: "14px",
-                          border: "1.5px solid #D5DDEA",
-                          backgroundColor: "#FFFFFF",
-                          color: "#14233E",
-                          padding: "14px 10px",
-                          fontSize: "17px",
-                          fontWeight: 800,
-                          cursor: "pointer",
-                        }}
+                        className="whitespace-nowrap rounded-xl border-[1.5px] border-[#D5DDEA] bg-white px-2.5 py-3 text-[15px] font-extrabold text-[#14233E] sm:rounded-[14px] sm:py-3.5 sm:text-[17px]"
+                        style={{ cursor: "pointer" }}
                       >
                         프로필 · 후기
                       </button>
                       <button
                         type="button"
                         onClick={() => openDetail(c)}
-                        style={{
-                          borderRadius: "14px",
-                          border: "none",
-                          backgroundColor: "#0E1B33",
-                          color: "#FFFFFF",
-                          padding: "14px 10px",
-                          fontSize: "17px",
-                          fontWeight: 800,
-                          cursor: "pointer",
-                          boxShadow: "0 4px 12px rgba(14,27,51,0.16)",
-                        }}
+                        className="whitespace-nowrap rounded-xl border-0 bg-[#0E1B33] px-2.5 py-3 text-[15px] font-extrabold text-white shadow-[0_4px_12px_rgba(14,27,51,0.16)] sm:rounded-[14px] sm:py-3.5 sm:text-[17px]"
+                        style={{ cursor: "pointer" }}
                       >
                         1:1 상담 신청
                       </button>
@@ -1784,8 +1728,8 @@ export default function GeneralConsultHub() {
             style={{
               borderTop: "1px solid #E4E9F4",
               backgroundColor: "#FFFFFF",
-              paddingTop: "68px",
-              paddingBottom: "76px",
+              paddingTop: "56px",
+              paddingBottom: "112px",
             }}
           >
             <div style={WIDE_CONTAINER_STYLE}>

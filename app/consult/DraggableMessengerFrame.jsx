@@ -65,6 +65,15 @@ export default function DraggableMessengerFrame({
 }) {
   const [rect, setRect] = useState(null);
   const [interaction, setInteraction] = useState(null); // null | { mode: 'drag' | 'resize', dir?: string }
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncMobile = () => setIsMobileViewport(window.innerWidth < 768);
+    syncMobile();
+    window.addEventListener("resize", syncMobile);
+    return () => window.removeEventListener("resize", syncMobile);
+  }, []);
 
   const boxRef = useRef(null);
   const startRef = useRef(null);
@@ -179,6 +188,7 @@ export default function DraggableMessengerFrame({
 
   const handleHeaderPointerDown = useCallback(
     (e) => {
+      if (isMobileViewport) return;
       if (e.button !== undefined && e.button !== 0) return;
       if (e.target instanceof Element && e.target.closest("button, a, input, select, textarea")) {
         return;
@@ -187,7 +197,7 @@ export default function DraggableMessengerFrame({
       startRef.current = { ...cur, clientX: e.clientX, clientY: e.clientY };
       setInteraction({ mode: "drag" });
     },
-    [getCurrentRect],
+    [getCurrentRect, isMobileViewport],
   );
 
   const startResize = useCallback(
@@ -203,9 +213,10 @@ export default function DraggableMessengerFrame({
   );
 
   const handleHeaderDoubleClick = useCallback((e) => {
+    if (isMobileViewport) return;
     if (e.target instanceof Element && e.target.closest("button, a")) return;
     setRect(computeDefaultRect());
-  }, []);
+  }, [isMobileViewport]);
 
   if (!open) return null;
 
@@ -214,7 +225,7 @@ export default function DraggableMessengerFrame({
       <button
         type="button"
         onClick={onRestore}
-        className="fixed bottom-5 right-5 z-[9990] flex items-center gap-3 rounded-full border border-[#1e3a73] bg-[#111f3c] px-6 py-4 text-white shadow-[0_14px_34px_rgba(17,31,60,0.34)] transition hover:-translate-y-0.5"
+        className="fixed bottom-20 right-4 z-[9990] flex items-center gap-2.5 rounded-full border border-[#1e3a73] bg-[#111f3c] px-4 py-3 text-white shadow-[0_14px_34px_rgba(17,31,60,0.34)] transition hover:-translate-y-0.5 sm:bottom-5 sm:right-5 sm:gap-3 sm:px-6 sm:py-4"
       >
         <span
           className={`h-3.5 w-3.5 rounded-full ${
@@ -225,25 +236,31 @@ export default function DraggableMessengerFrame({
                 : "bg-[#94a3b8]"
           }`}
         />
-        <span className="text-[17px] font-extrabold">{pillLabel}</span>
+        <span className="text-[14.5px] font-extrabold sm:text-[17px]">{pillLabel}</span>
       </button>
     );
   }
 
-  const frameStyle = rect
+  const frameStyle = isMobileViewport
     ? {
-        left: `${rect.x}px`,
-        top: `${rect.y}px`,
-        width: `${rect.width}px`,
-        height: `${rect.height}px`,
+        inset: 0,
+        width: "100vw",
+        height: "100dvh",
       }
-    : {
-        left: "50%",
-        top: "50%",
-        transform: "translate(-50%, -50%)",
-        width: "min(460px, calc(100vw - 24px))",
-        height: "min(760px, 90dvh)",
-      };
+    : rect
+      ? {
+          left: `${rect.x}px`,
+          top: `${rect.y}px`,
+          width: `${rect.width}px`,
+          height: `${rect.height}px`,
+        }
+      : {
+          left: "50%",
+          top: "50%",
+          transform: "translate(-50%, -50%)",
+          width: "min(460px, calc(100vw - 24px))",
+          height: "min(760px, 90dvh)",
+        };
 
   return (
     <div
@@ -251,11 +268,14 @@ export default function DraggableMessengerFrame({
       role="dialog"
       aria-label={ariaLabel}
       style={frameStyle}
-      className={`fixed z-[9990] flex flex-col overflow-hidden rounded-[26px] border border-[#b9cce6] bg-white shadow-[0_28px_72px_rgba(15,23,42,0.38)] ${
-        interaction ? "ring-2 ring-[#2158dc]/50" : ""
-      }`}
+      className={`fixed z-[9990] flex flex-col overflow-hidden bg-white ${
+        isMobileViewport
+          ? "rounded-none border-0 shadow-none"
+          : "rounded-[26px] border border-[#b9cce6] shadow-[0_28px_72px_rgba(15,23,42,0.38)]"
+      } ${interaction && !isMobileViewport ? "ring-2 ring-[#2158dc]/50" : ""}`}
     >
-      {/* 8방향 자유 리사이즈 핸들 (테두리 4면 + 모서리 4곳) */}
+      {/* 8방향 자유 리사이즈 핸들 (데스크톱 전용) */}
+      {!isMobileViewport && (<>
       <div
         onPointerDown={startResize("n")}
         className="absolute inset-x-3 top-0 z-30 h-2 cursor-ns-resize"
@@ -314,18 +334,24 @@ export default function DraggableMessengerFrame({
         </svg>
       </div>
 
-      {/* 드래그 가능한 상단 헤더 (더블클릭 시 위치·크기 초기화) */}
+      </>)}
+
+      {/* 상단 헤더 (데스크톱 드래그 · 모바일 풀스크린 고정) */}
       <div
         onPointerDown={handleHeaderPointerDown}
         onDoubleClick={handleHeaderDoubleClick}
-        title="마우스로 끌어서 이동 · 테두리/모서리로 크기 조절 · 더블클릭 시 가운데 초기화"
-        className={`flex select-none items-center justify-between gap-2 bg-[#111f3c] px-4 py-3.5 text-white ${
-          interaction?.mode === "drag" ? "cursor-grabbing" : "cursor-grab"
+        title={isMobileViewport ? undefined : "마우스로 끌어서 이동 · 테두리/모서리로 크기 조절 · 더블클릭 시 가운데 초기화"}
+        className={`flex select-none items-center justify-between gap-2 bg-[#111f3c] px-3.5 py-3 text-white sm:px-4 sm:py-3.5 ${
+          isMobileViewport
+            ? "cursor-default"
+            : interaction?.mode === "drag"
+              ? "cursor-grabbing"
+              : "cursor-grab"
         }`}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <GripHorizontal
-            className="h-4 w-4 shrink-0 text-white/45"
+            className="hidden h-4 w-4 shrink-0 text-white/45 sm:block"
             aria-hidden="true"
           />
           <div className="min-w-0 flex-1">{headerLeft}</div>
