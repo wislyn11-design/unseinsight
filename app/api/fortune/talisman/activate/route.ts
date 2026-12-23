@@ -36,6 +36,38 @@ export async function POST(request: Request) {
     const cautionDetail = String(body?.cautionDetail || "").trim().slice(0, 400);
     const sajuSummary = String(body?.sajuSummary || "").trim().slice(0, 400);
 
+    // 0. AI 생성 비용 낭비 및 결제 우회 차단: 관리자 또는 결제 완료(paid) 주문인지 사전 검증
+    const { data: adminRow } = await supabase
+      .from("consult_admins")
+      .select("user_id")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    const isAdmin = Boolean(adminRow);
+
+    if (!isAdmin) {
+      if (!orderId) {
+        return Response.json(
+          { success: false, error: "결제 완료된 주문 번호가 필요합니다." },
+          { status: 400 },
+        );
+      }
+
+      const { data: paidOrder } = await supabase
+        .from("talisman_orders")
+        .select("id, status")
+        .eq("id", orderId)
+        .eq("user_id", user.id)
+        .eq("status", "paid")
+        .maybeSingle();
+
+      if (!paidOrder) {
+        return Response.json(
+          { success: false, error: "결제가 완료되지 않았거나 유효하지 않은 주문입니다." },
+          { status: 403 },
+        );
+      }
+    }
+
     // 동일 orderId로 이미 발급된 부적이 있으면 중복 발급 방지 후 기존 부적 반환
     if (orderId) {
       const { data: existing } = await supabase
@@ -88,38 +120,8 @@ export async function POST(request: Request) {
       previousMetaphors,
     });
 
-    // 1. living_talismans 마스터 저장
-    const { data: talisman, error: insertError } = await supabase
-      .from("living_talismans")
-      .insert({
-        user_id: user.id,
-        order_id: orderId,
-        saju_chart_id: sajuChartId,
-        recipient_name: recipientName,
-        month_id: monthId,
-        hanja,
-        theme,
-        caution_title: cautionTitle,
-        caution_detail: cautionDetail,
-        saju_summary: sajuSummary,
-        start_date: startDate,
-        end_date: endDate,
-        status: "active",
-        ai_status: generated.aiStatus,
-        ai_model: generated.aiModel,
-        ai_error: generated.aiError || null,
-      })
-      .select("id")
-      .single();
-
-    if (insertError || !talisman?.id) {
-      throw new Error(insertError?.message || "살아있는 부적 생성에 실패했습니다.");
-    }
-
-    // 2. 30일 처방 문구 일괄 저장
+    // 결제 검증 + 마스터·30일 처방 일괄 저장 (SECURITY DEFINER RPC)
     const prescriptionRows = generated.items.map((item) => ({
-      talisman_id: talisman.id,
-      user_id: user.id,
       day_number: item.dayNumber,
       target_date: item.targetDate,
       iljin: item.iljin,
@@ -128,18 +130,32 @@ export async function POST(request: Request) {
       metaphor_tag: item.metaphorTag,
     }));
 
-    const { error: presError } = await supabase
-      .from("living_talisman_prescriptions")
-      .insert(prescriptionRows);
+    const { data: talismanId, error: rpcError } = await supabase.rpc("activate_living_talisman", {
+      p_order_id: orderId,
+      p_saju_chart_id: sajuChartId,
+      p_recipient_name: recipientName,
+      p_month_id: monthId,
+      p_hanja: hanja,
+      p_theme: theme,
+      p_caution_title: cautionTitle,
+      p_caution_detail: cautionDetail,
+      p_saju_summary: sajuSummary,
+      p_start_date: startDate,
+      p_end_date: endDate,
+      p_ai_status: generated.aiStatus,
+      p_ai_model: generated.aiModel || null,
+      p_ai_error: generated.aiError || null,
+      p_prescriptions: prescriptionRows,
+    });
 
-    if (presError) {
-      throw new Error(presError.message);
+    if (rpcError || !talismanId) {
+      throw new Error(rpcError?.message || "살아있는 부적 생성에 실패했습니다.");
     }
 
     return Response.json({
       success: true,
-      talismanId: talisman.id,
-      url: `/fortune/talisman/${talisman.id}`,
+      talismanId,
+      url: `/fortune/talisman/${talismanId}`,
       aiStatus: generated.aiStatus,
     });
   } catch (error) {

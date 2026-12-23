@@ -1,2 +1,5 @@
-import Consult from "../Consult";
-export default function Page(){return <Consult view="customer" channel="general"/>;}
+import GeneralConsultHub from "./GeneralConsultHub";
+
+export default function Page() {
+  return <GeneralConsultHub />;
+}

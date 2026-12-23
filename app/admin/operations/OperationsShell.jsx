@@ -20,6 +20,7 @@ const MAX_SIDEBAR_WIDTH = 560;
 const CORE_MENU = [
   { key: "overview", label: "운영 현황", href: "/admin/operations", icon: "overview" },
   { key: "members", label: "회원 관리", href: "/admin/operations/members", icon: "members" },
+  { key: "advisers", label: "도사님 관리", href: "/admin/operations/members?tab=advisers", icon: "spark" },
   { key: "consult", label: "상담 관리", href: "/admin/operations/consult", icon: "consult" },
   { key: "stats", label: "서비스 통계", href: "/admin/operations/stats", icon: "overview" },
 ];

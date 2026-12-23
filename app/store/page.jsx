@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { SiteHeader } from "@/app/components/layout/site-header";
+import FortuneSidebar from "@/app/components/fortune/FortuneSidebar";
 import { notifyWalletUpdated } from "@/app/lib/billing/wallet-client";
 
 const CATEGORIES = [
@@ -282,6 +283,7 @@ const WIDE_CONTAINER_STYLE = {
 };
 
 export default function TalismanBoutiqueStorePage() {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [theme, setTheme] = useState("A"); // A: 미드나잇 로열 & 골드 | B: 모던 한지 & 딥에메랄드
   const [currentUser, setCurrentUser] = useState(null);
 
@@ -726,10 +728,64 @@ export default function TalismanBoutiqueStorePage() {
         <SiteHeader onUserChange={setCurrentUser} />
       </div>
 
+      {/* 모바일 전용 운세 메뉴 열기 바 (768px 미만에서만 표시) */}
+      <div className="unse-store-mobile-menu-bar">
+        <button
+          type="button"
+          onClick={() => setSidebarOpen(true)}
+          aria-label="운세 메뉴 펼치기"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            height: "34px",
+            borderRadius: "9999px",
+            border: "1px solid #dce4f0",
+            backgroundColor: "#f7f9fc",
+            padding: "0 14px",
+            fontSize: "14px",
+            fontWeight: 700,
+            color: "#1e2f4d",
+            cursor: "pointer",
+          }}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+          <span>운세 메뉴</span>
+        </button>
+        <span style={{ fontSize: "13.5px", fontWeight: 600, color: "#667085" }}>
+          사주·재물·토정비결 바로가기
+        </span>
+      </div>
+
       <div
-        className="unse-store-root min-h-screen antialiased transition-colors duration-300"
-        style={rootThemeStyle}
+        className={`unse-store-shell ${sidebarOpen ? "is-sidebar-open" : ""}`}
+        style={{ backgroundColor: THEME_VARS[theme]["--page-bg"] }}
       >
+        <FortuneSidebar
+          open={sidebarOpen}
+          onClose={() => setSidebarOpen(false)}
+          onToggle={() => setSidebarOpen((prev) => !prev)}
+          mode="sticky"
+        />
+
+        <div
+          className="unse-store-root min-h-screen min-w-0 flex-1 antialiased transition-colors duration-300"
+          style={rootThemeStyle}
+        >
         {/* 2. FULL-WIDTH BOUTIQUE HERO BANNER (쿠팡 수준의 광폭 1840px · 큼직한 가독성) */}
         <section
           id="top"
@@ -900,7 +956,7 @@ export default function TalismanBoutiqueStorePage() {
 
             {/* 오른쪽 히어로 비주얼 쇼케이스 (5 cols: 9:16 기울어진 부적 + 스마트폰 잠금화면) */}
             <div className="relative flex items-center justify-center lg:col-span-5">
-              <div className="relative flex items-center justify-center py-4">
+              <div className="unse-store-hero-showcase relative flex items-center justify-center py-4">
                 {/* 부적 뒤 따뜻한 금빛 아우라 */}
                 <div
                   className="pointer-events-none absolute h-[500px] w-[500px] rounded-full blur-3xl"
@@ -1223,7 +1279,7 @@ export default function TalismanBoutiqueStorePage() {
           )}
 
           {loading ? (
-            <div className="grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="unse-store-product-grid grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {[1, 2, 3, 4].map((n) => (
                 <div
                   key={n}
@@ -1261,7 +1317,7 @@ export default function TalismanBoutiqueStorePage() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            <div className="unse-store-product-grid grid grid-cols-1 gap-7 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {filteredProducts.map((p) => {
                 const catKey = getPrimaryCategoryKey(p);
                 const backdrop = CARD_BACKDROPS[catKey] || CARD_BACKDROPS.default;
@@ -2218,10 +2274,48 @@ export default function TalismanBoutiqueStorePage() {
             {toastMsg}
           </div>
         )}
+        </div>
       </div>
 
       {/* 표준 style 태그 사용 (Next.js 16 App Router + Turbopack에서 100% 적용 보장) */}
       <style>{`
+        /* 상단 공통 헤더를 스크롤 시 상단에 고정해 왼쪽 사이드바와 빈틈없이 연결 */
+        .unse-store-header-wrap {
+          position: sticky;
+          top: 0;
+          z-index: 40;
+        }
+        .unse-store-mobile-menu-bar {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          border-bottom: 1px solid #e6edf7;
+          background-color: #ffffff;
+          padding: 8px 16px;
+        }
+        @media (min-width: 768px) {
+          .unse-store-mobile-menu-bar {
+            display: none;
+          }
+        }
+        .unse-store-shell {
+          display: flex;
+          align-items: flex-start;
+          width: 100%;
+          min-width: 0;
+        }
+        @media (min-width: 1280px) and (max-width: 1759px) {
+          .unse-store-shell.is-sidebar-open .unse-store-product-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+        }
+        @media (min-width: 1024px) and (max-width: 1560px) {
+          .unse-store-shell.is-sidebar-open .unse-store-hero-showcase {
+            transform: scale(0.84);
+            transform-origin: center center;
+          }
+        }
+
         /* 상단 공통 헤더 내부 폭도 쇼핑몰 본문(1840px)에 맞춰 시원하게 확장 */
         .unse-store-header-wrap header > div {
           max-width: 1840px !important;

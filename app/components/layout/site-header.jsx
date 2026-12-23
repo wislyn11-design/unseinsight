@@ -18,11 +18,12 @@ const navigation = [
   { label: "만세력", href: "/fortune/manseryeok" },
   { label: "운세 캘린더", href: "/fortune/calendar" },
   { label: "소원함", href: "/fortune/wish-box" },
+  { label: "1:1 상담", href: "/consult/general" },
   { label: "쇼핑몰", href: "/store" },
 ]
 
 /**
- * @param {{ onUserChange?: (user: any) => void }} [props]
+- @param {{ onUserChange?: (user: any) => void }} [props]
  */
 export function SiteHeader({ onUserChange } = {}) {
   const pathname = usePathname()
@@ -55,7 +56,9 @@ export function SiteHeader({ onUserChange } = {}) {
           sessionStorage.removeItem("unseinsight:free-reading-form:v1")
           sessionStorage.removeItem("unseinsight:free-reading-chat:v1")
         } catch { /* 저장소 접근 실패 무시 */ }
-        if (pathname === "/fortune/oracle" || pathname.startsWith("/fortune/oracle/")) {
+        if (typeof window !== "undefined") {
+          window.location.replace("/home")
+        } else {
           router.replace("/home")
         }
       }
@@ -124,7 +127,7 @@ export function SiteHeader({ onUserChange } = {}) {
             display: "flex",
             alignItems: "center",
             justifyContent: "space-between",
-            gap: "24px",
+            gap: "20px",
             width: "100%",
             maxWidth: "1840px",
             height: "100px",
@@ -132,32 +135,34 @@ export function SiteHeader({ onUserChange } = {}) {
             paddingRight: "clamp(20px, 3vw, 56px)",
           }}
         >
-          {/* 운세인사이트 메인 로고 이미지 (public/brand/unseinsight-starlight.png) */}
-          <Link
-            href="/home"
-            aria-label="운세인사이트 메인으로"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              flexShrink: 0,
-              textDecoration: "none",
-            }}
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src="/brand/unseinsight-starlight.png"
-              width={321}
-              height={88}
-              alt="운세인사이트"
-              className="unse-brand-logo-img"
+          {/* 운세인사이트 메인 로고 이미지 + 원 3개 비밀 심볼 */}
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+            <Link
+              href="/home"
+              aria-label="운세인사이트 메인으로"
               style={{
-                display: "block",
-                height: "58px",
-                width: "auto",
-                objectFit: "contain",
+                display: "inline-flex",
+                alignItems: "center",
+                flexShrink: 0,
+                textDecoration: "none",
               }}
-            />
-          </Link>
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/unseinsight-starlight.png"
+                width={321}
+                height={88}
+                alt="운세인사이트"
+                className="unse-brand-logo-img"
+                style={{
+                  display: "block",
+                  height: "58px",
+                  width: "auto",
+                  objectFit: "contain",
+                }}
+              />
+            </Link>
+          </div>
 
           {/* 가운데 주요 메뉴 — 왼쪽 대메뉴와 동일한 25px 볼드 */}
           <nav className="unse-top-nav" aria-label="주요 서비스">
@@ -247,13 +252,13 @@ export function SiteHeader({ onUserChange } = {}) {
         .unse-top-nav {
           display: none;
           align-items: center;
-          gap: clamp(24px, 3vw, 56px);
+          gap: clamp(18px, 2.3vw, 46px);
         }
         .unse-top-nav-link {
           position: relative;
           white-space: nowrap;
           padding: 10px 4px;
-          font-size: clamp(20px, 1.8vw, 25px);
+          font-size: clamp(19px, 1.65vw, 25px);
           font-weight: 700;
           letter-spacing: -0.02em;
           color: #1f2e4b;

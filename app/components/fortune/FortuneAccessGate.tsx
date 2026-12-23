@@ -35,7 +35,7 @@ export default function FortuneAccessGate({ children }: FortuneAccessGateProps) 
   const pathname = usePathname();
   const router = useRouter();
   const guarded = useMemo(() => isGuardedRoute(pathname), [pathname]);
-  const [status, setStatus] = useState<"checking" | "ready" | "error">(
+  const [status, setStatus] = useState<"checking" | "ready" | "auth_required" | "error">(
     guarded ? "checking" : "ready",
   );
   const [retryCount, setRetryCount] = useState(0);
@@ -55,46 +55,72 @@ export default function FortuneAccessGate({ children }: FortuneAccessGateProps) 
 
     const checkSaju = async () => {
       try {
-        // 접근 여부는 브라우저 캐시가 아닌 현재 로그인 계정의 DB로 판단합니다.
-        // 공통 로더의 캐시 삭제 이벤트가 다시 접근 검사를 실행하지 않도록 직접 조회합니다.
         const response = await fetch("/api/saju-charts", {
           cache: "no-store",
           signal: controller.signal,
         });
         if (controller.signal.aborted) return;
+
         if (response.status === 401) {
-          // 비회원은 사주 입력부터 시작합니다. 그 외 조회 실패와 구분합니다.
-          const guestInputRoutes = ["/fortune/today", "/fortune/saju", "/fortune/wealth", "/fortune/children"];
-          if (guestInputRoutes.some((route) => pathname === route || pathname.startsWith(`${route}/`))) {
+          const guestInputRoutes = [
+            "/fortune/today",
+            "/fortune/saju",
+            "/fortune/wealth",
+            "/fortune/children",
+          ];
+          if (
+            guestInputRoutes.some(
+              (route) => pathname === route || pathname.startsWith(`${route}/`),
+            )
+          ) {
             router.replace(`/saju/input?next=${encodeURIComponent(pathname)}`);
             return;
           }
-          throw new Error("로그인 상태를 확인하지 못했습니다. 메인에서 로그인한 뒤 다시 이용해 주세요.");
+          // 오류를 던지지 않고 로그인 안내 팝업 상태로 전환
+          setStatus("auth_required");
+          return;
         }
-        if (!response.ok) throw new Error("저장된 사주를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.");
+
+        if (!response.ok) {
+          throw new Error("저장된 사주를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.");
+        }
         const data = await response.json();
         if (controller.signal.aborted) return;
-        if (data?.success !== true) throw new Error("저장된 사주 조회에 실패했습니다. 다시 확인해 주세요.");
+        if (data?.success !== true) {
+          throw new Error("저장된 사주 조회에 실패했습니다. 다시 확인해 주세요.");
+        }
 
-        // 조회에 성공했고 명시적으로 빈 결과일 때만 입력창으로 이동합니다.
         if (data.entry === null) {
           const next = encodeURIComponent(pathname);
           router.replace(`/saju/input?next=${next}`);
           return;
         }
+
         const entry = data.entry as StoredSajuChart | undefined;
-        if (!entry?.chartId || !entry.birthProfileId ||
-            !entry.chart?.year?.gan || !entry.chart?.year?.ji ||
-            !entry.chart?.month?.gan || !entry.chart?.month?.ji ||
-            !entry.chart?.day?.gan || !entry.chart?.day?.ji) {
+        if (
+          !entry?.chartId ||
+          !entry.birthProfileId ||
+          !entry.chart?.year?.gan ||
+          !entry.chart?.year?.ji ||
+          !entry.chart?.month?.gan ||
+          !entry.chart?.month?.ji ||
+          !entry.chart?.day?.gan ||
+          !entry.chart?.day?.ji
+        ) {
           throw new Error("저장된 사주 응답을 확인하지 못했습니다. 다시 확인해 주세요.");
         }
-        // 저장소를 사용할 수 없어도 DB에서 확인한 회원의 접근은 허용합니다.
-        try { saveActiveSajuChart(entry); } catch { /* 다음 페이지에서 DB 재조회 */ }
+
+        try {
+          saveActiveSajuChart(entry);
+        } catch {
+          /* 다음 페이지에서 DB 재조회 */
+        }
         setStatus("ready");
       } catch (error) {
         if (controller.signal.aborted) return;
-        setErrorMessage(error instanceof Error ? error.message : "잠시 후 다시 확인해 주세요.");
+        setErrorMessage(
+          error instanceof Error ? error.message : "잠시 후 다시 확인해 주세요.",
+        );
         console.error("활성 사주 확인 오류:", error);
         setStatus("error");
       }
@@ -121,6 +147,54 @@ export default function FortuneAccessGate({ children }: FortuneAccessGateProps) 
   }, [guarded, pathname]);
 
   if (!guarded || (checkedPath === pathname && status === "ready")) return children;
+
+  if (checkedPath === pathname && status === "auth_required") {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="fortune-login-modal-title"
+        className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E1B33]/55 px-5 backdrop-blur-sm"
+      >
+        <div className="w-full max-w-sm rounded-3xl border border-[#dce5f5] bg-white px-7 py-8 text-center shadow-2xl">
+          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF4FF] text-[22px]">
+            🔒
+          </div>
+          <h2
+            id="fortune-login-modal-title"
+            className="text-[19px] font-extrabold text-[#172444]"
+          >
+            로그인이 필요합니다
+          </h2>
+          <p className="mt-2.5 text-[15px] leading-relaxed text-[#5B677E]">
+            로그인 후 다시 이용해 주세요.
+          </p>
+          <div className="mt-6 flex flex-col gap-2.5">
+            <button
+              type="button"
+              onClick={() => router.replace("/home")}
+              className="w-full rounded-xl bg-[#2e63df] px-5 py-3.5 text-[15px] font-bold text-white shadow-sm transition active:scale-[0.98]"
+            >
+              메인에서 로그인하기
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined" && window.history.length > 1) {
+                  router.back();
+                } else {
+                  router.replace("/home");
+                }
+              }}
+              className="w-full rounded-xl border border-[#ccd8ee] bg-white px-5 py-3 text-[14px] font-semibold text-[#475467] transition active:bg-[#F8FAFC]"
+            >
+              이전으로 돌아가기
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (checkedPath === pathname && status === "error") {
     return (

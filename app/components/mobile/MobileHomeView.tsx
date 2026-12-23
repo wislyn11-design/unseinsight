@@ -287,13 +287,16 @@ export default function MobileHomeView() {
     <div className="min-h-screen bg-white text-[#141D2F]">
       {/* 모바일 상단 앱 헤더 (공식 로고 연결: /brand/unseinsight-starlight.png) */}
       <header className="sticky top-0 z-30 flex h-[56px] items-center justify-between border-b border-[#F0F2F6] bg-white/95 px-4 backdrop-blur-md">
-        <Link href="/home" className="flex items-center" aria-label="운세인사이트 홈">
-          <img
-            src="/brand/unseinsight-starlight.png"
-            alt="운세인사이트"
-            className="h-[32px] w-auto object-contain mix-blend-multiply"
-          />
-        </Link>
+        <div className="flex items-center gap-1">
+          <Link href="/home" className="flex items-center" aria-label="운세인사이트 홈">
+            <img
+              src="/brand/unseinsight-starlight.png"
+              alt="운세인사이트"
+              className="h-[32px] w-auto object-contain mix-blend-multiply"
+            />
+          </Link>
+          
+        </div>
         <div className="flex items-center gap-1.5">
           <Link
             href="/fortune/talisman"
@@ -406,6 +409,34 @@ export default function MobileHomeView() {
                 </Link>
               ))}
             </div>
+          </section>
+
+          {/* 도사님과 1:1 맞춤 상담 전용 와이드 배너 */}
+          <section className="mt-5" aria-label="도사님과 1:1 상담">
+            <Link
+              href="/consult/general"
+              className="relative flex items-center justify-between gap-3 overflow-hidden rounded-[20px] bg-gradient-to-r from-[#0E1B33] via-[#15284B] to-[#1E3560] px-4 py-4 text-white shadow-[0_8px_22px_rgba(14,27,51,0.16)] transition active:scale-[0.99]"
+            >
+              <div
+                className="pointer-events-none absolute -top-10 -right-8 h-28 w-28 rounded-full opacity-30 blur-2xl"
+                style={{ background: "radial-gradient(circle, #F6C84C 0%, transparent 70%)" }}
+              />
+              <div className="relative z-10 min-w-0">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#F4D992]/35 bg-[#F4D992]/15 px-2.5 py-0.5 text-[10.5px] font-bold text-[#F4D992]">
+                  1:1 프리미엄 상담
+                </span>
+                <h3 className="mt-1.5 text-[16.5px] font-extrabold tracking-[-0.02em] text-white">
+                  도사님과 1:1 맞춤 상담
+                </h3>
+                <p className="mt-0.5 truncate text-[12.5px] text-white/75">
+                  내 만세력을 보며 고민을 깊이 풀어드려요
+                </p>
+              </div>
+              <span className="relative z-10 inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F6C84C] px-3.5 py-2 text-[12.5px] font-extrabold text-[#10203D] shadow-sm">
+                <span>상담하기</span>
+                <span aria-hidden="true">→</span>
+              </span>
+            </Link>
           </section>
 
           <hr className="my-5 border-0 border-t border-[#F0F2F6]" />

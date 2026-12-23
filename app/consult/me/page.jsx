@@ -1,2 +1,5 @@
-import Consult from "../Consult";
-export default function Page(){ return <Consult view="me"/>; }
+import DosaConsultWorkspace from "../DosaConsultWorkspace";
+
+export default function Page() {
+  return <DosaConsultWorkspace />;
+}

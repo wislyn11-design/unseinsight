@@ -25,7 +25,7 @@ import {
   type PointerEvent,
   type ReactNode,
 } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Menu } from "lucide-react";
+import { ChevronDown, Menu } from "lucide-react";
 
 type IconName =
   | "sun"
@@ -150,7 +150,6 @@ const MENUS: MenuItem[] = [
   { label: "궁합", href: COMPATIBILITY_PATH, icon: "people" },
   { label: "직업운", href: "/fortune/career", icon: "briefcase" },
   { label: "토정비결", href: TOJEONG_2027_PATH, icon: "book" },
-  { label: "1:1 운세상담", href: "/consult/general", icon: "consult" },
 ];
 
 const CHILDREN_SUBMENUS = [
@@ -296,9 +295,9 @@ function collapsedItemStyle(active: boolean, disabled = false): CSSProperties {
     marginRight: "auto",
     display: "grid",
     placeItems: "center",
-    width: "60px",
-    height: "60px",
-    borderRadius: "18px",
+    width: "52px",
+    height: "52px",
+    borderRadius: "15px",
     border: active ? "1px solid #cdddf9" : "1px solid transparent",
     backgroundColor: active ? "#ebf2ff" : "transparent",
     color: active ? "#2158dc" : disabled ? "#a5b1c4" : "#3a4d6d",
@@ -340,6 +339,31 @@ const CHEVRON_BTN_STYLE: CSSProperties = {
   cursor: "pointer",
   flexShrink: 0,
 };
+
+function RailToggleIcon({ open }: { open: boolean }) {
+  return (
+    <svg
+      width={22}
+      height={22}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      style={{ width: 22, height: 22, display: "block" }}
+    >
+      <rect x="3" y="4" width="18" height="16" rx="3.2" />
+      <line x1="9" y1="4" x2="9" y2="20" />
+      {open ? (
+        <path d="m16 9.5-2.5 2.5L16 14.5" />
+      ) : (
+        <path d="m13.5 9.5 2.5 2.5-2.5 2.5" />
+      )}
+    </svg>
+  );
+}
 
 function SidebarScrollArea({
   children,
@@ -674,33 +698,34 @@ function SidebarBody({
         display: "flex",
         flexDirection: "column",
         minHeight: "100%",
-        backgroundColor: "#ffffff",
-        paddingTop: "26px",
+        backgroundColor: open ? "#ffffff" : "#f8fafd",
+        paddingTop: "20px",
         paddingBottom: "96px",
-        paddingRight: open ? "12px" : "4px",
-        paddingLeft: open ? "0px" : "4px",
+        paddingRight: open ? "14px" : "8px",
+        paddingLeft: open ? "18px" : "8px",
+        transition: "background-color 0.2s ease, padding 0.2s ease",
       }}
     >
-      {/* 상단 '메뉴' 헤더 + 접기/펼치기 화살표 */}
+      {/* 상단 '메뉴' 헤더 + 제미나이 스타일 접기/펼치기 버튼 */}
       <div
         style={{
-          marginBottom: "22px",
+          marginBottom: open ? "20px" : "18px",
           display: "flex",
-          height: "50px",
+          height: "48px",
           alignItems: "center",
           justifyContent: open ? "space-between" : "center",
-          paddingLeft: open ? "12px" : 0,
+          paddingLeft: open ? "8px" : 0,
           paddingRight: open ? "4px" : 0,
         }}
       >
         {open && (
           <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "#132240" }}>
             <Menu
-              size={26}
-              style={{ width: 26, height: 26, color: "#2158dc", flexShrink: 0 }}
+              size={25}
+              style={{ width: 25, height: 25, color: "#2158dc", flexShrink: 0 }}
               aria-hidden="true"
             />
-            <span style={{ fontSize: "26px", fontWeight: 800, letterSpacing: "-0.025em" }}>
+            <span style={{ fontSize: "25px", fontWeight: 800, letterSpacing: "-0.025em" }}>
               메뉴
             </span>
           </div>
@@ -709,28 +734,26 @@ function SidebarBody({
           type="button"
           onClick={onToggle}
           className="unse-sidebar-toggle"
+          title={open ? "운세 메뉴 접기" : "운세 메뉴 펼치기"}
           style={{
             display: "grid",
             placeItems: "center",
-            width: "44px",
-            height: "44px",
-            borderRadius: "12px",
-            border: "1px solid #dce5f4",
-            backgroundColor: "#ffffff",
-            color: "#4f6282",
+            width: open ? "44px" : "48px",
+            height: open ? "44px" : "48px",
+            borderRadius: "14px",
+            border: open ? "1px solid #dce5f4" : "1px solid transparent",
+            backgroundColor: open ? "#ffffff" : "transparent",
+            color: "#3a4d6d",
             cursor: "pointer",
             flexShrink: 0,
-            boxShadow: "0 2px 8px rgba(24, 45, 84, 0.06)",
+            boxShadow: open ? "0 2px 8px rgba(24, 45, 84, 0.06)" : "none",
+            transition: "all 0.16s ease",
           }}
           aria-label={open ? "운세 메뉴 접기" : "운세 메뉴 펼치기"}
           aria-expanded={open}
           aria-controls="fortune-sidebar"
         >
-          {open ? (
-            <ChevronLeft size={22} style={{ width: 22, height: 22 }} aria-hidden="true" />
-          ) : (
-            <ChevronRight size={22} style={{ width: 22, height: 22 }} aria-hidden="true" />
-          )}
+          <RailToggleIcon open={open} />
         </button>
       </div>
 
@@ -760,7 +783,7 @@ function SidebarBody({
                   className="unse-sb-collapsed"
                   style={collapsedItemStyle(tojeongActive)}
                 >
-                  <ServiceIcon name={menu.icon} size={28} />
+                  <ServiceIcon name={menu.icon} size={24} />
                 </Link>
               );
             }
@@ -898,7 +921,7 @@ function SidebarBody({
                   className="unse-sb-collapsed"
                   style={collapsedItemStyle(todayActive)}
                 >
-                  <ServiceIcon name={menu.icon} size={28} />
+                  <ServiceIcon name={menu.icon} size={24} />
                 </Link>
               );
             }
@@ -1027,7 +1050,7 @@ function SidebarBody({
                   className="unse-sb-collapsed"
                   style={collapsedItemStyle(sajuActive)}
                 >
-                  <ServiceIcon name={menu.icon} size={28} />
+                  <ServiceIcon name={menu.icon} size={24} />
                 </Link>
               );
             }
@@ -1194,7 +1217,7 @@ function SidebarBody({
                   className="unse-sb-collapsed"
                   style={collapsedItemStyle(wealthActive)}
                 >
-                  <ServiceIcon name={menu.icon} size={28} />
+                  <ServiceIcon name={menu.icon} size={24} />
                 </Link>
               );
             }
@@ -1306,7 +1329,7 @@ function SidebarBody({
                   className="unse-sb-collapsed"
                   style={collapsedItemStyle(childrenActive)}
                 >
-                  <ServiceIcon name={menu.icon} size={28} />
+                  <ServiceIcon name={menu.icon} size={24} />
                 </Link>
               );
             }
@@ -1437,7 +1460,7 @@ function SidebarBody({
                   className="unse-sb-collapsed"
                   style={collapsedItemStyle(compatibilityActive)}
                 >
-                  <ServiceIcon name={menu.icon} size={28} />
+                  <ServiceIcon name={menu.icon} size={24} />
                 </Link>
               );
             }
@@ -1544,7 +1567,7 @@ function SidebarBody({
                   className="unse-sb-collapsed"
                   style={collapsedItemStyle(careerActive)}
                 >
-                  <ServiceIcon name={menu.icon} size={28} />
+                  <ServiceIcon name={menu.icon} size={24} />
                 </Link>
               );
             }
@@ -1645,7 +1668,7 @@ function SidebarBody({
                   aria-label={`${menu.label} (준비 중)`}
                   style={collapsedItemStyle(false, true)}
                 >
-                  <ServiceIcon name={menu.icon} size={28} />
+                  <ServiceIcon name={menu.icon} size={24} />
                 </button>
               );
             }
@@ -1710,7 +1733,7 @@ function SidebarBody({
                 className="unse-sb-collapsed"
                 style={collapsedItemStyle(active)}
               >
-                <ServiceIcon name={menu.icon} size={28} />
+                <ServiceIcon name={menu.icon} size={24} />
               </Link>
             );
           }
@@ -1743,14 +1766,16 @@ type FortuneSidebarProps = {
   open: boolean;
   onClose: () => void;
   onToggle: () => void;
+  mode?: "fill" | "sticky";
 };
 
 export default function FortuneSidebar({
   open,
   onClose,
   onToggle,
+  mode = "fill",
 }: FortuneSidebarProps) {
-  const sidebarWidth = open ? "368px" : "84px";
+  const sidebarWidth = open ? "368px" : "72px";
 
   useEffect(() => {
     if (window.matchMedia("(max-width: 767px)").matches && open) onClose();
@@ -1772,22 +1797,25 @@ export default function FortuneSidebar({
     <>
       <aside
         id="fortune-sidebar"
-        className="unse-desktop-sidebar"
+        className={`unse-desktop-sidebar ${mode === "sticky" ? "is-sticky-mode" : "is-fill-mode"}`}
         style={{
-          position: "sticky",
-          top: 0,
-          height: "calc(100dvh - 186px)",
           flexShrink: 0,
-          alignSelf: "flex-start",
+          alignSelf: mode === "sticky" ? "flex-start" : "stretch",
           overflow: "hidden",
-          backgroundColor: "#ffffff",
+          backgroundColor: open ? "#ffffff" : "#f8fafd",
+          borderRight: "1px solid #e6edf7",
+          boxShadow: open ? "4px 0 24px rgba(17, 31, 60, 0.045)" : "none",
           width: sidebarWidth,
-          transition: "width 0.2s ease",
+          transition:
+            "width 0.22s cubic-bezier(0.2, 0, 0, 1), background-color 0.2s ease, box-shadow 0.2s ease",
         }}
       >
         <SidebarScrollArea
           className="h-full"
-          style={{ width: sidebarWidth, transition: "width 0.2s ease" }}
+          style={{
+            width: sidebarWidth,
+            transition: "width 0.22s cubic-bezier(0.2, 0, 0, 1)",
+          }}
         >
           <SidebarBody open={open} onToggle={onToggle} />
         </SidebarScrollArea>
@@ -1859,6 +1887,22 @@ export default function FortuneSidebar({
         .unse-desktop-sidebar {
           display: none;
         }
+        .unse-desktop-sidebar.is-fill-mode {
+          position: relative;
+          height: 100%;
+        }
+        .unse-desktop-sidebar.is-sticky-mode {
+          position: sticky;
+          top: 75px;
+          height: calc(100dvh - 75px);
+          z-index: 30;
+        }
+        @media (min-width: 1024px) {
+          .unse-desktop-sidebar.is-sticky-mode {
+            top: 101px;
+            height: calc(100dvh - 101px);
+          }
+        }
         .unse-mobile-sidebar-backdrop {
           position: fixed;
           inset: 0;
@@ -1885,12 +1929,12 @@ export default function FortuneSidebar({
           color: #2158dc !important;
         }
         .unse-sb-collapsed:hover {
-          background-color: #eef4ff !important;
+          background-color: #eaf2ff !important;
           color: #2158dc !important;
         }
         .unse-sidebar-toggle:hover {
           border-color: #2158dc !important;
-          background-color: #eff4ff !important;
+          background-color: #eaf2ff !important;
           color: #2158dc !important;
         }
         .fortune-sidebar-scroll {

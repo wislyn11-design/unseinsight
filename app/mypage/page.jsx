@@ -108,6 +108,79 @@ export default function MyPage() {
   const [downloadingId, setDownloadingId] = useState("");
   const [loggingOut, setLoggingOut] = useState(false);
 
+  // 회원 탈퇴 신청 상태
+  const [withdrawalInfo, setWithdrawalInfo] = useState(null);
+  const [withdrawalFormOpen, setWithdrawalFormOpen] = useState(false);
+  const [withdrawalReason, setWithdrawalReason] = useState("");
+  const [withdrawalAgreed, setWithdrawalAgreed] = useState(false);
+  const [withdrawalBusy, setWithdrawalBusy] = useState(false);
+
+  const loadWithdrawalStatus = useCallback(async () => {
+    try {
+      const supabase = createClient();
+      const { data, error: wErr } = await supabase.rpc("member_get_withdrawal_status");
+      if (wErr) return;
+      const row = Array.isArray(data) ? data[0] : data;
+      setWithdrawalInfo(row || null);
+    } catch {
+      // 탈퇴 신청 테이블 미적용 시 무시
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authState === "authed") {
+      void loadWithdrawalStatus();
+    } else {
+      setWithdrawalInfo(null);
+    }
+  }, [authState, loadWithdrawalStatus]);
+
+  const handleRequestWithdrawal = async (event) => {
+    event.preventDefault();
+    if (withdrawalBusy) return;
+    if (!withdrawalAgreed) {
+      setError("탈퇴 안내 사항 동의에 체크해 주세요.");
+      return;
+    }
+    setWithdrawalBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const supabase = createClient();
+      const { error: reqErr } = await supabase.rpc("member_request_withdrawal", {
+        p_reason: withdrawalReason.trim(),
+      });
+      if (reqErr) throw reqErr;
+      setNotice("회원 탈퇴 신청이 접수되었습니다. 관리자 확인 후 처리됩니다.");
+      setWithdrawalFormOpen(false);
+      setWithdrawalReason("");
+      setWithdrawalAgreed(false);
+      await loadWithdrawalStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "탈퇴 신청 처리 중 오류가 발생했습니다.");
+    } finally {
+      setWithdrawalBusy(false);
+    }
+  };
+
+  const handleCancelWithdrawal = async () => {
+    if (withdrawalBusy) return;
+    setWithdrawalBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const supabase = createClient();
+      const { error: cancelErr } = await supabase.rpc("member_cancel_withdrawal");
+      if (cancelErr) throw cancelErr;
+      setNotice("회원 탈퇴 신청을 취소했습니다.");
+      await loadWithdrawalStatus();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "탈퇴 신청 취소에 실패했습니다.");
+    } finally {
+      setWithdrawalBusy(false);
+    }
+  };
+
   // 왼쪽 사이드바 메뉴 상태
   const [activeMenu, setActiveMenu] = useState("wallet");
   const [openGroups, setOpenGroups] = useState({ talisman: true, activity: true });
@@ -587,7 +660,7 @@ export default function MyPage() {
                 </button>
               </nav>
 
-              <div className="mt-4 border-t border-[#e8eef7] pt-3">
+              <div className="mt-4 space-y-2 border-t border-[#e8eef7] pt-3">
                 <button
                   type="button"
                   disabled={loggingOut}
@@ -595,6 +668,16 @@ export default function MyPage() {
                   className="w-full rounded-xl border border-[#d6e0ef] bg-white py-2.5 text-[14px] font-bold text-[#52627a] transition hover:bg-[#f6f8fc] disabled:opacity-50"
                 >
                   {loggingOut ? "로그아웃 중…" : "로그아웃"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    selectMenu("support");
+                    setWithdrawalFormOpen(true);
+                  }}
+                  className="w-full rounded-lg py-1.5 text-center text-[12.5px] font-semibold text-[#7a8aa6] transition hover:text-[#b42318] hover:underline"
+                >
+                  {withdrawalInfo?.status === "pending" ? "회원 탈퇴 신청 대기 중" : "회원 탈퇴 신청"}
                 </button>
               </div>
             </aside>
@@ -1407,6 +1490,123 @@ export default function MyPage() {
                         </Link>
                       </div>
                     </div>
+                  </div>
+
+                  {/* 회원 탈퇴 신청 (관리자 확인 후 승인 처리) */}
+                  <div className="mt-5 rounded-2xl border border-[#f2d6dc] bg-[#fff9fa] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h2 className="text-[16.5px] font-extrabold text-[#8f1d38]">
+                          회원 탈퇴 신청
+                        </h2>
+                        <p className="mt-1 text-[14px] leading-6 text-[#5c4c52]">
+                          진행 중인 1:1 상담·미정산 환불 내역을 관리자가 확인한 뒤 영업일 기준 1~3일 이내 탈퇴 처리됩니다.
+                        </p>
+                      </div>
+                      {withdrawalInfo?.status === "pending" ? (
+                        <span className="rounded-full border border-[#fed7aa] bg-[#fff7ed] px-3 py-1 text-[13px] font-extrabold text-[#c2410c]">
+                          탈퇴 확인 대기 중
+                        </span>
+                      ) : !withdrawalFormOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => setWithdrawalFormOpen(true)}
+                          className="min-h-10 rounded-xl border border-[#eab6c2] bg-white px-4 text-[14px] font-extrabold text-[#8f1d38] transition hover:bg-[#fdeef2]"
+                        >
+                          탈퇴 신청하기
+                        </button>
+                      ) : null}
+                    </div>
+
+                    {withdrawalInfo?.status === "pending" ? (
+                      <div className="mt-4 rounded-xl border border-[#fed7aa] bg-white p-4">
+                        <p className="text-[14.5px] font-bold text-[#9a3412]">
+                          탈퇴 신청이 접수되어 관리자 확인을 기다리고 있습니다.
+                        </p>
+                        <p className="mt-1 text-[13.5px] text-[#52627a]">
+                          신청일시: {formatDate(withdrawalInfo.requested_at)}
+                          {withdrawalInfo.reason ? ` · 사유: ${withdrawalInfo.reason}` : ""}
+                        </p>
+                        <div className="mt-3">
+                          <button
+                            type="button"
+                            disabled={withdrawalBusy}
+                            onClick={() => void handleCancelWithdrawal()}
+                            className="min-h-9 rounded-xl border border-[#cdd8ea] bg-white px-4 text-[13.5px] font-bold text-[#344054] transition hover:bg-[#f6f8fc] disabled:opacity-50"
+                          >
+                            {withdrawalBusy ? "취소 중…" : "탈퇴 신청 취소하기"}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {withdrawalInfo?.status === "rejected" && (
+                          <div className="mt-3 rounded-xl border border-[#dce5f2] bg-white px-4 py-3 text-[13.5px] text-[#45556e]">
+                            <strong className="text-[#10203e]">이전 탈퇴 신청 반려 안내:</strong>{" "}
+                            {withdrawalInfo.admin_note || "진행 중인 내역 확인이 필요하여 반려되었습니다."}
+                          </div>
+                        )}
+
+                        {withdrawalFormOpen && (
+                          <form onSubmit={handleRequestWithdrawal} className="mt-4 space-y-3 border-t border-[#f2d6dc] pt-4">
+                            <ul className="list-disc space-y-1 pl-5 text-[13.5px] leading-6 text-[#5c4c52]">
+                              <li>관리자 승인 시 계정이 비활성화되어 재로그인이 차단됩니다.</li>
+                              <li>저장된 사주·풀이 기록과 미사용 보너스 쿠폰은 탈퇴 처리 후 복구할 수 없습니다.</li>
+                              <li>관련 법령에 따라 결제·상담 이력은 정해진 기간 동안 안전하게 보관됩니다.</li>
+                            </ul>
+
+                            <div>
+                              <label
+                                htmlFor="mypage-withdrawal-reason"
+                                className="mb-1 block text-[13.5px] font-bold text-[#25344d]"
+                              >
+                                탈퇴 사유 (선택)
+                              </label>
+                              <textarea
+                                id="mypage-withdrawal-reason"
+                                rows={2}
+                                maxLength={500}
+                                value={withdrawalReason}
+                                onChange={(e) => setWithdrawalReason(e.target.value)}
+                                placeholder="불편하셨던 점이나 탈퇴 사유를 남겨주시면 서비스 개선에 참고하겠습니다."
+                                className="w-full rounded-xl border border-[#e3cdd2] bg-white px-3.5 py-2.5 text-[14.5px] text-[#10203e] outline-none focus:border-[#8f1d38]"
+                              />
+                            </div>
+
+                            <label className="flex cursor-pointer items-center gap-2 text-[14px] font-bold text-[#25344d]">
+                              <input
+                                type="checkbox"
+                                checked={withdrawalAgreed}
+                                onChange={(e) => setWithdrawalAgreed(e.target.checked)}
+                                className="h-4 w-4 rounded accent-[#8f1d38]"
+                              />
+                              <span>위 안내 사항을 모두 확인했으며 회원 탈퇴를 신청합니다.</span>
+                            </label>
+
+                            <div className="flex flex-wrap gap-2 pt-1">
+                              <button
+                                type="submit"
+                                disabled={withdrawalBusy}
+                                className="min-h-10 rounded-xl bg-[#b42318] px-5 text-[14px] font-extrabold text-white transition hover:bg-[#912018] disabled:opacity-50"
+                              >
+                                {withdrawalBusy ? "신청 중…" : "탈퇴 신청 접수"}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={withdrawalBusy}
+                                onClick={() => {
+                                  setWithdrawalFormOpen(false);
+                                  setWithdrawalAgreed(false);
+                                }}
+                                className="min-h-10 rounded-xl border border-[#cdd8ea] bg-white px-4 text-[14px] font-bold text-[#52627a] hover:bg-[#f6f8fc]"
+                              >
+                                닫기
+                              </button>
+                            </div>
+                          </form>
+                        )}
+                      </>
+                    )}
                   </div>
                 </section>
               )}
