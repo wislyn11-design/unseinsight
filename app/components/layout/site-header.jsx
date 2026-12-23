@@ -339,6 +339,41 @@ export function SiteHeader({ onUserChange } = {}) {
           body { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
           body:has(#fortune-content) { padding-bottom: 0; }
         }
+        @media (max-width: 767px) {
+          .unse-site-header-inner {
+            height: 56px !important;
+            padding-left: 16px !important;
+            padding-right: 16px !important;
+            gap: 8px !important;
+          }
+          .unse-brand-logo-img {
+            height: 32px !important;
+          }
+          .unse-wallet-pill {
+            height: 36px !important;
+            padding: 0 12px !important;
+            font-size: 13.5px !important;
+          }
+          .mobile-header-auth > button,
+          .mobile-header-auth > div > button {
+            min-height: 36px !important;
+            padding-left: 10px !important;
+            padding-right: 10px !important;
+            font-size: 14px !important;
+          }
+          .unse-auth-dropdown {
+            position: fixed !important;
+            top: 62px !important;
+            right: 12px !important;
+            left: auto !important;
+            width: min(296px, calc(100vw - 24px)) !important;
+            max-width: calc(100vw - 24px) !important;
+            max-height: calc(100dvh - 148px) !important;
+            overflow-y: auto !important;
+            transform: none !important;
+            z-index: 9995 !important;
+          }
+        }
       `}</style>
     </>
   )

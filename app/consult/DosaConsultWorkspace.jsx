@@ -1841,62 +1841,64 @@ const badge = isDropped
           ) : null
         }
       >
-        {/* A) 대기중 상태: 고객 상담 신청 도착 -> 도사님 수락 대기 화면 */}
+        {/* A) 대기중 상태: 본문 스크롤 + 하단 수락 버튼 항상 고정 */}
         {messengerStatus === "waiting" ? (
-          <div className="flex flex-1 flex-col justify-between bg-[#e6eef8] p-6">
-            <div className="my-auto flex flex-col items-center text-center">
-              <div className="relative grid h-24 w-24 place-items-center">
-                <span className="absolute inset-0 animate-ping rounded-full bg-[#ea580c]/25" />
-                <span className="relative grid h-20 w-20 place-items-center rounded-full bg-[#111f3c] text-[32px] font-black text-[#f4d48c] shadow-md">
-                  {String(messengerRoom?.customer_name || "고").slice(0, 1)}
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#e6eef8]">
+            <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5">
+              <div className="flex flex-col items-center text-center">
+                <div className="relative grid h-16 w-16 place-items-center sm:h-20 sm:w-20">
+                  <span className="absolute inset-0 animate-ping rounded-full bg-[#ea580c]/25" />
+                  <span className="relative grid h-14 w-14 place-items-center rounded-full bg-[#111f3c] text-[24px] font-black text-[#f4d48c] shadow-md sm:h-16 sm:w-16 sm:text-[28px]">
+                    {String(messengerRoom?.customer_name || "고").slice(0, 1)}
+                  </span>
+                </div>
+
+                <span className="mt-3 rounded-full border border-[#fed7aa] bg-[#fff7ed] px-3 py-0.5 text-[13px] font-extrabold text-[#c2410c]">
+                  신규 1:1 상담 신청 도착
                 </span>
+                <h3 className="mt-2 text-[20px] font-black text-[#111f3c] sm:text-[22px]">
+                  {messengerRoom?.customer_name}님이 상담을 신청했습니다
+                </h3>
+                <p className="mt-1.5 text-[14.5px] leading-relaxed text-[#475569] sm:text-[15.5px]">
+                  아래 <strong>수락</strong> 버튼을 누르시면 고객님의 메신저가 즉시 열리며
+                  <br />
+                  실시간 1:1 대화가 시작됩니다.
+                </p>
+
+                {/* 만세력 요약 1줄 */}
+                {messengerSajuModel?.hasAnyPillar && (
+                  <div className="mt-3 w-full rounded-2xl border border-[#c7dafc] bg-white px-4 py-2.5 text-left">
+                    <p className="text-[12.5px] font-extrabold text-[#1843ad]">고객 만세력 요약</p>
+                    <p className="mt-0.5 text-[14.5px] font-bold text-[#111f3c]">
+                      {messengerSajuModel.metaLine}
+                    </p>
+                    <p className="mt-0.5 text-[13.5px] font-semibold text-[#8c2d45]">
+                      {messengerSajuModel.dayMasterLabel} · {messengerSajuModel.dominantText}
+                    </p>
+                  </div>
+                )}
+
+                {/* 고객 사전 고민 / 미리 보낸 메시지 */}
+                {(messengerRoom?.customer_memo || messengerMessages.length > 0) && (
+                  <div className="mt-2.5 w-full rounded-2xl border border-[#fed7aa] bg-[#fffaf5] px-4 py-2.5 text-left">
+                    <p className="text-[12.5px] font-extrabold text-[#c2410c]">고객이 남긴 고민</p>
+                    <p className="mt-0.5 line-clamp-3 text-[14.5px] font-semibold leading-relaxed text-[#7c2d12]">
+                      “
+                      {messengerMessages[messengerMessages.length - 1]?.body ||
+                        messengerRoom?.customer_memo}
+                      ”
+                    </p>
+                  </div>
+                )}
               </div>
-
-              <span className="mt-4 rounded-full border border-[#fed7aa] bg-[#fff7ed] px-3.5 py-1 text-[15px] font-extrabold text-[#c2410c]">
-                신규 1:1 상담 신청 도착
-              </span>
-              <h3 className="mt-3 text-[24px] font-black text-[#111f3c]">
-                {messengerRoom?.customer_name}님이 상담을 신청했습니다
-              </h3>
-              <p className="mt-2 text-[17px] leading-relaxed text-[#475569]">
-                아래 <strong>수락</strong> 버튼을 누르시면 고객님의 메신저가 즉시 열리며
-                <br />
-                실시간 1:1 대화가 시작됩니다.
-              </p>
-
-              {/* 만세력 요약 1줄 */}
-              {messengerSajuModel?.hasAnyPillar && (
-                <div className="mt-4 w-full rounded-2xl border border-[#c7dafc] bg-white px-4 py-3 text-left">
-                  <p className="text-[14px] font-extrabold text-[#1843ad]">고객 만세력 요약</p>
-                  <p className="mt-0.5 text-[16px] font-bold text-[#111f3c]">
-                    {messengerSajuModel.metaLine}
-                  </p>
-                  <p className="mt-0.5 text-[15px] font-semibold text-[#8c2d45]">
-                    {messengerSajuModel.dayMasterLabel} · {messengerSajuModel.dominantText}
-                  </p>
-                </div>
-              )}
-
-              {/* 고객 사전 고민 / 미리 보낸 메시지 */}
-              {(messengerRoom?.customer_memo || messengerMessages.length > 0) && (
-                <div className="mt-3 w-full rounded-2xl border border-[#fed7aa] bg-[#fffaf5] px-4 py-3 text-left">
-                  <p className="text-[14px] font-extrabold text-[#c2410c]">고객이 남긴 고민</p>
-                  <p className="mt-1 line-clamp-3 text-[16px] font-semibold leading-relaxed text-[#7c2d12]">
-                    “
-                    {messengerMessages[messengerMessages.length - 1]?.body ||
-                      messengerRoom?.customer_memo}
-                    ”
-                  </p>
-                </div>
-              )}
             </div>
 
-            <div className="space-y-2.5 pt-4">
+            <div className="shrink-0 space-y-2 border-t border-[#cfdcf0] bg-white px-5 py-3.5 shadow-[0_-6px_16px_rgba(17,31,60,0.06)] sm:px-6">
               <button
                 type="button"
                 disabled={actionBusy}
                 onClick={() => void runDosaAction(messengerRoom.id, "accept")}
-                className="inline-flex h-[54px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2158dc] text-[19px] font-extrabold text-white shadow-[0_10px_24px_rgba(33,88,220,0.3)] transition hover:bg-[#1843ad] disabled:opacity-60"
+                className="inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-2xl bg-[#2158dc] text-[17.5px] font-extrabold text-white shadow-[0_8px_20px_rgba(33,88,220,0.32)] transition hover:bg-[#1843ad] disabled:opacity-60"
               >
                 <CheckCircle2 className="h-5 w-5" />
                 <span>{actionBusy ? "연결 중..." : "수락하고 실시간 상담 시작"}</span>
@@ -1904,7 +1906,7 @@ const badge = isDropped
               <button
                 type="button"
                 onClick={handleCloseMessenger}
-                className="h-11 w-full rounded-xl border border-[#cbd5e1] bg-white/90 text-[16px] font-bold text-[#475569] hover:bg-white"
+                className="h-10 w-full rounded-xl border border-[#cbd5e1] bg-[#f8fafd] text-[14.5px] font-bold text-[#475569] hover:bg-white"
               >
                 잠시 닫고 만세력 먼저 보기
               </button>
