@@ -120,7 +120,7 @@ export default function VipMoonPortal({
   // DragonHero 배너의 poster.webp에서 보름달 실제 좌표를 계산해 어떤 해상도에서도 정확히 일치
   useEffect(() => {
     const el = anchorRef.current;
-    const section = el?.closest("section");
+    const section = el?.parentElement || anchorRef.current?.closest("section");
     if (!section) return;
 
     const recalc = () => {
@@ -158,10 +158,18 @@ export default function VipMoonPortal({
       const cy = offY + v * renH;
       const size = Math.max(116, Math.min(190, Math.round(dU * renW * 1.35)));
 
+      const isCompact = boxW < 520;
+      const finalSize = isCompact ? Math.max(96, Math.min(116, Math.round(boxH * 0.56))) : size;
+      const clampedLeft = isCompact
+        ? Math.max(boxW - 56, Math.min(boxW - 22, Math.round(cx)))
+        : Math.max(36, Math.min(boxW - 36, Math.round(cx)));
+      const clampedTop = isCompact
+        ? Math.max(24, Math.min(Math.round(boxH * 0.42), Math.round(cy)))
+        : Math.max(Math.round(finalSize * 0.35), Math.min(boxH - 36, Math.round(cy)));
       setMoonBox({
-        left: `${Math.max(36, Math.min(boxW - 36, Math.round(cx)))}px`,
-        top: `${Math.max(Math.round(size * 0.35), Math.min(boxH - 36, Math.round(cy)))}px`,
-        size,
+        left: `${clampedLeft}px`,
+        top: `${clampedTop}px`,
+        size: finalSize,
       });
     };
 
@@ -843,6 +851,7 @@ export default function VipMoonPortal({
           cursor: "default",
           userSelect: "none",
           WebkitTapHighlightColor: "transparent",
+          touchAction: "manipulation",
         }}
       />
 

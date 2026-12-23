@@ -1,4 +1,5 @@
 "use client";
+import VipMoonPortal from "@/app/consult/VipMoonPortal";
 
 import Link from "next/link";
 import { type ReactNode, useEffect, useState } from "react";
@@ -354,6 +355,7 @@ export default function MobileHomeView() {
           >
             <source src="/brand/dragon-hero/loop.mp4" type="video/mp4" />
           </video>
+          <VipMoonPortal />
           <div
             className="pointer-events-none absolute inset-0"
             style={{
