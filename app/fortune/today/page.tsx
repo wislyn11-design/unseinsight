@@ -44,6 +44,7 @@ type DailyInsight = {
   headline?: string;
   scene?: string;
   reason?: string;
+  basis?: string;
   caution?: string;
   prescription?: string;
   doActions?: string[];
@@ -497,6 +498,7 @@ export default function TodayFortunePage() {
   // 아코디언 및 명리 근거 열림 상태
   const [openFortuneSections, setOpenFortuneSections] = useState<SectionKey[]>(["overall"]);
   const [openReasons, setOpenReasons] = useState<SectionKey[]>([]);
+  const [goodBasisOpen, setGoodBasisOpen] = useState(false);
   const [flashSectionKey, setFlashSectionKey] = useState<SectionKey | null>(null);
 
   // 오늘 일정 점보기 상태
@@ -752,6 +754,7 @@ export default function TodayFortunePage() {
     if (!selectedDate) return;
     setOpenFortuneSections(["overall"]);
     setOpenReasons([]);
+    setGoodBasisOpen(false);
     const controller = new AbortController();
     void loadFortune(selectedDate, controller.signal);
     return () => controller.abort();
@@ -807,11 +810,33 @@ export default function TodayFortunePage() {
     [analyzedPlanText],
   );
 
-  const moveToTodayView = (id: TodayContentView) => {
+  const scrollToTabsTop = useCallback((forceScroll = false) => {
+    const runScroll = () => {
+      const target = document.getElementById("today-content-tabs");
+      const scrollBox = document.getElementById("fortune-content");
+      if (target) {
+        const rect = target.getBoundingClientRect();
+        if (forceScroll || rect.top < 0 || rect.top > window.innerHeight * 0.45) {
+          target.scrollIntoView({ behavior: "auto", block: "start" });
+        }
+      } else if (scrollBox && scrollBox.scrollHeight > scrollBox.clientHeight) {
+        scrollBox.scrollTop = 0;
+      } else {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+    };
+    requestAnimationFrame(() => {
+      requestAnimationFrame(runScroll);
+    });
+    window.setTimeout(runScroll, 80);
+  }, []);
+
+  const moveToTodayView = (id: TodayContentView, forceScrollTop = false) => {
     if (!TODAY_CONTENT_TABS.some((item) => item.id === id && !item.disabled)) return;
     setActiveTodayView(id);
     window.history.replaceState(null, "", `/fortune/today#${id}`);
     window.dispatchEvent(new Event("hashchange"));
+    scrollToTabsTop(forceScrollTop);
   };
 
   const showPreviousMonth = () => setSelectedDate((date) => shiftMonth(date, -1));
@@ -1048,6 +1073,11 @@ export default function TodayFortunePage() {
     fortune?.dailyInsight?.reason ||
     fortune?.overall?.detail?.flow ||
     "오늘 강점이 살아나는 영역에 먼저 집중해 보세요.";
+  const goodBasisText = (
+    fortune?.dailyInsight?.basis ||
+    fortune?.overall?.detail?.reason ||
+    ""
+  ).trim();
   const goodDoList =
     fortune?.dailyInsight?.doActions && fortune.dailyInsight.doActions.length > 0
       ? fortune.dailyInsight.doActions
@@ -1236,7 +1266,7 @@ export default function TodayFortunePage() {
             {/* 메인 탭 바 */}
             <nav
               id="today-content-tabs"
-              className="mb-4 scroll-mt-24 overflow-x-auto border-b border-[#e5ebf4] bg-white sm:mb-6"
+              className="mb-4 scroll-mt-[72px] overflow-x-auto border-b border-[#e5ebf4] bg-white sm:mb-6 sm:scroll-mt-[110px]"
               aria-label="오늘의 나침반 세부 메뉴"
             >
               <div
@@ -1369,6 +1399,27 @@ export default function TodayFortunePage() {
                       </ul>
                     </div>
                   )}
+                  {goodBasisText && (
+                    <div className="mt-3 sm:mt-4">
+                      <button
+                        type="button"
+                        onClick={() => setGoodBasisOpen((prev) => !prev)}
+                        aria-expanded={goodBasisOpen}
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#a7f3d0] bg-white px-2.5 text-[12px] font-bold text-[#0e7c53] transition hover:bg-[#ecfdf5] sm:h-auto sm:px-3 sm:py-1.5 sm:text-[13px]"
+                      >
+                        <ScrollBookIcon className="h-3.5 w-3.5" />
+                        <span>이렇게 풀이했어요 (명리 근거)</span>
+                        <span className="text-[10.5px] sm:text-[11px]">
+                          {goodBasisOpen ? "접기 ▲" : "보기 ▼"}
+                        </span>
+                      </button>
+                      {goodBasisOpen && (
+                        <div className="mt-2.5 border-l-[3px] border-[#0e7c53] bg-[#f4fbf8] px-3.5 py-2.5 text-[14px] leading-[1.72] text-[#1f3b2e] sm:rounded-xl sm:border sm:border-[#bbf7d0] sm:bg-white/95 sm:px-4 sm:py-3">
+                          {goodBasisText}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </article>
 
                 <article className="flex flex-col justify-between border-b border-[#edf2f7] bg-white pb-5 sm:rounded-[22px] sm:border sm:border-[#fed7aa] sm:bg-[#fff7ed]/85 sm:p-6">
@@ -1468,12 +1519,12 @@ export default function TodayFortunePage() {
                       오늘 일정이 있으신가요?
                     </strong>
                     <p className="mt-0.5 break-keep text-[12.5px] font-medium text-[#475569] sm:text-[14.5px]">
-                      예정된 일을 적으면 오늘 흐름에 맞춰 진행 순서를 짚어드려요.
+                      오늘 스케줄을 적고, 지금 해도 좋을지 미리 점쳐보세요.
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={() => moveToTodayView("today-plan")}
+                    onClick={() => moveToTodayView("today-plan", true)}
                     className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#2158dc] px-3 text-[12.5px] font-extrabold text-white shadow-xs transition hover:bg-[#1843ad] sm:h-11 sm:gap-1.5 sm:rounded-xl sm:px-5 sm:text-[14.5px]"
                   >
                     <span>일정 점보기 →</span>

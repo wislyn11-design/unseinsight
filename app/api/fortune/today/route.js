@@ -394,24 +394,30 @@ ${JSON.stringify(target, null, 2)}
    - health: 컨디션·긴장 부위·수면·식습관·휴식 리듬
 4. 점수(score)는 5개 분야를 모두 70~75점으로 비슷하게 깔지 말고, 오늘 일진에 따라 유독 좋은 분야(80~92)와 조심할 분야(55~68)의 편차를 자연스럽게 주세요.
 
-[어휘 분리 규칙]
-1. title, description, advice, detail.flow, detail.goodActions, detail.avoidActions 및 dailyInsight의 모든 필드, recommendedActivity에는 명리학 전문용어와 한자를 절대 쓰지 마세요.
-2. 명리학 전문용어와 한자는 오직 각 분야 detail.reason('이렇게 풀이했어요')에만 2문장 이내로 사용하세요. 입력된 일진 간지, 천간/지지 십성, 합·충·형·파·해, 12운성, 신살 중 실제 적용된 근거를 쉬운 뜻과 함께 연결하세요.
+[어휘 분리 규칙 - 절대 엄수]
+1. title, description, advice, detail.flow, detail.goodActions, detail.avoidActions, recommendedActivity와 dailyInsight의 쉬운 본문 필드(keyword, headline, scene, reason, caution, prescription, doActions, dontActions)에는 명리학 전문용어와 한자를 절대 쓰지 마세요.
+   - 금지 예시: 일간, 일진, 천간, 지지, 오행, 십성, 비견, 겁재, 식신, 상관, 편재, 정재, 편관, 정관, 편인, 정인, 년주, 월주, 일주, 시주, 원국, 경금, 신금, 임수, 계수, 사신합, 육합, 반합, 충, 형, 파, 해, 12운성, 신살, 한자 일체.
+2. 명리학 전문용어와 한자는 오직 아래 두 곳에만 작성하세요:
+   - 각 분야 detail.reason (분야별 '이렇게 풀이했어요')
+   - dailyInsight.basis ('오늘 좋은 일' 카드 아래 '이렇게 풀이했어요')
+3. dailyInsight.reason vs dailyInsight.basis 구분 예시:
+   - 나쁜 예(dailyInsight.reason에 절대 금지): "일간 경금에게 오늘 일진의 천간 임수 식신은 재능 발휘를, 지지 신금 비견은 주체적인 활동과 협력을 의미하며, 일주와 년주 지지가 사신합을 이루어 시너지를 냅니다."
+   - 좋은 예(dailyInsight.reason): "내 생각과 아이디어가 자연스럽게 빛나는 날이에요. 혼자 끙끙대기보다 주변 사람들과 의견을 나눌 때 일이 훨씬 빠르고 수월하게 풀립니다."
+   - 좋은 예(dailyInsight.basis): "일간 경금에게 오늘 일진의 천간 임수 식신은 재능 발휘를, 지지 신금 비견은 주체적인 활동과 협력을 뜻하며, 원국 지지의 사신합이 더해져 협업 효율이 살아나는 흐름입니다."
 
 [필드별 작성 가이드 (화면 UX 연동)]
-1. dailyInsight.keyword (상단 하루 성격 판정 배지 · 14자 이내):
-   - 사용자가 보자마자 오늘 성격을 알 수 있는 직관적인 한 마디로 작성하세요.
-   - 예: "오늘은 말조심해야 하는 날", "먼저 움직이면 풀리는 날", "무난하게 루틴 챙길 날", "지갑 닫고 점검할 날", "혼자 집중할수록 좋은 날", "컨디션부터 챙길 날" (단, 예시에 갇히지 말고 오늘 근거에 가장 맞는 표현을 쓰세요.)
+1. dailyInsight.keyword (상단 하루 성격 판정 배지 · 14자 이내): 직관적인 한 마디 (예: "오늘은 말조심해야 하는 날", "먼저 움직이면 풀리는 날", "무난하게 루틴 챙길 날", "지갑 닫고 점검할 날").
 2. dailyInsight.headline (28자 이내): 오늘 핵심을 찌르는 생생한 한 줄 제목.
-3. dailyInsight.scene (2~3문장): 오늘 하루가 체감상 어떤 흐름으로 흘러가는지 생활 장면으로 요약.
-4. dailyInsight.reason (1~2문장 · 화면의 '오늘 좋은 일' 요약): 오늘 유독 잘 풀리거나 기회가 생기는 구체적 상황(전문용어 금지).
-5. dailyInsight.doActions (배열 2개, 각 42자 이내): '하면 좋은 것(Do)' 구체적 행동 2가지.
-6. dailyInsight.caution (1~2문장 · 화면의 '오늘 조심할 일' 요약): 오늘 가장 피해야 할 지뢰나 실수 상황.
-7. dailyInsight.dontActions (배열 2개, 각 42자 이내): '피해야 할 것(Don't)' 구체적 행동 2가지.
-8. dailyInsight.prescription (1문장): '오늘의 작은 제안' 핵심 문장.
-9. 각 섹션 description은 2문단(문단 사이는 \\n\\n), 총 3~4문장으로 생활감 있게 작성하세요. title은 20자 이내, detail.flow는 1문장, goodActions와 avoidActions는 각 1개(45자 이내)로 작성하세요.
-10. 행운의 색은 한국어 색상명(예: 깊은 남색, 에메랄드 그린, 따뜻한 베이지 등), luckyNumbers는 1~9 또는 1~45 중 숫자 1개 배열(예: [4]), recommendedActivity는 일상에서 바로 할 수 있는 구체적 행동 1가지로 작성하세요.
-11. 미래 사건·질병·손실을 단정하거나 사주만으로 투자·대출·계약 결정을 지시하지 마세요.
+3. dailyInsight.scene (2~3문장): 오늘 하루가 체감상 어떤 흐름으로 흘러가는지 쉬운 생활 장면으로 요약.
+4. dailyInsight.reason (1~2문장 · 화면 '오늘 좋은 일' 쉬운 본문): 일반인이 한눈에 쏙쏙 이해하도록 오늘 잘 풀리거나 기회가 생기는 상황을 쉬운 일상어로만 작성하세요. (명리 용어·한자 절대 금지!)
+5. dailyInsight.basis (1~2문장 · 화면 '오늘 좋은 일' 아래 '이렇게 풀이했어요' 명리 근거): dailyInsight.reason이 나온 명리학적 근거(오늘 일진, 십성, 합·충·형·파·해, 12운성, 신살 등 실제 입력값만 사용)를 쉬운 뜻과 곁들여 작성하세요.
+6. dailyInsight.doActions (배열 2개, 각 42자 이내): '하면 좋은 것(Do)' 구체적 행동 2가지.
+7. dailyInsight.caution (1~2문장 · 화면 '오늘 조심할 일' 쉬운 본문): 오늘 가장 피해야 할 지뢰나 실수 상황(명리 용어 금지).
+8. dailyInsight.dontActions (배열 2개, 각 42자 이내): '피해야 할 것(Don't)' 구체적 행동 2가지.
+9. dailyInsight.prescription (1문장): '오늘의 작은 제안' 핵심 문장.
+10. 각 섹션 description은 2문단(문단 사이는 \\n\\n), 총 3~4문장으로 생활감 있게 작성하세요. title은 20자 이내, detail.flow는 1문장, goodActions와 avoidActions는 각 1개(45자 이내)로 작성하세요.
+11. 행운의 색은 한국어 색상명(예: 깊은 남색, 에메랄드 그린, 따뜻한 베이지 등), luckyNumbers는 1~9 또는 1~45 중 숫자 1개 배열(예: [4]), recommendedActivity는 일상에서 바로 할 수 있는 구체적 행동 1가지로 작성하세요.
+12. 미래 사건·질병·손실을 단정하거나 사주만으로 투자·대출·계약 결정을 지시하지 마세요.
 
 [스트리밍 출력 형식 - NDJSON 7줄]
 각 줄의 type은 section, dailyInsight, extras만 사용합니다. 마크다운 코드블록(\`\`\`)이나 부가 설명 없이 아래 JSON 객체 7개를 정확히 한 줄에 하나씩 출력하세요.
@@ -420,7 +426,7 @@ ${JSON.stringify(target, null, 2)}
 3. {"type":"section","key":"workStudy","value":{"score":0,"title":"","description":"","detail":{"reason":"","flow":"","goodActions":[""],"avoidActions":[""]}}}
 4. {"type":"section","key":"love","value":{"score":0,"title":"","description":"","detail":{"reason":"","flow":"","goodActions":[""],"avoidActions":[""]}}}
 5. {"type":"section","key":"health","value":{"score":0,"title":"","description":"","detail":{"reason":"","flow":"","goodActions":[""],"avoidActions":[""]}}}
-6. {"type":"dailyInsight","value":{"headline":"","scene":"","reason":"","caution":"","prescription":"","doActions":["",""],"dontActions":["",""],"keyword":"","moodScore":3}}
+6. {"type":"dailyInsight","value":{"headline":"","scene":"","reason":"","basis":"","caution":"","prescription":"","doActions":["",""],"dontActions":["",""],"keyword":"","moodScore":3}}
 7. {"type":"extras","value":{"luckyColor":"","luckyNumbers":[0],"recommendedActivity":"","advice":"","caution":"","timeFlow":[],"cautions":[]}}
 
 score는 0~100 정수, moodScore는 1~5 정수로 작성하세요.`;
@@ -498,6 +504,28 @@ function applyGeminiEvent(fortune, event) {
   throw new Error(`Gemini가 알 수 없는 응답 유형(${event.type})을 반환했습니다.`);
 }
 
+const PLAIN_FIELD_JARGON_REGEX =
+  /(일간|일진|천간|지지|오행|십성|십신|비견|겁재|식신|상관|편재|정재|편관|정관|편인|정인|년주|월주|일주(?!일)|시주|원국|용신|희신|기신|신살|12운성|십이운성|육합|반합|삼합|방합|자형|천간합|천간충|갑목|을목|병화|정화|무토|기토|경금|신금|임수|계수|갑기합|을경합|병신합|정임합|무계합|갑경충|을신충|병임충|정계충|자축합|인해합|묘술합|진유합|사신합|오미합|자오충|축미충|인신충|묘유충|진술충|사해충|인사형|사신형|인신형|축술형|술미형|축미형|자묘형|자유파|묘오파|인해파|사신파|진축파|술미파|자미해|축오해|인사해|묘진해|신해해|유술해|[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥])/;
+
+function findJargonInDailyPlainFields(dailyInsight) {
+  if (!isPlainObject(dailyInsight)) return null;
+  const fields = [
+    ["keyword", dailyInsight.keyword],
+    ["headline", dailyInsight.headline],
+    ["scene", dailyInsight.scene],
+    ["reason", dailyInsight.reason],
+    ["caution", dailyInsight.caution],
+    ["prescription", dailyInsight.prescription],
+    ["doActions", Array.isArray(dailyInsight.doActions) ? dailyInsight.doActions.join(" ") : ""],
+    ["dontActions", Array.isArray(dailyInsight.dontActions) ? dailyInsight.dontActions.join(" ") : ""],
+  ];
+  for (const [name, value] of fields) {
+    const match = String(value || "").match(PLAIN_FIELD_JARGON_REGEX);
+    if (match) return `${name}: "${match[0]}"`;
+  }
+  return null;
+}
+
 async function generateGeminiFortune(ai, saju, target, send, signal) {
   let lastError = null;
   let previousOutput = "";
@@ -521,7 +549,7 @@ async function generateGeminiFortune(ai, saju, target, send, signal) {
         contents: attempt > 0 && previousOutput ? [
           { role: "user", parts: [{ text: prompt }] },
           { role: "model", parts: [{ text: previousOutput }] },
-          { role: "user", parts: [{ text: `이전 응답이 검증을 통과하지 못했습니다. 오류: ${lastError?.message}\n위 문제를 바로잡아 NDJSON 7줄 전체를 처음부터 다시 작성하세요. 첫 5줄은 type=section, key는 overall·wealth·workStudy·love·health 순서입니다. 6번째는 dailyInsight, 7번째는 extras입니다. extras.value.luckyNumbers는 직접 선택한 숫자 하나를 담은 배열입니다. 모든 항목의 실제 풀이와 필수 필드를 채우고 일반 본문은 쉬운 말로, 전문 근거는 detail.reason에만 작성하세요. 설명이나 코드블록은 추가하지 마세요.` }] },
+          { role: "user", parts: [{ text: `이전 응답이 검증을 통과하지 못했습니다. 오류: ${lastError?.message}\n위 문제를 바로잡아 NDJSON 7줄 전체를 처음부터 다시 작성하세요. 첫 5줄은 type=section, key는 overall·wealth·workStudy·love·health 순서입니다. 6번째는 dailyInsight, 7번째는 extras입니다. extras.value.luckyNumbers는 직접 선택한 숫자 하나를 담은 배열입니다. 모든 항목의 실제 풀이와 필수 필드를 채우고 일반 본문(dailyInsight.reason 등)은 쉬운 일상어로만 쓰고, 전문 근거는 detail.reason과 dailyInsight.basis에만 작성하세요. 설명이나 코드블록은 추가하지 마세요.` }] },
         ] : prompt,
         config: {
           thinkingConfig: { thinkingBudget: 0 },
@@ -577,6 +605,15 @@ async function generateGeminiFortune(ai, saju, target, send, signal) {
       fortune.date = target.date;
       fortune.dayPillar = `${target.pillars.day.gan}${target.pillars.day.ji}`;
       validateFortuneShape(fortune);
+      if (attempt === 0) {
+        const jargonHit = findJargonInDailyPlainFields(fortune.dailyInsight);
+        if (jargonHit) {
+          throw new Error(`dailyInsight 쉬운 본문에 명리학 전문용어(${jargonHit})가 포함되었습니다. 전문용어는 dailyInsight.basis에만 옮겨 쓰고, reason·scene·caution·headline·prescription·doActions·dontActions·keyword는 쉬운 일상어로만 다시 작성하세요.`);
+        }
+        if (!isNonEmptyString(fortune.dailyInsight?.basis)) {
+          throw new Error("dailyInsight.basis(오늘 좋은 일의 명리 근거)가 누락되었습니다. dailyInsight.basis에 근거를 1~2문장으로 채워 주세요.");
+        }
+      }
       return fortune;
     } catch (error) {
       if (signal.aborted || error?.name === "AbortError" || error?.code === "ERR_INVALID_STATE") {
