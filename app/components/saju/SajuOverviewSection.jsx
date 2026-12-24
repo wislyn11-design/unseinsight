@@ -167,6 +167,7 @@ function mergeEssenceServices(baseServices, essence) {
       keywords: generated.keywords,
       paragraphs: generated.paragraphs,
       tip: generated.tip,
+      basis: generated.basis || "",
       loading: false,
       error: false,
       loadingMessage: "",
@@ -226,6 +227,15 @@ function DetailContent({ service }) {
     {Array.isArray(service.keywords) && service.keywords.length > 0 && <div className={styles.keyTags}>{service.keywords.map((keyword) => <span key={keyword}>{keyword}</span>)}</div>}
     <div className={styles.detailSections}>{service.paragraphs.map((item) => <section key={item.title}><h3>{item.title}</h3><p>{item.body}</p></section>)}</div>
     <div className={styles.tip}><span>✦</span><div><b>나를 위한 인사이트</b><p>{service.tip}</p></div></div>
+    {service.basis && (
+      <details key={`basis-${service.id}`} className={styles.basisDetails}>
+        <summary className={styles.basisSummary}>
+          <span>이렇게 풀이했어요</span>
+          <small>명리·한자 근거</small>
+        </summary>
+        <p className={styles.basisBody}>{service.basis}</p>
+      </details>
+    )}
   </div>;
 }
 
@@ -335,6 +345,15 @@ function SajuLifeMap({ stories, daeunPeriods, currentAge, loading, error }) {
           </div>
 
           <div className={styles.lifeMapInsight}><span>✦</span><div><b>이 시기를 위한 인사이트</b><p>{selectedStory.tip}</p></div></div>
+          {selectedStory.basis && (
+            <details key={`lifemap-basis-${selectedDecade}`} className={styles.basisDetails}>
+              <summary className={styles.basisSummary}>
+                <span>이렇게 풀이했어요</span>
+                <small>이 시기의 명리·한자 근거</small>
+              </summary>
+              <p className={styles.basisBody}>{selectedStory.basis}</p>
+            </details>
+          )}
         </div>
       </article>
     </div>}
