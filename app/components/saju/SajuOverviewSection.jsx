@@ -20,16 +20,68 @@ export const sampleServices = [
 ];
 
 const overviewSections = [
-  { key: "essence", label: "나의 본질", ids: [1, 2, 3] },
-  { key: "balance", label: "균형과 관계", ids: [4, 5, 6] },
-  { key: "workMoneyLove", label: "일·돈·사랑", ids: [7, 8, 9] },
-  { key: "flow", label: "현재의 흐름과 조언", ids: [10, 11, 12] },
+  { key: "essence", group: "나의 본질", label: "나의 본질", shortLabel: "나의 본질", ids: [1, 2, 3] },
+  { key: "balance", group: "균형과 관계", label: "균형과 관계", shortLabel: "균형과 관계", ids: [4, 5, 6] },
+  { key: "workMoneyLove", group: "일·돈·사랑", label: "직업·돈·사랑", shortLabel: "직업·돈·사랑", ids: [7, 8, 9] },
+  { key: "flow", group: "현재의 흐름과 조언", label: "현재의 흐름과 조언", shortLabel: "흐름과 조언", ids: [10, 11, 12] },
 ];
 
 const koreanBirthTime = formatBirthTime;
 
 function getChartId(entry) {
   return String(entry?.chartId || entry?.chart_id || entry?.id || "").trim();
+}
+
+function extractLocalDaeunInfo(entry) {
+  const chartEnvelope = entry?.chartData || entry?.chart_data || {};
+  const saju = entry?.chart || chartEnvelope.chart || entry || {};
+  const daeun = saju?.daeun;
+  const solarMatch = String(saju?.solarDate || "").match(/^(\d{4})/);
+  const birthSolarYear = solarMatch ? Number(solarMatch[1]) : null;
+
+  const rawList = Array.isArray(daeun?.daeuns) ? daeun.daeuns : [];
+  const periods = rawList.map((item, index) => {
+    const next = rawList[index + 1];
+    const startAge = Number.isFinite(Number(item?.startAge)) ? Number(item.startAge) : null;
+    const nextStart = Number.isFinite(Number(next?.startAge)) ? Number(next.startAge) : null;
+    const endAge = startAge !== null ? (nextStart !== null ? nextStart - 1 : startAge + 9) : null;
+    const startYear =
+      birthSolarYear !== null && startAge !== null ? birthSolarYear + startAge - 1 : null;
+    const endYear =
+      birthSolarYear !== null && endAge !== null ? birthSolarYear + endAge - 1 : null;
+    const ganji =
+      (typeof item?.ganji === "string" && item.ganji.trim()) ||
+      `${item?.gan || ""}${item?.ji || ""}`.trim() ||
+      null;
+
+    return {
+      factId: `DAEUN_${String(index + 1).padStart(2, "0")}`,
+      index: index + 1,
+      ganji,
+      startAge,
+      endAge,
+      startYear,
+      endYear,
+    };
+  });
+
+  const daeunSu = Number.isFinite(Number(daeun?.daeunSu))
+    ? Number(daeun.daeunSu)
+    : periods[0]?.startAge ?? null;
+  const direction =
+    typeof daeun?.isForward === "boolean"
+      ? daeun.isForward
+        ? "순행"
+        : "역행"
+      : "";
+
+  return {
+    periods,
+    daeunMeta:
+      daeunSu !== null || direction || birthSolarYear !== null
+        ? { daeunSu, direction, birthSolarYear }
+        : null,
+  };
 }
 
 function buildIntroProfile(entry) {
@@ -90,6 +142,7 @@ function buildIntroProfile(entry) {
   return {
     name: name || "사용자",
     birthDate,
+    solarDate: localChart?.solarDate || "",
     birthTime: birthTimeUnknown ? "" : koreanBirthTime(birthTime),
     birthTimeUnknown,
     calendarType,
@@ -110,8 +163,9 @@ function formatProfileBirthDate(profile) {
 
 const LIFE_MAP_DECADES = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
-function calculateCurrentAge(birthDate) {
-  const match = String(birthDate || "").match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
+function calculateCurrentAge(birthDate, solarDate) {
+  const refDate = solarDate || birthDate;
+  const match = String(refDate || "").match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
   if (!match) return null;
 
   const today = new Date();
@@ -126,6 +180,13 @@ function calculateCurrentAge(birthDate) {
     age -= 1;
   }
   return Number.isFinite(age) && age >= 0 ? age : null;
+}
+
+function calculateKoreanAge(birthSolarYear, fallbackAge) {
+  if (Number.isFinite(birthSolarYear)) {
+    return Math.max(1, new Date().getFullYear() - birthSolarYear + 1);
+  }
+  return Number.isFinite(fallbackAge) ? fallbackAge + 1 : null;
 }
 
 function decadeForAge(age) {
@@ -149,6 +210,41 @@ function daeunLabel(period) {
       ? `${period.startAge}~${period.endAge}세`
       : `${period.index || "-"}번째 대운`;
   return period.ganji ? `${ageRange} · ${period.ganji}` : ageRange;
+}
+
+function findCurrentAndNextDaeun(periods, currentAge, birthSolarYear) {
+  const list = Array.isArray(periods) ? periods : [];
+  if (list.length === 0) return { currentPeriod: null, nextPeriod: null, currentIndex: -1 };
+
+  const currentYear = new Date().getFullYear();
+  let idx = list.findIndex(
+    (p) =>
+      Number.isFinite(p?.startYear) &&
+      Number.isFinite(p?.endYear) &&
+      currentYear >= p.startYear &&
+      currentYear <= p.endYear,
+  );
+
+  if (idx === -1) {
+    const kAge = calculateKoreanAge(birthSolarYear, currentAge);
+    const refAge = Number.isFinite(kAge) ? kAge : currentAge;
+    if (Number.isFinite(refAge)) {
+      idx = list.findIndex(
+        (p) =>
+          Number.isFinite(p?.startAge) &&
+          Number.isFinite(p?.endAge) &&
+          refAge >= p.startAge &&
+          refAge <= p.endAge,
+      );
+      if (idx === -1 && Number.isFinite(list[0]?.startAge) && refAge < list[0].startAge) {
+        return { currentPeriod: null, nextPeriod: list[0], currentIndex: -1 };
+      }
+    }
+  }
+
+  const currentPeriod = idx >= 0 ? list[idx] : null;
+  const nextPeriod = idx >= 0 ? list[idx + 1] || null : list[0] || null;
+  return { currentPeriod, nextPeriod, currentIndex: idx };
 }
 
 function mergeEssenceServices(baseServices, essence) {
@@ -223,7 +319,126 @@ const RETRY_BTN_STYLE = {
   cursor: "pointer",
 };
 
-function DetailContent({ service, onRetry }) {
+function TopDaeunEntryBanner({ periods, daeunMeta, currentAge, onJumpToDecade }) {
+  const list = Array.isArray(periods) ? periods : [];
+  if (list.length === 0) return null;
+
+  const currentYear = new Date().getFullYear();
+  const birthSolarYear = daeunMeta?.birthSolarYear ?? null;
+  const daeunSu = daeunMeta?.daeunSu ?? list[0]?.startAge ?? null;
+  const direction = daeunMeta?.direction || "";
+  const { currentPeriod, nextPeriod, currentIndex } = findCurrentAndNextDaeun(
+    list,
+    currentAge,
+    birthSolarYear,
+  );
+
+  const yearsUntilNext =
+    nextPeriod && Number.isFinite(nextPeriod.startYear)
+      ? nextPeriod.startYear - currentYear
+      : nextPeriod && Number.isFinite(nextPeriod.startAge) && Number.isFinite(currentAge)
+        ? nextPeriod.startAge - (calculateKoreanAge(birthSolarYear, currentAge) ?? currentAge)
+        : null;
+
+  const untilLabel =
+    yearsUntilNext === null
+      ? ""
+      : yearsUntilNext <= 0
+        ? "올해 진입"
+        : `${yearsUntilNext}년 뒤 진입`;
+
+  const visiblePeriods = list.slice(0, 9);
+
+  return (
+    <div className={styles.daeunBannerWrap}>
+      <section className={styles.daeunBanner} aria-label="대운이 들어오는 시기">
+        <div className={styles.daeunBannerHead}>
+          <div className={styles.daeunBannerTitle}>
+            <span className={styles.daeunBannerEyebrow}>대운 진입 안내</span>
+            <strong>대운이 들어오는 시기</strong>
+          </div>
+          {daeunSu !== null && (
+            <span className={styles.daeunSuBadge}>
+              {daeunSu}대운 · 10년 주기{direction ? ` · ${direction}` : ""}
+            </span>
+          )}
+        </div>
+
+        <div className={styles.daeunBannerGrid}>
+          <div className={styles.daeunBannerCell}>
+            <small>현재 지나고 있는 대운</small>
+            <b>{currentPeriod ? daeunLabel(currentPeriod) : "첫 대운 진입 전"}</b>
+            {currentPeriod && Number.isFinite(currentPeriod.startYear) && Number.isFinite(currentPeriod.endYear) && (
+              <span>{currentPeriod.startYear}~{currentPeriod.endYear}년</span>
+            )}
+          </div>
+
+          <div className={`${styles.daeunBannerCell} ${styles.daeunBannerCellHighlight}`}>
+            <small>다음 대운 들어오는 시기</small>
+            <b>
+              {nextPeriod
+                ? `${nextPeriod.startAge}세${Number.isFinite(nextPeriod.startYear) ? ` (${nextPeriod.startYear}년)` : ""}`
+                : "확인 중"}
+            </b>
+            <span>
+              {nextPeriod?.ganji ? `${nextPeriod.ganji} 대운` : ""}
+              {nextPeriod?.ganji && untilLabel ? " · " : ""}
+              {untilLabel}
+            </span>
+          </div>
+
+          <div className={styles.daeunBannerCell}>
+            <small>대운이 바뀌는 나이</small>
+            <b>
+              {daeunSu !== null
+                ? `${daeunSu}세부터 10년마다`
+                : "10년 주기 전환"}
+            </b>
+            <span>
+              {visiblePeriods
+                .slice(0, 6)
+                .map((p) => (Number.isFinite(p.startAge) ? `${p.startAge}세` : ""))
+                .filter(Boolean)
+                .join(" · ")}
+              {list.length > 6 ? " …" : ""}
+            </span>
+          </div>
+        </div>
+
+        <div className={styles.daeunChipScroll} aria-label="평생 대운 진입 시기 목록">
+          {visiblePeriods.map((period, idx) => {
+            const isCurrent = idx === currentIndex;
+            const isNext = nextPeriod && period.factId === nextPeriod.factId;
+            return (
+              <button
+                key={period.factId}
+                type="button"
+                onClick={() => {
+                  if (Number.isFinite(period.startAge)) {
+                    onJumpToDecade(decadeForAge(period.startAge));
+                  }
+                }}
+                className={`${styles.daeunChip} ${isCurrent ? styles.daeunChipCurrent : ""} ${isNext ? styles.daeunChipNext : ""}`}
+              >
+                <span className={styles.daeunChipTop}>
+                  {Number.isFinite(period.startAge) ? `${period.startAge}세` : `${idx + 1}대운`}
+                  {isCurrent && <em>현재</em>}
+                  {!isCurrent && isNext && <em>다음</em>}
+                </span>
+                <b>{period.ganji || "-"}</b>
+                {Number.isFinite(period.startYear) && (
+                  <small>{period.startYear}년</small>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DetailContent({ service, onRetry, prevService, nextService, onMoveService }) {
   if (service.loading) {
     return <div className={styles.loadingState} role="status" aria-live="polite">
       <span className={styles.loadingSpinner} aria-hidden="true" />
@@ -261,6 +476,34 @@ function DetailContent({ service, onRetry }) {
         <p className={styles.basisBody}>{service.basis}</p>
       </details>
     )}
+    {(prevService || nextService) && (
+      <div className={styles.storyPager} aria-label="이전·다음 사주총평 이야기 이동">
+        {prevService ? (
+          <button
+            type="button"
+            className={styles.storyPagerBtn}
+            onClick={() => onMoveService(prevService.id)}
+          >
+            <small>← 이전 이야기</small>
+            <b>{prevService.title}</b>
+          </button>
+        ) : <div />}
+        {nextService ? (
+          <button
+            type="button"
+            className={`${styles.storyPagerBtn} ${styles.storyPagerBtnNext}`}
+            onClick={() => onMoveService(nextService.id)}
+          >
+            <small>
+              {nextService.group !== service.group
+                ? `다음 대분류 (${nextService.group === "일·돈·사랑" ? "직업·돈·사랑" : nextService.group}) →`
+                : "다음 이야기 →"}
+            </small>
+            <b>{nextService.title}</b>
+          </button>
+        ) : <div />}
+      </div>
+    )}
   </div>;
 }
 
@@ -269,6 +512,7 @@ function SajuLifeMap({
   onSelectDecade,
   storiesByDecade,
   daeunPeriods,
+  daeunMeta,
   currentAge,
   loadingDecade,
   decadeError,
@@ -279,20 +523,21 @@ function SajuLifeMap({
 
   const selectedStory = storiesByDecade?.[selectedDecade] || null;
   const periods = Array.isArray(daeunPeriods) ? daeunPeriods : [];
-  const currentPeriod = Number.isFinite(currentAge)
-    ? periods.find(
-        (period) =>
-          Number.isFinite(period?.startAge) &&
-          Number.isFinite(period?.endAge) &&
-          currentAge >= period.startAge &&
-          currentAge <= period.endAge,
-      )
-    : null;
+  const { currentPeriod, nextPeriod } = findCurrentAndNextDaeun(
+    periods,
+    currentAge,
+    daeunMeta?.birthSolarYear ?? null,
+  );
   const selectedPeriods = periods.filter((period) =>
     periodOverlapsDecade(period, selectedDecade),
   );
-  const nextTransitionAge = Number.isFinite(currentPeriod?.endAge)
-    ? currentPeriod.endAge + 1
+  const nextTransitionAge = Number.isFinite(nextPeriod?.startAge)
+    ? nextPeriod.startAge
+    : Number.isFinite(currentPeriod?.endAge)
+      ? currentPeriod.endAge + 1
+      : null;
+  const nextTransitionYear = Number.isFinite(nextPeriod?.startYear)
+    ? nextPeriod.startYear
     : null;
   const hasTimelineMeta = periods.length > 0 || Number.isFinite(currentAge) || Boolean(selectedStory);
   const isStoryLoading = loadingDecade === selectedDecade || (!selectedStory && !decadeError);
@@ -328,7 +573,14 @@ function SajuLifeMap({
       <div className={styles.lifeMapSummary}>
         <div><small>현재 나이</small><b>{Number.isFinite(currentAge) ? `${currentAge}세` : "확인 중"}</b></div>
         <div><small>현재 대운</small><b>{daeunLabel(currentPeriod)}</b></div>
-        <div><small>다음 전환</small><b>{nextTransitionAge ? `${nextTransitionAge}세` : "대운 정보 확인 중"}</b></div>
+        <div>
+          <small>다음 대운 진입</small>
+          <b>
+            {nextTransitionAge
+              ? `${nextTransitionAge}세${nextTransitionYear ? ` (${nextTransitionYear}년)` : ""}`
+              : "대운 정보 확인 중"}
+          </b>
+        </div>
       </div>
 
       <div className={styles.lifeMapTimelineScroll}>
@@ -417,7 +669,7 @@ export default function SajuOverviewSection({
   const [chartId, setChartId] = useState("");
   const [dayMasterElement, setDayMasterElement] = useState("");
 
-  // 단계별 로딩 상태: 1단계(summary) -> 2단계(현재 연령대 인생 지도) -> 3단계(현재 열린 대분류)
+  // 단계별 로딩 상태: 1단계(summary) -> 2단계(현재 연령대 인생 지도) -> 3단계(현재 대분류) -> 4단계(나머지 3개 대분류 백그라운드 순차 풀이)
   const [stage1Done, setStage1Done] = useState(Boolean(providedSummary));
   const [stage2Done, setStage2Done] = useState(false);
 
@@ -435,18 +687,24 @@ export default function SajuOverviewSection({
           "대표 문장과 인생 지도를 먼저 보여드린 뒤 나의 본질을 이어서 불러옵니다.",
         ),
   );
-  const loadedSectionsRef = useRef(new Set());
+  const [loadedSectionKeys, setLoadedSectionKeys] = useState(() =>
+    providedEssence ? ["essence"] : [],
+  );
+  const [loadingSectionKeys, setLoadingSectionKeys] = useState([]);
+  const loadedSectionsRef = useRef(new Set(providedEssence ? ["essence"] : []));
   const inFlightSectionsRef = useRef(new Set());
+  const failedSectionsRef = useRef(new Set());
   const [sectionReloadTick, setSectionReloadTick] = useState(0);
 
   const currentAge = useMemo(
-    () => calculateCurrentAge(introProfile?.birthDate),
-    [introProfile?.birthDate],
+    () => calculateCurrentAge(introProfile?.birthDate, introProfile?.solarDate),
+    [introProfile?.birthDate, introProfile?.solarDate],
   );
   const currentDecade = useMemo(() => decadeForAge(currentAge), [currentAge]);
   const [selectedDecade, setSelectedDecade] = useState(currentDecade);
   const [lifeMapStoriesByDecade, setLifeMapStoriesByDecade] = useState({});
   const [lifeMapDaeunPeriods, setLifeMapDaeunPeriods] = useState([]);
+  const [daeunMeta, setDaeunMeta] = useState(null);
   const [loadingDecade, setLoadingDecade] = useState(null);
   const [decadeErrors, setDecadeErrors] = useState({});
   const [decadeReloadTick, setDecadeReloadTick] = useState(0);
@@ -460,7 +718,6 @@ export default function SajuOverviewSection({
     setSelectedDecade(currentDecade);
   }, [currentDecade]);
 
-  // activeId가 속한 대분류 찾기
   const activeSection = useMemo(
     () =>
       overviewSections.find((sec) => sec.ids.includes(activeId)) ||
@@ -470,9 +727,12 @@ export default function SajuOverviewSection({
 
   // chartId가 바뀌면 모든 단계·캐시 초기화
   useEffect(() => {
-    loadedSectionsRef.current = new Set();
+    loadedSectionsRef.current = new Set(providedEssence ? ["essence"] : []);
     inFlightSectionsRef.current = new Set();
+    failedSectionsRef.current = new Set();
     inFlightDecadesRef.current = new Set();
+    setLoadedSectionKeys(providedEssence ? ["essence"] : []);
+    setLoadingSectionKeys([]);
     if (!providedSummary) {
       setOverviewSummary(null);
       setSummaryLoading(true);
@@ -481,19 +741,106 @@ export default function SajuOverviewSection({
     }
     setStage2Done(false);
     setLifeMapStoriesByDecade({});
-    setLifeMapDaeunPeriods([]);
     setLoadingDecade(null);
     setDecadeErrors({});
     if (!providedEssence) {
       setOverviewServices(
-        buildSectionStatusServices(
+        overviewSections.reduce(
+          (acc, sec) =>
+            buildSectionStatusServices(
+              acc,
+              sec,
+              `차례대로 ${sec.label} 풀이를 준비하고 있습니다.`,
+            ),
           services,
-          overviewSections[0],
-          "대표 문장과 인생 지도를 먼저 보여드린 뒤 나의 본질을 이어서 불러옵니다.",
         ),
       );
     }
   }, [chartId, providedSummary, providedEssence, services]);
+
+  // 공통 대분류 1개 로드 함수 (포그라운드 클릭 우선 + 백그라운드 순차 프리로드 공용)
+  const fetchOverviewSection = useCallback(
+    async (section, signal) => {
+      if (!chartId || !section) return false;
+      if (
+        loadedSectionsRef.current.has(section.key) ||
+        inFlightSectionsRef.current.has(section.key)
+      ) {
+        return true;
+      }
+
+      inFlightSectionsRef.current.add(section.key);
+      failedSectionsRef.current.delete(section.key);
+      setLoadingSectionKeys((prev) =>
+        prev.includes(section.key) ? prev : [...prev, section.key],
+      );
+      setOverviewServices((previous) =>
+        buildSectionStatusServices(
+          previous,
+          section,
+          `사주 원국과 대운을 바탕으로 ${section.label} 풀이를 작성하고 있습니다.`,
+        ),
+      );
+
+      try {
+        const res = await fetch("/api/fortune/overview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chartId, section: section.key }),
+          signal,
+        });
+        const data = await res.json().catch(() => null);
+
+        if (!res.ok || !data?.success) {
+          throw new Error(
+            data?.error || `${section.label} 풀이를 불러오지 못했습니다.`,
+          );
+        }
+
+        const generatedStories = Array.isArray(data.stories)
+          ? data.stories
+          : data.essence;
+        if (
+          !Array.isArray(generatedStories) ||
+          !section.ids.every((id) =>
+            generatedStories.some((item) => Number(item?.id) === id),
+          )
+        ) {
+          throw new Error(`${section.label} 풀이 결과가 누락되었습니다.`);
+        }
+
+        if (section.key === "essence" && data.summary) {
+          setOverviewSummary((prev) => prev || data.summary);
+          if (data.dayMaster?.element) setDayMasterElement(data.dayMaster.element);
+        }
+        loadedSectionsRef.current.add(section.key);
+        setLoadedSectionKeys((prev) =>
+          prev.includes(section.key) ? prev : [...prev, section.key],
+        );
+        setOverviewServices((previous) =>
+          mergeEssenceServices(previous, generatedStories),
+        );
+        return true;
+      } catch (reason) {
+        if (reason instanceof DOMException && reason.name === "AbortError") {
+          return false;
+        }
+        failedSectionsRef.current.add(section.key);
+        const message =
+          reason instanceof Error
+            ? reason.message
+            : `${section.label} 풀이를 불러오지 못했습니다.`;
+        setOverviewServices((previous) =>
+          buildSectionStatusServices(previous, section, message, true),
+        );
+        return false;
+      } finally {
+        inFlightSectionsRef.current.delete(section.key);
+        setLoadingSectionKeys((prev) => prev.filter((k) => k !== section.key));
+      }
+    },
+    [chartId],
+  );
 
   useEffect(() => {
     const targetId = pendingScrollIdRef.current;
@@ -616,7 +963,7 @@ export default function SajuOverviewSection({
     };
   }, []);
 
-  // 0단계: 저장된 만세력(chartId) 및 프로필 조회
+  // 0단계: 저장된 만세력(chartId)·프로필·대운 진입 시기 즉시 조회
   useEffect(() => {
     if (providedProfile) setIntroProfile(providedProfile);
 
@@ -662,6 +1009,13 @@ export default function SajuOverviewSection({
         "unseinsight:lastSaju",
         JSON.stringify(activeEntry),
       );
+      const localDaeun = extractLocalDaeunInfo(activeEntry);
+      if (localDaeun.periods.length > 0) {
+        setLifeMapDaeunPeriods(localDaeun.periods);
+      }
+      if (localDaeun.daeunMeta) {
+        setDaeunMeta(localDaeun.daeunMeta);
+      }
       setChartId(getChartId(activeEntry));
       setDayMasterElement(getDayMasterIdentity(activeEntry?.chart || activeEntry)?.element || "");
 
@@ -687,7 +1041,7 @@ export default function SajuOverviewSection({
     return () => controller.abort();
   }, [providedProfile, providedSummary, currentDecade]);
 
-  // 1단계: 나를 대표하는 한 문장 + 대운 타임라인 정보 초고속 로드 (~1~2초)
+  // 1단계: 나를 대표하는 한 문장 + 대운 메타 초고속 로드 (~1~2초)
   useEffect(() => {
     if (providedSummary) {
       setOverviewSummary(providedSummary);
@@ -718,6 +1072,9 @@ export default function SajuOverviewSection({
         if (Array.isArray(data.daeunPeriods) && data.daeunPeriods.length > 0) {
           setLifeMapDaeunPeriods(data.daeunPeriods);
         }
+        if (data.daeunMeta) {
+          setDaeunMeta((prev) => ({ ...(prev || {}), ...data.daeunMeta }));
+        }
       } catch (reason) {
         if (reason instanceof DOMException && reason.name === "AbortError") return;
         setOverviewSummary(null);
@@ -736,7 +1093,7 @@ export default function SajuOverviewSection({
     return () => controller.abort();
   }, [chartId, providedSummary, summaryReloadTick]);
 
-  // 2단계 & 온디맨드: 선택한 10년 연령대 1개만 빠르게 로드 (초기엔 1단계 직후 현재 나이대부터!)
+  // 2단계 & 온디맨드: 선택한 10년 연령대 1개만 빠르게 로드
   useEffect(() => {
     if (!chartId || !stage1Done) return undefined;
     if (lifeMapStoriesByDecade[selectedDecade]) {
@@ -785,6 +1142,9 @@ export default function SajuOverviewSection({
         if (Array.isArray(data?.daeunPeriods) && data.daeunPeriods.length > 0) {
           setLifeMapDaeunPeriods(data.daeunPeriods);
         }
+        if (data?.daeunMeta) {
+          setDaeunMeta((prev) => ({ ...(prev || {}), ...data.daeunMeta }));
+        }
       } catch (reason) {
         if (reason instanceof DOMException && reason.name === "AbortError") return;
         setDecadeErrors((prev) => ({
@@ -810,98 +1170,71 @@ export default function SajuOverviewSection({
     };
   }, [chartId, stage1Done, selectedDecade, lifeMapStoriesByDecade, decadeReloadTick]);
 
-  // 3단계 & 온디맨드: 현재 보고 있는 대분류 1개만 로드 (나머지 대분류는 메뉴 클릭 시 즉시 로드!)
+  // 3단계: 현재 보고 있는 대분류 즉시 로드
   useEffect(() => {
     const providedIds = new Set(
       (Array.isArray(providedEssence) ? providedEssence : []).map((item) =>
         Number(item?.id),
       ),
     );
-    if (providedEssence && activeSection.key === "essence" && activeSection.ids.every((id) => providedIds.has(id))) {
+    if (
+      providedEssence &&
+      activeSection.key === "essence" &&
+      activeSection.ids.every((id) => providedIds.has(id))
+    ) {
       setOverviewServices((previous) => mergeEssenceServices(previous, providedEssence));
       loadedSectionsRef.current.add("essence");
+      setLoadedSectionKeys((prev) => (prev.includes("essence") ? prev : [...prev, "essence"]));
       return undefined;
     }
 
-    // 사용자가 다른 대분류를 직접 선택한 경우엔 1단계만 끝나면 바로 로드, 초기 나의 본질은 2단계 직후 차례대로 로드
     const readyToLoad =
       activeSection.key === "essence" ? stage1Done && stage2Done : stage1Done;
     if (!chartId || !readyToLoad) return undefined;
-
-    if (
-      loadedSectionsRef.current.has(activeSection.key) ||
-      inFlightSectionsRef.current.has(activeSection.key)
-    ) {
-      return undefined;
-    }
+    if (loadedSectionsRef.current.has(activeSection.key)) return undefined;
 
     const controller = new AbortController();
-    inFlightSectionsRef.current.add(activeSection.key);
+    void fetchOverviewSection(activeSection, controller.signal);
+    return () => controller.abort();
+  }, [
+    chartId,
+    stage1Done,
+    stage2Done,
+    activeSection,
+    providedEssence,
+    sectionReloadTick,
+    fetchOverviewSection,
+  ]);
 
-    setOverviewServices((previous) =>
-      buildSectionStatusServices(
-        previous,
-        activeSection,
-        `사주 원국과 대운을 바탕으로 ${activeSection.label} 풀이를 작성하고 있습니다.`,
-      ),
-    );
+  // 4단계: 나의 본질(초기 대분류)이 끝나면 나머지 3개 대분류(균형과 관계 · 직업·돈·사랑 · 현재의 흐름과 조언)도
+  // 백그라운드에서 하나씩 차례대로 자동 풀이해 12개 전체를 완성!
+  useEffect(() => {
+    if (!chartId || !stage1Done || !stage2Done) return undefined;
+    if (!loadedSectionKeys.includes("essence")) return undefined;
 
-    async function loadActiveOverviewSection() {
-      try {
-        const res = await fetch("/api/fortune/overview", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chartId, section: activeSection.key }),
-          signal: controller.signal,
-        });
-        const data = await res.json().catch(() => null);
+    const controller = new AbortController();
+    let cancelled = false;
 
-        if (!res.ok || !data?.success) {
-          throw new Error(
-            data?.error || `${activeSection.label} 풀이를 불러오지 못했습니다.`,
-          );
-        }
-
-        const generatedStories = Array.isArray(data.stories)
-          ? data.stories
-          : data.essence;
+    async function preloadRemainingSections() {
+      for (const sec of overviewSections) {
+        if (cancelled || controller.signal.aborted) break;
         if (
-          !Array.isArray(generatedStories) ||
-          !activeSection.ids.every((id) =>
-            generatedStories.some((item) => Number(item?.id) === id),
-          )
+          loadedSectionsRef.current.has(sec.key) ||
+          inFlightSectionsRef.current.has(sec.key) ||
+          failedSectionsRef.current.has(sec.key)
         ) {
-          throw new Error(`${activeSection.label} 풀이 결과가 누락되었습니다.`);
+          continue;
         }
-
-        if (activeSection.key === "essence" && data.summary) {
-          setOverviewSummary((prev) => prev || data.summary);
-          if (data.dayMaster?.element) setDayMasterElement(data.dayMaster.element);
-        }
-        loadedSectionsRef.current.add(activeSection.key);
-        setOverviewServices((previous) =>
-          mergeEssenceServices(previous, generatedStories),
-        );
-      } catch (reason) {
-        if (reason instanceof DOMException && reason.name === "AbortError") return;
-        const message =
-          reason instanceof Error
-            ? reason.message
-            : `${activeSection.label} 풀이를 불러오지 못했습니다.`;
-        setOverviewServices((previous) =>
-          buildSectionStatusServices(previous, activeSection, message, true),
-        );
-      } finally {
-        inFlightSectionsRef.current.delete(activeSection.key);
+        await fetchOverviewSection(sec, controller.signal);
       }
     }
 
-    void loadActiveOverviewSection();
+    void preloadRemainingSections();
     return () => {
-      inFlightSectionsRef.current.delete(activeSection.key);
+      cancelled = true;
       controller.abort();
     };
-  }, [chartId, stage1Done, stage2Done, activeSection, providedEssence, sectionReloadTick]);
+  }, [chartId, stage1Done, stage2Done, loadedSectionKeys, fetchOverviewSection]);
 
   const handleRetryDecade = useCallback((decade) => {
     setDecadeErrors((prev) => {
@@ -915,8 +1248,19 @@ export default function SajuOverviewSection({
   const handleRetryActiveSection = useCallback(() => {
     loadedSectionsRef.current.delete(activeSection.key);
     inFlightSectionsRef.current.delete(activeSection.key);
+    failedSectionsRef.current.delete(activeSection.key);
     setSectionReloadTick((n) => n + 1);
   }, [activeSection.key]);
+
+  const handleJumpToDecade = useCallback((decade) => {
+    setSelectedDecade(decade);
+    window.requestAnimationFrame(() => {
+      document.getElementById("saju-life-map")?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+  }, []);
 
   const displaySummary = overviewSummary || {
     element: summaryLoading ? "…" : "!",
@@ -940,6 +1284,13 @@ export default function SajuOverviewSection({
   const activeGroupTitle =
     activeGroup === "일·돈·사랑" ? "직업·돈·사랑" : activeGroup;
 
+  const currentIdxAll = overviewServices.findIndex((s) => s.id === selectedService?.id);
+  const prevService = currentIdxAll > 0 ? overviewServices[currentIdxAll - 1] : null;
+  const nextService =
+    currentIdxAll >= 0 && currentIdxAll < overviewServices.length - 1
+      ? overviewServices[currentIdxAll + 1]
+      : null;
+
   const openService = (id) => {
     setActiveId(id);
     setReadIds((previous) => previous.includes(id) ? previous : [...previous, id]);
@@ -948,6 +1299,14 @@ export default function SajuOverviewSection({
   const toggleService = (id) => {
     pendingScrollIdRef.current = id;
     openService(id);
+  };
+
+  const selectGroupSection = (sec) => {
+    if (!sec || !sec.ids?.length) return;
+    if (sec.key === activeSection.key) return;
+    failedSectionsRef.current.delete(sec.key);
+    pendingScrollIdRef.current = sec.ids[0];
+    openService(sec.ids[0]);
   };
 
   return <section id="saju-overview-top" className={styles.overview}>
@@ -1015,11 +1374,20 @@ export default function SajuOverviewSection({
       </div>
     </div>
 
+    {/* 상단 대운 진입 시기 배너 */}
+    <TopDaeunEntryBanner
+      periods={lifeMapDaeunPeriods}
+      daeunMeta={daeunMeta}
+      currentAge={currentAge}
+      onJumpToDecade={handleJumpToDecade}
+    />
+
     <SajuLifeMap
       selectedDecade={selectedDecade}
       onSelectDecade={setSelectedDecade}
       storiesByDecade={lifeMapStoriesByDecade}
       daeunPeriods={lifeMapDaeunPeriods}
+      daeunMeta={daeunMeta}
       currentAge={currentAge}
       loadingDecade={loadingDecade}
       decadeError={decadeErrors[selectedDecade] || ""}
@@ -1027,6 +1395,39 @@ export default function SajuOverviewSection({
     />
 
     <div id="saju-insights" className={styles.accordionExperience}>
+      {/* 4개 대분류 전체 전환 탭 (모바일에서도 나의 본질·균형과 관계·직업·돈·사랑·흐름과 조언 12개 모두 바로 확인) */}
+      <nav className={styles.groupTabs} aria-label="사주총평 4대 대분류 선택">
+        {overviewSections.map((sec, idx) => {
+          const isCurrent = sec.key === activeSection.key;
+          const isLoaded = loadedSectionKeys.includes(sec.key);
+          const isLoading = loadingSectionKeys.includes(sec.key);
+          return (
+            <button
+              key={sec.key}
+              type="button"
+              onClick={() => selectGroupSection(sec)}
+              aria-current={isCurrent ? "true" : undefined}
+              className={`${styles.groupTab} ${isCurrent ? styles.groupTabActive : ""}`}
+            >
+              <span className={styles.groupTabNum}>0{idx + 1}</span>
+              <span className={styles.groupTabLabel}>{sec.shortLabel}</span>
+              <span
+                className={`${styles.groupTabState} ${
+                  isLoaded
+                    ? styles.groupTabStateDone
+                    : isLoading
+                      ? styles.groupTabStateLoading
+                      : ""
+                }`}
+                aria-hidden="true"
+              >
+                {isLoaded ? "✓" : isLoading ? "…" : ""}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
+
       <div className={styles.accordionHeading}>
         <div>
           <b>{activeGroupTitle}</b>
@@ -1064,6 +1465,9 @@ export default function SajuOverviewSection({
             <DetailContent
               service={selectedService}
               onRetry={handleRetryActiveSection}
+              prevService={prevService}
+              nextService={nextService}
+              onMoveService={toggleService}
             />
           </div>
         </article>}

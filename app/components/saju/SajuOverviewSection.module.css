@@ -3811,3 +3811,425 @@
     font-size: 12px;
   }
 }
+/* =========================================================
+   상단 대운 진입 시기 배너 + 4대 대분류 탭 + 이전/다음 이동 바
+   ========================================================= */
+.daeunBannerWrap {
+  width: 100%;
+  max-width: 1640px;
+  margin: 0 auto;
+  padding: 0 40px 28px;
+}
+
+.daeunBanner {
+  border: 1px solid #d9e4f7;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+  padding: 22px 26px;
+}
+
+.daeunBannerHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.daeunBannerTitle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.daeunBannerEyebrow {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e8f0ff;
+  color: #1d55bd;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.daeunBannerTitle strong {
+  color: #102b59;
+  font-size: 20px;
+  font-weight: 850;
+  letter-spacing: -0.03em;
+}
+
+.daeunSuBadge {
+  padding: 6px 13px;
+  border: 1px solid #c9daf7;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #174fba;
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.daeunBannerGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+
+.daeunBannerCell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid #e2eaf6;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.daeunBannerCellHighlight {
+  border-color: #b7cef7;
+  background: #f2f7ff;
+}
+
+.daeunBannerCell small {
+  color: #64748b;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.daeunBannerCell b {
+  color: #102b59;
+  font-size: 19px;
+  font-weight: 850;
+  line-height: 1.35;
+}
+
+.daeunBannerCellHighlight b {
+  color: #174fba;
+}
+
+.daeunBannerCell span {
+  color: #4f607a;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.daeunChipScroll {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  margin-top: 14px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.daeunChip {
+  display: flex;
+  min-width: 82px;
+  flex: 1 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 10px;
+  border: 1px solid #e2eaf6;
+  border-radius: 11px;
+  background: #ffffff;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+}
+
+.daeunChip:hover {
+  border-color: #2f6edb;
+  background: #f5f9ff;
+}
+
+.daeunChipCurrent {
+  border-color: #2158dc;
+  background: #edf3ff;
+}
+
+.daeunChipNext {
+  border-color: #f4a27d;
+  background: #fff7f3;
+}
+
+.daeunChipTop {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: #526584;
+  font-size: 12.5px;
+  font-weight: 750;
+}
+
+.daeunChipTop em {
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #2158dc;
+  color: #ffffff;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.daeunChipNext .daeunChipTop em {
+  background: #ea580c;
+}
+
+.daeunChip b {
+  color: #102b59;
+  font-size: 16px;
+  font-weight: 850;
+}
+
+.daeunChip small {
+  color: #7c8ca3;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* 4대 대분류 전환 탭 */
+.groupTabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.groupTab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 16px;
+  border: 1px solid #d9e3f4;
+  border-radius: 13px;
+  background: #f7faff;
+  color: #364966;
+  font-size: 17px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.groupTab:hover {
+  border-color: #93b4f0;
+  background: #eef4ff;
+  color: #174fba;
+}
+
+.groupTabActive {
+  border-color: #2158dc;
+  background: #2158dc;
+  color: #ffffff !important;
+  box-shadow: 0 6px 16px rgba(33, 88, 220, 0.22);
+}
+
+.groupTabNum {
+  font-size: 13px;
+  font-weight: 850;
+  opacity: 0.72;
+}
+
+.groupTabLabel {
+  white-space: nowrap;
+}
+
+.groupTabState {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  font-size: 12px;
+  font-weight: 900;
+}
+
+.groupTabStateDone {
+  color: #16a34a;
+}
+
+.groupTabActive .groupTabStateDone {
+  color: #bbf7d0;
+}
+
+.groupTabStateLoading {
+  opacity: 0.75;
+}
+
+/* 하단 이전·다음 이야기 네비게이션 */
+.storyPager {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-top: 26px;
+  padding-top: 22px;
+  border-top: 1px solid #e6ecf5;
+}
+
+.storyPagerBtn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 14px 16px;
+  border: 1px solid #dce5f4;
+  border-radius: 12px;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.storyPagerBtn:hover {
+  border-color: #2158dc;
+  background: #f5f9ff;
+}
+
+.storyPagerBtnNext {
+  align-items: flex-end;
+  border-color: #bfd4f8;
+  background: #f5f9ff;
+  text-align: right;
+}
+
+.storyPagerBtn small {
+  color: #2866ce;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+
+.storyPagerBtn b {
+  color: #102b59;
+  font-size: 15.5px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+@media (max-width: 1100px) {
+  .daeunBannerWrap {
+    padding-right: 32px;
+    padding-left: 32px;
+  }
+}
+
+@media (max-width: 800px) {
+  .daeunBannerWrap {
+    padding: 0 16px 16px;
+  }
+
+  .daeunBanner {
+    padding: 14px;
+    border-radius: 12px;
+  }
+
+  .daeunBannerEyebrow {
+    padding: 3px 8px;
+    font-size: 11px;
+  }
+
+  .daeunBannerTitle {
+    gap: 7px;
+  }
+
+  .daeunBannerTitle strong {
+    font-size: 15.5px;
+  }
+
+  .daeunSuBadge {
+    padding: 4px 9px;
+    font-size: 11.5px;
+  }
+
+  .daeunBannerGrid {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 12px;
+  }
+
+  .daeunBannerCell {
+    padding: 10px 11px;
+    border-radius: 10px;
+  }
+
+  .daeunBannerCell:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .daeunBannerCell small {
+    font-size: 11px;
+  }
+
+  .daeunBannerCell b {
+    font-size: 14.5px;
+  }
+
+  .daeunBannerCell span {
+    font-size: 11.5px;
+  }
+
+  .daeunChipScroll {
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .daeunChip {
+    min-width: 68px;
+    padding: 7px 6px;
+    border-radius: 9px;
+  }
+
+  .daeunChipTop {
+    font-size: 11px;
+  }
+
+  .daeunChip b {
+    font-size: 14px;
+  }
+
+  .daeunChip small {
+    font-size: 10.5px;
+  }
+
+  /* 모바일 4대 대분류 2x2 그리드 (한눈에 다 보이고 터치 쉬움) */
+  .groupTabs {
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .groupTab {
+    justify-content: flex-start;
+    padding: 10px 11px;
+    gap: 6px;
+    border-radius: 10px;
+    font-size: 13.5px;
+  }
+
+  .groupTabNum {
+    font-size: 11px;
+  }
+
+  .groupTabState {
+    margin-left: auto;
+    font-size: 11px;
+  }
+
+  .storyPager {
+    gap: 8px;
+    margin-top: 18px;
+    padding-top: 16px;
+  }
+
+  .storyPagerBtn {
+    padding: 10px 11px;
+    border-radius: 10px;
+  }
+
+  .storyPagerBtn small {
+    font-size: 11px;
+  }
+
+  .storyPagerBtn b {
+    font-size: 13px;
+  }
+}

@@ -1235,6 +1235,79 @@ function buildDaeunPeriods(featureSnapshot) {
   });
 }
 
+function buildDaeunMeta(featureSnapshot, saju, periods) {
+  const metadata = isPlainObject(featureSnapshot?.daeunFeatures?.metadata)
+    ? featureSnapshot.daeunFeatures.metadata
+    : {};
+  const solarMatch = String(saju?.solarDate || "").match(/^(\d{4})/);
+  const birthSolarYear = solarMatch ? Number(solarMatch[1]) : null;
+  const daeunSu =
+    numericValue(
+      saju?.daeun?.daeunSu,
+      metadata.startAge,
+      metadata.start_age,
+      metadata.daeunStartAge,
+      metadata.daeun_start_age,
+      periods?.[0]?.startAge,
+    ) ?? null;
+  const direction =
+    typeof saju?.daeun?.isForward === "boolean"
+      ? saju.daeun.isForward
+        ? "순행"
+        : "역행"
+      : isNonEmptyString(metadata.direction)
+        ? metadata.direction.trim()
+        : "";
+  return { daeunSu, direction, birthSolarYear };
+}
+
+function enrichDaeunPeriodsWithYears(periods, saju) {
+  const solarMatch = String(saju?.solarDate || "").match(/^(\d{4})/);
+  const birthSolarYear = solarMatch ? Number(solarMatch[1]) : null;
+  const baseList =
+    Array.isArray(periods) && periods.length > 0
+      ? periods
+      : (Array.isArray(saju?.daeun?.daeuns) ? saju.daeun.daeuns : []).map(
+          (item, index, arr) => {
+            const startAge = numericValue(item?.startAge, item?.age);
+            const nextStart = numericValue(arr[index + 1]?.startAge, arr[index + 1]?.age);
+            const endAge =
+              startAge !== null
+                ? nextStart !== null
+                  ? nextStart - 1
+                  : startAge + 9
+                : null;
+            const ganji =
+              (isNonEmptyString(item?.ganji) && item.ganji.trim()) ||
+              `${item?.gan || ""}${item?.ji || ""}`.trim() ||
+              null;
+            return {
+              factId: `DAEUN_${String(index + 1).padStart(2, "0")}`,
+              index: index + 1,
+              ganji,
+              startAge,
+              endAge,
+              startYear: null,
+              endYear: null,
+            };
+          },
+        );
+
+  return baseList.map((p) => {
+    const startYear =
+      p.startYear ??
+      (birthSolarYear !== null && p.startAge !== null
+        ? birthSolarYear + p.startAge - 1
+        : null);
+    const endYear =
+      p.endYear ??
+      (birthSolarYear !== null && p.endAge !== null
+        ? birthSolarYear + p.endAge - 1
+        : null);
+    return { ...p, startYear, endYear };
+  });
+}
+
 function featureSnapshotPayload(userId, chartId, snapshot) {
   return {
     user_id: userId,
@@ -1481,14 +1554,24 @@ export async function POST(request) {
           ...(section.key === "essence"
             ? { essence: cachedStories }
             : {}),
-          ...(section.key === "lifeMap" || section.key === "lifeMapDecade"
-            ? {
+          ...(() => {
+            if (section.key === "lifeMap" || section.key === "lifeMapDecade") {
+              const periods = enrichDaeunPeriodsWithYears(buildDaeunPeriods(featureSnapshot), saju);
+              return {
                 timeline: cachedStories,
-                daeunPeriods: buildDaeunPeriods(featureSnapshot),
-              }
-            : section.key === "summary"
-              ? { daeunPeriods: buildDaeunPeriods(featureSnapshot) }
-              : {}),
+                daeunPeriods: periods,
+                daeunMeta: buildDaeunMeta(featureSnapshot, saju, periods),
+              };
+            }
+            if (section.key === "summary") {
+              const periods = enrichDaeunPeriodsWithYears(buildDaeunPeriods(featureSnapshot), saju);
+              return {
+                daeunPeriods: periods,
+                daeunMeta: buildDaeunMeta(featureSnapshot, saju, periods),
+              };
+            }
+            return {};
+          })(),
           featureSnapshotId: featureSnapshot.id,
           evidenceTracked: true,
           interpretationId: existingInterpretation.id,
@@ -1562,14 +1645,24 @@ export async function POST(request) {
       dayMaster: featureSnapshot.displayIdentity,
       stories,
       ...(section.key === "essence" ? { essence: stories } : {}),
-      ...(section.key === "lifeMap" || section.key === "lifeMapDecade"
-        ? {
+      ...(() => {
+        if (section.key === "lifeMap" || section.key === "lifeMapDecade") {
+          const periods = enrichDaeunPeriodsWithYears(buildDaeunPeriods(featureSnapshot), saju);
+          return {
             timeline: stories,
-            daeunPeriods: buildDaeunPeriods(featureSnapshot),
-          }
-        : section.key === "summary"
-          ? { daeunPeriods: buildDaeunPeriods(featureSnapshot) }
-          : {}),
+            daeunPeriods: periods,
+            daeunMeta: buildDaeunMeta(featureSnapshot, saju, periods),
+          };
+        }
+        if (section.key === "summary") {
+          const periods = enrichDaeunPeriodsWithYears(buildDaeunPeriods(featureSnapshot), saju);
+          return {
+            daeunPeriods: periods,
+            daeunMeta: buildDaeunMeta(featureSnapshot, saju, periods),
+          };
+        }
+        return {};
+      })(),
       featureSnapshotId: featureSnapshot.id,
       evidenceTracked: true,
       interpretationId: saved.id,
