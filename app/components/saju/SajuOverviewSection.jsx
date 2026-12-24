@@ -337,9 +337,45 @@ const RETRY_BTN_STYLE = {
   cursor: "pointer",
 };
 
-function TopDaeunEntryBanner({ periods, daeunMeta, currentAge, onJumpToDecade }) {
+function describePeriodTiming(period, currentYear, currentAge, birthSolarYear) {
+  if (!period) return { status: "unknown", label: "" };
+  const refAge = calculateKoreanAge(birthSolarYear, currentAge) ?? currentAge;
+
+  if (Number.isFinite(period.startYear) && Number.isFinite(period.endYear)) {
+    if (currentYear >= period.startYear && currentYear <= period.endYear) {
+      return { status: "active", label: "지금 대박운 진행 중!" };
+    }
+    if (currentYear < period.startYear) {
+      const diff = period.startYear - currentYear;
+      return { status: "upcoming", label: diff === 1 ? "내년 진입" : `${diff}년 뒤 진입` };
+    }
+    return { status: "past", label: "지나온 전성기" };
+  }
+
+  if (Number.isFinite(period.startAge) && Number.isFinite(period.endAge) && Number.isFinite(refAge)) {
+    if (refAge >= period.startAge && refAge <= period.endAge) {
+      return { status: "active", label: "지금 대박운 진행 중!" };
+    }
+    if (refAge < period.startAge) {
+      const diff = period.startAge - refAge;
+      return { status: "upcoming", label: `${diff}년 뒤 진입` };
+    }
+    return { status: "past", label: "지나온 전성기" };
+  }
+
+  return { status: "unknown", label: "" };
+}
+
+function TopDaeunEntryBanner({
+  periods,
+  daeunMeta,
+  currentAge,
+  peakFortune,
+  peakLoading,
+  onJumpToDecade,
+}) {
   const list = Array.isArray(periods) ? periods : [];
-  if (list.length === 0) return null;
+  if (list.length === 0 && !peakFortune && !peakLoading) return null;
 
   const currentYear = new Date().getFullYear();
   const birthSolarYear = daeunMeta?.birthSolarYear ?? null;
@@ -351,29 +387,22 @@ function TopDaeunEntryBanner({ periods, daeunMeta, currentAge, onJumpToDecade })
     birthSolarYear,
   );
 
-  const yearsUntilNext =
-    nextPeriod && Number.isFinite(nextPeriod.startYear)
-      ? nextPeriod.startYear - currentYear
-      : nextPeriod && Number.isFinite(nextPeriod.startAge) && Number.isFinite(currentAge)
-        ? nextPeriod.startAge - (calculateKoreanAge(birthSolarYear, currentAge) ?? currentAge)
-        : null;
-
-  const untilLabel =
-    yearsUntilNext === null
-      ? ""
-      : yearsUntilNext <= 0
-        ? "올해 진입"
-        : `${yearsUntilNext}년 뒤 진입`;
-
+  const bestPeriod = peakFortune?.bestPeriod || null;
+  const secondPeriod = peakFortune?.secondPeriod || null;
+  const bestTiming = describePeriodTiming(bestPeriod, currentYear, currentAge, birthSolarYear);
+  const secondTiming = describePeriodTiming(secondPeriod, currentYear, currentAge, birthSolarYear);
   const visiblePeriods = list.slice(0, 9);
+
+  const isCurrentlyInBest =
+    Boolean(bestPeriod && currentPeriod && bestPeriod.factId === currentPeriod.factId);
 
   return (
     <div className={styles.daeunBannerWrap}>
-      <section className={styles.daeunBanner} aria-label="대운이 들어오는 시기">
+      <section className={styles.daeunBanner} aria-label="대박운이 들어오는 시기">
         <div className={styles.daeunBannerHead}>
           <div className={styles.daeunBannerTitle}>
-            <span className={styles.daeunBannerEyebrow}>대운 진입 안내</span>
-            <strong>대운이 들어오는 시기</strong>
+            <span className={styles.daeunBannerEyebrow}>인생 전성기</span>
+            <strong>대박운이 들어오는 시기</strong>
           </div>
           {daeunSu !== null && (
             <span className={styles.daeunSuBadge}>
@@ -382,87 +411,179 @@ function TopDaeunEntryBanner({ periods, daeunMeta, currentAge, onJumpToDecade })
           )}
         </div>
 
-        <div className={styles.daeunBannerGrid}>
-          <div className={styles.daeunBannerCell}>
-            <small>현재 지나고 있는 대운</small>
-            {currentPeriod ? (
-              <b className={styles.daeunBannerCurrentVal}>
-                <span>{daeunParts(currentPeriod).range}</span>
-                {daeunParts(currentPeriod).ganji && (
-                  <>
-                    <span className={styles.desktopInlineDot}> · </span>
-                    <span>{daeunParts(currentPeriod).ganji}</span>
-                  </>
+        {peakLoading && !peakFortune ? (
+          <div className={styles.peakLoadingBox} role="status" aria-live="polite">
+            <span className={styles.peakLoadingDot} aria-hidden="true" />
+            <span>평생 대운을 대조해 내 인생 대박운이 들어오는 시기를 찾고 있어요…</span>
+          </div>
+        ) : bestPeriod ? (
+          <>
+            {/* 1순위: 인생 최고 대박운 메인 하이라이트 카드 */}
+            <div className={styles.peakHeroCard}>
+              <div className={styles.peakHeroTop}>
+                <span className={styles.peakRankBadge}>★ 최고 대박운 시기</span>
+                {bestTiming.label && (
+                  <span
+                    className={`${styles.peakTimingBadge} ${
+                      bestTiming.status === "active"
+                        ? styles.peakTimingActive
+                        : bestTiming.status === "upcoming"
+                          ? styles.peakTimingUpcoming
+                          : styles.peakTimingPast
+                    }`}
+                  >
+                    {bestTiming.label}
+                  </span>
                 )}
-              </b>
-            ) : (
-              <b>첫 대운 진입 전</b>
-            )}
-            {currentPeriod && Number.isFinite(currentPeriod.startYear) && Number.isFinite(currentPeriod.endYear) && (
-              <span>{currentPeriod.startYear}~{currentPeriod.endYear}년</span>
-            )}
-          </div>
+              </div>
 
-          <div className={`${styles.daeunBannerCell} ${styles.daeunBannerCellHighlight}`}>
-            <small>다음 대운 들어오는 시기</small>
-            <b>
-              {nextPeriod
-                ? `${nextPeriod.startAge}세${Number.isFinite(nextPeriod.startYear) ? ` (${nextPeriod.startYear}년)` : ""}`
-                : "확인 중"}
-            </b>
-            <span>
-              {nextPeriod?.ganji ? `${nextPeriod.ganji} 대운` : ""}
-              {nextPeriod?.ganji && untilLabel ? " · " : ""}
-              {untilLabel}
-            </span>
-          </div>
+              <div className={styles.peakHeroMain}>
+                <div className={styles.peakHeroPeriod}>
+                  <b>
+                    {Number.isFinite(bestPeriod.startAge) && Number.isFinite(bestPeriod.endAge)
+                      ? `${bestPeriod.startAge}~${bestPeriod.endAge}세`
+                      : "전성기 대운"}
+                  </b>
+                  {Number.isFinite(bestPeriod.startYear) && Number.isFinite(bestPeriod.endYear) && (
+                    <span className={styles.peakHeroYears}>
+                      ({bestPeriod.startYear}~{bestPeriod.endYear}년)
+                    </span>
+                  )}
+                </div>
+                <p className={styles.peakHeroTitle}>{peakFortune.bestTitle}</p>
+                <p className={styles.peakHeroDesc}>{peakFortune.bestReason}</p>
+              </div>
 
-          <div className={styles.daeunBannerCell}>
-            <small>대운이 바뀌는 나이</small>
-            <b>
-              {daeunSu !== null
-                ? `${daeunSu}세부터 10년마다`
-                : "10년 주기 전환"}
-            </b>
-            <span>
-              {visiblePeriods
-                .slice(0, 6)
-                .map((p) => (Number.isFinite(p.startAge) ? `${p.startAge}세` : ""))
-                .filter(Boolean)
-                .join(" · ")}
-              {list.length > 6 ? " …" : ""}
-            </span>
-          </div>
-        </div>
+              {Number.isFinite(bestPeriod.startAge) && (
+                <button
+                  type="button"
+                  className={styles.peakJumpBtn}
+                  onClick={() => onJumpToDecade(decadeForAge(bestPeriod.startAge))}
+                >
+                  이 시기 풀이 바로 보기 →
+                </button>
+              )}
+            </div>
 
-        <div className={styles.daeunChipScroll} aria-label="평생 대운 진입 시기 목록">
-          {visiblePeriods.map((period, idx) => {
-            const isCurrent = idx === currentIndex;
-            const isNext = nextPeriod && period.factId === nextPeriod.factId;
-            return (
-              <button
-                key={period.factId}
-                type="button"
-                onClick={() => {
-                  if (Number.isFinite(period.startAge)) {
-                    onJumpToDecade(decadeForAge(period.startAge));
-                  }
-                }}
-                className={`${styles.daeunChip} ${isCurrent ? styles.daeunChipCurrent : ""} ${isNext ? styles.daeunChipNext : ""}`}
-              >
-                <span className={styles.daeunChipTop}>
-                  {Number.isFinite(period.startAge) ? `${period.startAge}세` : `${idx + 1}대운`}
-                  {isCurrent && <em>현재</em>}
-                  {!isCurrent && isNext && <em>다음</em>}
+            {/* 2단 보조 카드: 또 하나의 상승기 + 현재 내 위치 */}
+            <div className={styles.peakSubGrid}>
+              {secondPeriod && (
+                <button
+                  type="button"
+                  className={`${styles.peakSubCard} ${styles.peakSubCardClickable}`}
+                  onClick={() => {
+                    if (Number.isFinite(secondPeriod.startAge)) {
+                      onJumpToDecade(decadeForAge(secondPeriod.startAge));
+                    }
+                  }}
+                >
+                  <div className={styles.peakSubHead}>
+                    <small>또 하나의 상승기</small>
+                    {secondTiming.label && (
+                      <span className={styles.peakSubPill}>
+                        {secondTiming.status === "active" ? "지금 진행 중" : secondTiming.label}
+                      </span>
+                    )}
+                  </div>
+                  <b>
+                    {Number.isFinite(secondPeriod.startAge) && Number.isFinite(secondPeriod.endAge)
+                      ? `${secondPeriod.startAge}~${secondPeriod.endAge}세`
+                      : "상승기"}
+                    {Number.isFinite(secondPeriod.startYear) && Number.isFinite(secondPeriod.endYear)
+                      ? ` (${secondPeriod.startYear}~${secondPeriod.endYear}년)`
+                      : ""}
+                  </b>
+                  <span className={styles.peakSubTitle}>{peakFortune.secondTitle}</span>
+                  {peakFortune.secondReason && (
+                    <p className={styles.peakSubDesc}>{peakFortune.secondReason}</p>
+                  )}
+                </button>
+              )}
+
+              <div className={styles.peakSubCard}>
+                <div className={styles.peakSubHead}>
+                  <small>현재 내 흐름 위치</small>
+                  {isCurrentlyInBest && (
+                    <span className={styles.peakSubPillActive}>전성기 진행 중</span>
+                  )}
+                </div>
+                {currentPeriod ? (
+                  <b>
+                    {daeunParts(currentPeriod).range}
+                    {daeunParts(currentPeriod).ganji ? ` · ${daeunParts(currentPeriod).ganji}` : ""}
+                  </b>
+                ) : (
+                  <b>첫 대운 진입 전</b>
+                )}
+                <span className={styles.peakSubDesc}>
+                  {isCurrentlyInBest
+                    ? "지금이 바로 인생 최고 대박운이 들어와 있는 시기예요."
+                    : bestTiming.status === "upcoming" && bestTiming.label
+                      ? `최고 대박운(${bestPeriod.startAge}세)까지 ${bestTiming.label.replace(" 진입", "")} 남았어요.`
+                      : nextPeriod && Number.isFinite(nextPeriod.startAge)
+                        ? `다음 대운은 ${nextPeriod.startAge}세${Number.isFinite(nextPeriod.startYear) ? `(${nextPeriod.startYear}년)` : ""}에 들어와요.`
+                        : "아래 연령대를 눌러 시기별 흐름을 확인해 보세요."}
                 </span>
-                <b>{period.ganji || "-"}</b>
-                {Number.isFinite(period.startYear) && (
-                  <small>{period.startYear}년</small>
-                )}
-              </button>
-            );
-          })}
-        </div>
+              </div>
+            </div>
+
+            {peakFortune.basis && (
+              <details className={styles.peakBasisDetails}>
+                <summary className={styles.peakBasisSummary}>
+                  <span>이렇게 풀이했어요</span>
+                  <small>대박운 명리·한자 근거</small>
+                </summary>
+                <p className={styles.peakBasisBody}>{peakFortune.basis}</p>
+              </details>
+            )}
+          </>
+        ) : null}
+
+        {/* 하단 평생 대운 칩: 대박운 / 상승기 / 현재 한눈에 비교 */}
+        {visiblePeriods.length > 0 && (
+          <div className={styles.daeunChipScroll} aria-label="평생 대운 흐름 및 대박운 표시">
+            {visiblePeriods.map((period, idx) => {
+              const isBest = Boolean(bestPeriod && period.factId === bestPeriod.factId);
+              const isSecond = Boolean(secondPeriod && period.factId === secondPeriod.factId);
+              const isCurrent = idx === currentIndex;
+              return (
+                <button
+                  key={period.factId}
+                  type="button"
+                  onClick={() => {
+                    if (Number.isFinite(period.startAge)) {
+                      onJumpToDecade(decadeForAge(period.startAge));
+                    }
+                  }}
+                  className={`${styles.daeunChip} ${
+                    isBest
+                      ? styles.daeunChipBest
+                      : isSecond
+                        ? styles.daeunChipSecond
+                        : isCurrent
+                          ? styles.daeunChipCurrent
+                          : ""
+                  }`}
+                >
+                  <span className={styles.daeunChipTop}>
+                    {Number.isFinite(period.startAge) ? `${period.startAge}세` : `${idx + 1}대운`}
+                    {isBest ? (
+                      <em className={styles.chipBadgeBest}>대박운</em>
+                    ) : isSecond ? (
+                      <em className={styles.chipBadgeSecond}>상승기</em>
+                    ) : isCurrent ? (
+                      <em>현재</em>
+                    ) : null}
+                  </span>
+                  <b>{period.ganji || "-"}</b>
+                  {Number.isFinite(period.startYear) && (
+                    <small>{period.startYear}년</small>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );
@@ -722,6 +843,7 @@ export default function SajuOverviewSection({
   const [stage2Done, setStage2Done] = useState(false);
 
   const [overviewSummary, setOverviewSummary] = useState(providedSummary);
+  const [peakFortune, setPeakFortune] = useState(null);
   const [summaryLoading, setSummaryLoading] = useState(!providedSummary);
   const [summaryError, setSummaryError] = useState("");
   const [summaryReloadTick, setSummaryReloadTick] = useState(0);
@@ -783,6 +905,7 @@ export default function SajuOverviewSection({
     setLoadingSectionKeys([]);
     if (!providedSummary) {
       setOverviewSummary(null);
+      setPeakFortune(null);
       setSummaryLoading(true);
       setSummaryError("");
       setStage1Done(false);
@@ -1116,6 +1239,7 @@ export default function SajuOverviewSection({
           throw new Error(data?.error || "대표 문장을 불러오지 못했습니다.");
         }
         setOverviewSummary(data.summary);
+        setPeakFortune(data.peakFortune || null);
         if (data.dayMaster?.element) setDayMasterElement(data.dayMaster.element);
         if (Array.isArray(data.daeunPeriods) && data.daeunPeriods.length > 0) {
           setLifeMapDaeunPeriods(data.daeunPeriods);
@@ -1427,11 +1551,13 @@ export default function SajuOverviewSection({
       </div>
     </div>
 
-    {/* 상단 대운 진입 시기 배너 */}
+    {/* 상단 대박운이 들어오는 시기 배너 */}
     <TopDaeunEntryBanner
       periods={lifeMapDaeunPeriods}
       daeunMeta={daeunMeta}
       currentAge={currentAge}
+      peakFortune={peakFortune}
+      peakLoading={summaryLoading}
       onJumpToDecade={handleJumpToDecade}
     />
 
