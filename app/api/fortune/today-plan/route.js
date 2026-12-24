@@ -256,9 +256,21 @@ export async function POST(request) {
       }
     }
     const pendingTasks = [...new Set(tasks.filter((task) => !retainedTasks.has(task)))];
+    const buildOrderedTasks = (merged) => {
+      const ordered = [
+        ...(merged.favorable || []).map((i) => i.task),
+        ...(merged.caution || []).map((i) => i.task),
+        ...(merged.postpone || []).map((i) => i.task),
+      ];
+      return ordered.length > 0 ? ordered : tasks;
+    };
     let analysis = null;
     if (!pendingTasks.length) {
-      analysis = { ...retained, summary: "저장된 일정별 점보기 결과를 확인해 주세요.", recommendedOrder: tasks };
+      analysis = {
+        ...retained,
+        summary: previousAnalysis?.summary || "오늘 흐름에 맞춰 유리한 일정부터 차분히 진행해 보세요.",
+        recommendedOrder: buildOrderedTasks(retained),
+      };
     }
     if (!analysis) {
       configureGoogleCredentials();
@@ -313,10 +325,13 @@ ${compactJson(fortuneContext)}
           generatedTasks.some((task) => !pendingTasks.includes(task))) {
         throw new Error("일정별 분석이 누락되었습니다. 다시 저장해 주세요.");
       }
+      const mergedBuckets = Object.fromEntries(
+        buckets.map((key) => [key, [...retained[key], ...generated[key]]]),
+      );
       analysis = {
-        summary: "저장된 일정별 점보기 결과를 확인해 주세요.",
-        recommendedOrder: tasks,
-        ...Object.fromEntries(buckets.map((key) => [key, [...retained[key], ...generated[key]]])),
+        summary: generated.summary || previousAnalysis?.summary || "오늘 흐름에 맞춰 유리한 일정부터 진행해 보세요.",
+        recommendedOrder: buildOrderedTasks(mergedBuckets),
+        ...mergedBuckets,
       };
     }
 

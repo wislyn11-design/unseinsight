@@ -124,6 +124,105 @@ function validateSaju(saju) {
   }
 }
 
+const BRANCH_MAIN_GAN = {
+  자: "계", 축: "기", 인: "갑", 묘: "을", 진: "무", 사: "병",
+  오: "정", 미: "기", 신: "경", 유: "신", 술: "무", 해: "임",
+};
+
+const STEM_HAP_PAIRS = [
+  ["갑", "기", "갑기합(토)"], ["을", "경", "을경합(금)"], ["병", "신", "병신합(수)"],
+  ["정", "임", "정임합(목)"], ["무", "계", "무계합(화)"],
+];
+const STEM_CHUNG_PAIRS = [
+  ["갑", "경", "갑경충"], ["을", "신", "을신충"], ["병", "임", "병임충"], ["정", "계", "정계충"],
+];
+const BRANCH_YUKHAP_PAIRS = [
+  ["자", "축", "자축합"], ["인", "해", "인해합"], ["묘", "술", "묘술합"],
+  ["진", "유", "진유합"], ["사", "신", "사신합"], ["오", "미", "오미합"],
+];
+const BRANCH_CHUNG_PAIRS = [
+  ["자", "오", "자오충"], ["축", "미", "축미충"], ["인", "신", "인신충"],
+  ["묘", "유", "묘유충"], ["진", "술", "진술충"], ["사", "해", "사해충"],
+];
+const BRANCH_HYUNG_PAIRS = [
+  ["인", "사", "인사형"], ["사", "신", "사신형"], ["인", "신", "인신형"],
+  ["축", "술", "축술형"], ["술", "미", "술미형"], ["축", "미", "축미형"],
+  ["자", "묘", "자묘형"],
+];
+const BRANCH_SELF_HYUNG = new Set(["진", "오", "유", "해"]);
+const BRANCH_PA_PAIRS = [
+  ["자", "유", "자유파"], ["묘", "오", "묘오파"], ["인", "해", "인해파"],
+  ["사", "신", "사신파"], ["진", "축", "진축파"], ["술", "미", "술미파"],
+];
+const BRANCH_HAE_PAIRS = [
+  ["자", "미", "자미해"], ["축", "오", "축오해"], ["인", "사", "인사해"],
+  ["묘", "진", "묘진해"], ["신", "해", "신해해"], ["유", "술", "유술해"],
+];
+const BRANCH_BANHAP_PAIRS = [
+  ["인", "오", "인오 반합(화)"], ["오", "술", "오술 반합(화)"],
+  ["사", "유", "사유 반합(금)"], ["유", "축", "유축 반합(금)"],
+  ["신", "자", "신자 반합(수)"], ["자", "진", "자진 반합(수)"],
+  ["해", "묘", "해묘 반합(목)"], ["묘", "미", "묘미 반합(목)"],
+];
+
+function matchPair(a, b, pairs) {
+  for (const [x, y, label] of pairs) {
+    if ((a === x && b === y) || (a === y && b === x)) return label;
+  }
+  return null;
+}
+
+function computeTransitRelations(saju, dayPillar, hasValidBirthHour) {
+  const natalPillars = [
+    { key: "year", label: "년주", pillar: saju.year },
+    { key: "month", label: "월주", pillar: saju.month },
+    { key: "day", label: "일주", pillar: saju.day },
+    ...(hasValidBirthHour && saju.hour ? [{ key: "hour", label: "시주", pillar: saju.hour }] : []),
+  ];
+
+  const stemRelations = [];
+  const branchRelations = [];
+
+  for (const item of natalPillars) {
+    const gan = item.pillar?.gan;
+    const ji = item.pillar?.ji;
+    if (gan) {
+      const sHap = matchPair(gan, dayPillar.gan, STEM_HAP_PAIRS);
+      if (sHap) stemRelations.push({ targetPillar: item.label, type: "천간합", label: `${item.label} 천간 ${sHap}` });
+      const sChung = matchPair(gan, dayPillar.gan, STEM_CHUNG_PAIRS);
+      if (sChung) stemRelations.push({ targetPillar: item.label, type: "천간충", label: `${item.label} 천간 ${sChung}` });
+    }
+    if (ji) {
+      const yukhap = matchPair(ji, dayPillar.ji, BRANCH_YUKHAP_PAIRS);
+      if (yukhap) branchRelations.push({ targetPillar: item.label, type: "육합", label: `${item.label} 지지 ${yukhap}` });
+      const banhap = matchPair(ji, dayPillar.ji, BRANCH_BANHAP_PAIRS);
+      if (banhap) branchRelations.push({ targetPillar: item.label, type: "반합", label: `${item.label} 지지 ${banhap}` });
+      const chung = matchPair(ji, dayPillar.ji, BRANCH_CHUNG_PAIRS);
+      if (chung) branchRelations.push({ targetPillar: item.label, type: "충", label: `${item.label} 지지 ${chung}` });
+      const hyung = matchPair(ji, dayPillar.ji, BRANCH_HYUNG_PAIRS);
+      if (hyung) branchRelations.push({ targetPillar: item.label, type: "형", label: `${item.label} 지지 ${hyung}` });
+      if (ji === dayPillar.ji && BRANCH_SELF_HYUNG.has(ji)) {
+        branchRelations.push({ targetPillar: item.label, type: "자형", label: `${item.label} 지지 ${ji}${ji} 자형` });
+      }
+      const pa = matchPair(ji, dayPillar.ji, BRANCH_PA_PAIRS);
+      if (pa) branchRelations.push({ targetPillar: item.label, type: "파", label: `${item.label} 지지 ${pa}` });
+      const hae = matchPair(ji, dayPillar.ji, BRANCH_HAE_PAIRS);
+      if (hae) branchRelations.push({ targetPillar: item.label, type: "해", label: `${item.label} 지지 ${hae}` });
+    }
+  }
+
+  return {
+    dayBranchMainGan: BRANCH_MAIN_GAN[dayPillar.ji] || "",
+    dayBranchSipseong: BRANCH_MAIN_GAN[dayPillar.ji]
+      ? getSipseong(saju.day.gan, BRANCH_MAIN_GAN[dayPillar.ji])
+      : "",
+    stemRelations,
+    branchRelations,
+    hasDayBranchClash: branchRelations.some((r) => r.targetPillar === "일주" && (r.type === "충" || r.type === "형")),
+    hasDayBranchHarmony: branchRelations.some((r) => r.targetPillar === "일주" && (r.type === "육합" || r.type === "반합")),
+  };
+}
+
 function buildTarget(dateText, saju, gender, birthTimeUnknown = false) {
   const { year, month, day } = parseDate(dateText);
   const solar = Solar.fromYmdHms(year, month, day, 12, 0, 0);
@@ -166,13 +265,18 @@ function buildTarget(dateText, saju, gender, birthTimeUnknown = false) {
     throw new Error(`오늘 신살 계산 입력 검증 실패: ${blockingWarnings.join(" / ")}`);
   }
 
+  const transitRelations = computeTransitRelations(saju, dayPillar, hasValidBirthHour);
+
   return {
     date: dateText,
     timezone: "Asia/Seoul",
     seasonTerm,
     pillars: { year: yearPillar, month: monthPillar, day: dayPillar },
     daySipseong: getSipseong(saju.day.gan, dayPillar.gan),
+    dayBranchMainGan: transitRelations.dayBranchMainGan,
+    dayBranchSipseong: transitRelations.dayBranchSipseong,
     dayUn12: get12un(saju.day.gan, dayPillar.ji),
+    transitRelations,
     sinsal: transitSinsal.items.map((item) => item.name),
     sinsalDetails: transitSinsal.items,
     sinsalVersion: transitSinsal.version,
@@ -263,51 +367,63 @@ function validateExtrasShape(fortune) {
 }
 
 function buildStreamingPrompt(saju, target) {
-  return `당신은 제공된 정통 명리학 데이터를 바탕으로 현대인의 하루를 이해하기 쉽게 안내하는 라이프 내비게이터입니다. 분석 근거와 생활 조언의 어휘를 구분하고, 아래의 기존 NDJSON 구조로 응답하세요.
+  return `당신은 제공된 정통 명리학 데이터를 바탕으로 오늘 하루를 10초 안에 감 잡을 수 있게 짚어주는 현실적인 라이프 내비게이터입니다. 매일 들어와도 "어제와 다르다, 오늘 내 하루를 딱 짚어줬다"는 느낌이 들도록, 아래 입력된 오늘 일진의 십성·지지 본기·원국과의 합충형파해·12운성·신살 차이를 생생하게 반영해 NDJSON 7줄로 응답하세요.
 
 [DB에 저장된 사용자 만세력 원국]
 ${JSON.stringify(saju, null, 2)}
 
-[오늘 일진 및 명리적 흐름 기준]
+[오늘 일진 및 원국 상호작용 기준]
 ${JSON.stringify(target, null, 2)}
 
 [계산 결과 사용 원칙]
-1. 위 DB 원국과 오늘 흐름 데이터는 코드가 계산한 입력값입니다. 날짜, 간지, 일간, 십성, 운성, 신살 값을 새로 계산하거나 바꾸지 마세요.
-2. 입력에 명시된 관계만 근거로 사용하세요. 입력에 없는 합·충·형·파·해나 용신·희신을 확정하거나 사용자 직업·재산·일정을 지어내지 마세요.
-3. 같은 분석으로 본문·조언·근거를 작성하고, "빨리 실행하라"와 "서두르지 말라"처럼 서로 모순되는 행동을 권하지 마세요.
+1. 위 DB 원국과 오늘 흐름 데이터(daySipseong, dayBranchSipseong, dayUn12, transitRelations, sinsal)는 코드가 계산한 입력값입니다. 값을 새로 계산하거나 바꾸지 마세요.
+2. 입력에 명시된 관계만 근거로 사용하세요. 입력에 없는 합·충·형·파·해나 용신·희신을 지어내거나 사용자 직업·재산·일정을 단정하지 마세요.
+3. 같은 분석으로 본문·조언·근거를 작성하고, "빨리 움직여라"와 "기다려라"처럼 서로 모순되는 지시를 넣지 마세요.
 
-[어휘 분리 - 가장 중요]
-1. title, description, advice, detail.flow, detail.goodActions, detail.avoidActions에는 명리학 전문용어와 한자를 쓰지 마세요. dailyInsight의 모든 필드, 추천 활동, 주의사항, 시간대별 안내 등 사용자에게 보여주는 나머지 설명도 쉬운 일상어로 작성하세요.
-2. 일간·일진·천간·지지·오행·십성·편관·정재·합충·병술일 등의 전문 개념을 본문에 넣지 마세요. 단, "충분히", "합리적인" 같은 일반 단어의 글자까지 금지하는 것은 아닙니다.
-3. 명리학 전문용어와 한자는 각 분야 detail.reason에만 사용하세요. 이 필드가 화면의 '이렇게 풀이했어요'입니다. dailyInsight.reason은 별도 생활 요약이므로 전문용어를 넣지 마세요.
-4. detail.reason은 입력 근거와 본문 조언의 연결을 2문장 이내로 설명하세요. 전문용어는 쉬운 뜻을 곁들이고, 한자는 필요할 때만 정확히 병기하세요. 화면에 제목이 이미 있으므로 '[이렇게 풀이했어요]' 문구를 값에 반복하지 마세요.
+[반복감 제거 & 차별화 핵심 규칙 - 매우 중요]
+1. 오늘 날짜의 핵심 변화(천간 십성 + 지지 본기 십성 + 원국과의 합/충/형/파/해 유무)에 따라 하루의 톤과 강약을 분명하게 달리하세요.
+   - 일주·월주에 충·형·파·해나 상관·편관 자극이 크면: 말조심, 일정 변수, 충동 소비/확답 경계 등 '신중·방어' 중심으로 짚고 점수도 과감히 차별화(예: 55~70점대)하세요.
+   - 육합·반합이나 식신·정재·정관·정인 흐름이 매끄러우면: 먼저 연락·제안·실행·실속 챙기기 등 '추진·기회' 중심으로 짚으세요(예: 78~90점대).
+   - 특별한 충돌이나 큰 자극이 없으면: 억지로 사건을 만들지 말고 "무난하게 루틴 챙길 날"처럼 편안한 안정·회복 톤으로 안내하세요(예: 72~78점대).
+2. 다음 같은 뻔한 상투어 반복을 피하세요: "차분히 정리하면 도움이 됩니다", "균형을 유지하세요", "무리하지 말고 신중하게 판단하세요", "긍정적인 에너지를 느껴보세요". 대신 메신저 답장, 결제 버튼, 회의 발언, 미뤄둔 연락, 점심 후 산책 같은 구체적인 일상 장면으로 쓰세요.
+3. 5개 분야(overall, wealth, workStudy, love, health)가 같은 조언을 말만 바꿔 반복하지 않도록 역할을 철저히 분리하세요:
+   - overall: 하루 전체의 분위기와 오늘의 승부수
+   - wealth: 지갑·결제·정산·거래·소비 심리
+   - workStudy: 업무·집중력·보고·협업·마감 타이밍
+   - love: 가족·연인·동료와의 말투·연락·거리감
+   - health: 컨디션·긴장 부위·수면·식습관·휴식 리듬
+4. 점수(score)는 5개 분야를 모두 70~75점으로 비슷하게 깔지 말고, 오늘 일진에 따라 유독 좋은 분야(80~92)와 조심할 분야(55~68)의 편차를 자연스럽게 주세요.
 
-[생활 언어와 작성 분량]
-1. description은 오늘의 분위기, 느낄 수 있는 부담이나 기회, 대처 방향을 쉬운 말로 2문단·총 3~4문장으로 작성하세요. 문단 사이는 JSON 문자열 안의 이스케이프된 줄바꿈으로 표현하고 각 NDJSON 객체는 실제 한 줄을 유지하세요.
-2. 나쁜 예: "경금 일간에 병술일로 강한 편관과 충이 겹칩니다."
-   좋은 예: "예상하지 못한 요청이나 일정 변화로 부담을 느낄 수 있어요. 중요한 일부터 정리하면 상황을 차분히 풀어가는 데 도움이 됩니다."
-3. 첫 문장부터 독자가 이해할 수 있는 생활 상황으로 설명하세요. 자연의 비유는 이해에 도움이 될 때만 짧게 쓰고, 과장된 비유나 추상적인 '에너지' 표현으로 내용을 채우지 마세요.
-4. title은 직관적인 15자 이내 제목, detail.flow는 생활에서 적용할 방향 1문장으로 작성하세요. goodActions와 avoidActions에는 각각 구체적인 행동 하나만 넣고 각 문장은 45자 이내로 작성하세요.
-5. dailyInsight.headline은 24자 이내, scene은 3문장 이내, caution과 prescription은 각각 1문장으로 작성하세요. dailyInsight.reason도 근거의 생활상 의미를 쉽게 요약하세요.
-6. 행운의 색, 숫자, 추천 활동은 기존처럼 각각 하나만 제시하되, 효과·수익·결과를 보장하지 마세요. 추천 활동은 일상에서 실행할 수 있는 행동으로 작성하세요.
-7. 미래의 사건, 질병, 손실을 확정하지 말고 가능성과 점검할 행동으로 안내하세요. 불안·공포를 조장하거나 사주만으로 투자·대출·계약 결정을 지시하지 마세요.
-8. main_text, good_action, bad_action, technical_explanation 같은 새 필드를 만들지 마세요. 본문은 description, 행동은 detail.goodActions·detail.avoidActions, 전문 근거는 detail.reason에 담고 기존 필드명과 자료형을 유지하세요.
+[어휘 분리 규칙]
+1. title, description, advice, detail.flow, detail.goodActions, detail.avoidActions 및 dailyInsight의 모든 필드, recommendedActivity에는 명리학 전문용어와 한자를 절대 쓰지 마세요.
+2. 명리학 전문용어와 한자는 오직 각 분야 detail.reason('이렇게 풀이했어요')에만 2문장 이내로 사용하세요. 입력된 일진 간지, 천간/지지 십성, 합·충·형·파·해, 12운성, 신살 중 실제 적용된 근거를 쉬운 뜻과 함께 연결하세요.
+
+[필드별 작성 가이드 (화면 UX 연동)]
+1. dailyInsight.keyword (상단 하루 성격 판정 배지 · 14자 이내):
+   - 사용자가 보자마자 오늘 성격을 알 수 있는 직관적인 한 마디로 작성하세요.
+   - 예: "오늘은 말조심해야 하는 날", "먼저 움직이면 풀리는 날", "무난하게 루틴 챙길 날", "지갑 닫고 점검할 날", "혼자 집중할수록 좋은 날", "컨디션부터 챙길 날" (단, 예시에 갇히지 말고 오늘 근거에 가장 맞는 표현을 쓰세요.)
+2. dailyInsight.headline (28자 이내): 오늘 핵심을 찌르는 생생한 한 줄 제목.
+3. dailyInsight.scene (2~3문장): 오늘 하루가 체감상 어떤 흐름으로 흘러가는지 생활 장면으로 요약.
+4. dailyInsight.reason (1~2문장 · 화면의 '오늘 좋은 일' 요약): 오늘 유독 잘 풀리거나 기회가 생기는 구체적 상황(전문용어 금지).
+5. dailyInsight.doActions (배열 2개, 각 42자 이내): '하면 좋은 것(Do)' 구체적 행동 2가지.
+6. dailyInsight.caution (1~2문장 · 화면의 '오늘 조심할 일' 요약): 오늘 가장 피해야 할 지뢰나 실수 상황.
+7. dailyInsight.dontActions (배열 2개, 각 42자 이내): '피해야 할 것(Don't)' 구체적 행동 2가지.
+8. dailyInsight.prescription (1문장): '오늘의 작은 제안' 핵심 문장.
+9. 각 섹션 description은 2문단(문단 사이는 \\n\\n), 총 3~4문장으로 생활감 있게 작성하세요. title은 20자 이내, detail.flow는 1문장, goodActions와 avoidActions는 각 1개(45자 이내)로 작성하세요.
+10. 행운의 색은 한국어 색상명(예: 깊은 남색, 에메랄드 그린, 따뜻한 베이지 등), luckyNumbers는 1~9 또는 1~45 중 숫자 1개 배열(예: [4]), recommendedActivity는 일상에서 바로 할 수 있는 구체적 행동 1가지로 작성하세요.
+11. 미래 사건·질병·손실을 단정하거나 사주만으로 투자·대출·계약 결정을 지시하지 마세요.
 
 [스트리밍 출력 형식 - NDJSON 7줄]
-각 줄의 type은 아래에 지정된 section, dailyInsight, extras만 사용할 수 있습니다.
-overall, wealth, workStudy, love, health는 type이 아니라 key입니다. 예를 들어 연애 항목은 {"type":"section","key":"love","value":{...}}로 작성하며 {"type":"love",...}로 작성하지 마세요.
-7줄 전체를 빠짐없이 아래 순서대로 작성하고, 각 줄에 실제 풀이를 채우세요. 각 객체를 감싸는 배열이나 fortune 객체를 추가하지 마세요.
-마지막 extras의 value.luckyNumbers는 반드시 숫자 하나가 들어 있는 배열입니다. 하나의 숫자는 Gemini가 선택하고 배열을 비우거나 여러 후보를 넣지 마세요.
-마크다운 태그, 코드블록(\`\`\`), 기타 설명 문장을 절대 포함하지 마시고, 아래 JSON 객체 7개를 순서대로 한 줄에 하나씩 출력하세요.
+각 줄의 type은 section, dailyInsight, extras만 사용합니다. 마크다운 코드블록(\`\`\`)이나 부가 설명 없이 아래 JSON 객체 7개를 정확히 한 줄에 하나씩 출력하세요.
 1. {"type":"section","key":"overall","value":{"score":0,"title":"","description":"","detail":{"reason":"","flow":"","goodActions":[""],"avoidActions":[""]}}}
 2. {"type":"section","key":"wealth","value":{"score":0,"title":"","description":"","detail":{"reason":"","flow":"","goodActions":[""],"avoidActions":[""]}}}
 3. {"type":"section","key":"workStudy","value":{"score":0,"title":"","description":"","detail":{"reason":"","flow":"","goodActions":[""],"avoidActions":[""]}}}
 4. {"type":"section","key":"love","value":{"score":0,"title":"","description":"","detail":{"reason":"","flow":"","goodActions":[""],"avoidActions":[""]}}}
 5. {"type":"section","key":"health","value":{"score":0,"title":"","description":"","detail":{"reason":"","flow":"","goodActions":[""],"avoidActions":[""]}}}
-6. {"type":"dailyInsight","value":{"headline":"","scene":"","reason":"","caution":"","prescription":"","doActions":[""],"dontActions":[""],"keyword":"","moodScore":3}}
+6. {"type":"dailyInsight","value":{"headline":"","scene":"","reason":"","caution":"","prescription":"","doActions":["",""],"dontActions":["",""],"keyword":"","moodScore":3}}
 7. {"type":"extras","value":{"luckyColor":"","luckyNumbers":[0],"recommendedActivity":"","advice":"","caution":"","timeFlow":[],"cautions":[]}}
 
-score와 moodScore는 0~100 또는 1~5 숫자로 작성하세요.`;
+score는 0~100 정수, moodScore는 1~5 정수로 작성하세요.`;
 }
 
 function extractCompleteJsonObjects(input) {
@@ -410,7 +526,7 @@ async function generateGeminiFortune(ai, saju, target, send, signal) {
         config: {
           thinkingConfig: { thinkingBudget: 0 },
           abortSignal: signal,
-          temperature: 0.2,
+          temperature: 0.55,
           maxOutputTokens: 12288,
         },
       });

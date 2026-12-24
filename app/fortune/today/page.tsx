@@ -1,34 +1,14 @@
 "use client";
 
 import { isFortuneSectionVisible } from "@/app/lib/fortune/service-visibility";
-
 import Link from "next/link";
 import DailyFortuneWait from "@/app/components/fortune/DailyFortuneWait";
 import { recordTodayFortuneView } from "@/app/lib/operations/metrics";
 import { DAILY_PROMPT_VERSION } from "@/app/lib/fortune/daily-content-version";
 import { loadActiveSajuChart } from "@/app/lib/saju/chart-storage";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-function luckyColorSwatch(color?: string): string {
-  const palette: Record<string, string> = {
-    남색: "#173568", 네이비: "#173568", 파랑: "#2862e3", 파란색: "#2862e3", 청색: "#2862e3",
-    빨강: "#d94a48", 빨간색: "#d94a48", 적색: "#d94a48", 주황: "#ee9257", 주황색: "#ee9257",
-    노랑: "#e9bf43", 노란색: "#e9bf43", 초록: "#57916d", 초록색: "#57916d", 녹색: "#57916d",
-    보라: "#8c73b7", 보라색: "#8c73b7", 분홍: "#e3a0b4", 분홍색: "#e3a0b4",
-    흰색: "#ffffff", 백색: "#ffffff", 검정: "#222b3b", 검정색: "#222b3b", 검은색: "#222b3b",
-    회색: "#929aa5", 갈색: "#967457", 베이지: "#d7c4a6", 금색: "#c5a256", 은색: "#bdc4ce",
-  };
-  return palette[(color || "").trim()] || "#cbd5e1";
-}
-
-function TodaySummaryIcon({ kind, className = "h-6 w-6" }: { kind: "focus" | "chat" | "balance" | "steps"; className?: string }) {
-  return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-    {kind === "focus" ? <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2" /><path d="M12 1v5m0 12v5M1 12h5m12 0h5" /></>
-      : kind === "chat" ? <><path d="M20 11a8 8 0 0 1-8 8H8l-5 3 1.5-6A8 8 0 1 1 20 11Z" /><path d="M8 10h.01M12 10h.01M16 10h.01" /></>
-      : kind === "balance" ? <><path d="M12 3v18m-5 0h10M3 6h18M6 6l-4 8h8L6 6Zm12 0-4 8h8l-4-8Z" /><path d="M2 14a4 4 0 0 0 8 0m4 0a4 4 0 0 0 8 0" /></>
-      : <><ellipse cx="8" cy="7" rx="3" ry="5" transform="rotate(-15 8 7)" /><ellipse cx="17" cy="14" rx="3" ry="5" transform="rotate(15 17 14)" /><path d="m5 15 4-1m6 9 4-1" /></>}
-  </svg>;
-}
+type SectionKey = "overall" | "wealth" | "workStudy" | "love" | "health";
 
 type FortuneSection = {
   score?: number;
@@ -82,22 +62,13 @@ type TodayFortune = {
   workStudy: FortuneSection;
   health: FortuneSection;
   dailyInsight?: DailyInsight;
-  timeFlow: TimeFlow[];
+  timeFlow?: TimeFlow[];
   luckyColor?: string;
   luckyNumbers?: number[];
   recommendedActivity?: string;
   caution?: string;
   cautions?: TodayCaution[];
   advice?: string;
-};
-
-type IntroProfile = {
-  name: string;
-  birthDate: string;
-  birthTime: string;
-  birthTimeUnknown: boolean;
-  calendarType: string;
-  isLeapMonth: boolean;
 };
 
 type PlanAnalysisItem = {
@@ -121,56 +92,27 @@ type MatchedPlanAnalysis = {
 
 type TodayContentView = "today-fortune" | "today-plan" | "today-review" | "today-report";
 
-const LOADING_MESSAGE =
-  "오늘의 흐름을 꼼꼼히 살펴 오늘의 운세를 풀이하고 있습니다.";
+const LOADING_MESSAGE = "오늘의 흐름을 꼼꼼히 살펴 오늘의 운세를 풀이하고 있습니다.";
 
-type IconProps = { className?: string };
+const DETAIL_SECTIONS: ReadonlyArray<{
+  key: SectionKey;
+  label: string;
+  eyebrow: string;
+  color: string;
+}> = [
+  { key: "overall", label: "오늘의 총평", eyebrow: "OVERALL", color: "#2158dc" },
+  { key: "wealth", label: "재물운", eyebrow: "WEALTH", color: "#0e7c53" },
+  { key: "workStudy", label: "직장·학업운", eyebrow: "WORK & STUDY", color: "#b44b1a" },
+  { key: "love", label: "대인·애정운", eyebrow: "RELATIONSHIPS", color: "#c7356d" },
+  { key: "health", label: "건강·컨디션", eyebrow: "WELLNESS", color: "#6750c7" },
+];
 
-const DETAIL_SECTIONS = [
-  {
-    key: "overall",
-    label: "오늘의 총평",
-    eyebrow: "OVERALL",
-    color: "#3a5bbf",
-  },
-  {
-    key: "wealth",
-    label: "재물운",
-    eyebrow: "WEALTH",
-    color: "#168456",
-  },
-  {
-    key: "workStudy",
-    label: "직장·학업운",
-    eyebrow: "WORK & STUDY",
-    color: "#b66a0a",
-  },
-  {
-    key: "love",
-    label: "대인관계·애정운",
-    eyebrow: "RELATIONSHIPS",
-    color: "#c7356d",
-  },
-  {
-    key: "health",
-    label: "건강·컨디션운",
-    eyebrow: "WELLNESS",
-    color: "#6750c7",
-  },
-] as const;
-
-const ISSUE_OPTIONS = [
-  ["too_generic", "내용이 너무 일반적이에요"],
-  ["not_matched", "나의 상황과 맞지 않아요"],
-  ["not_enough_detail", "설명이 부족해요"],
-  ["not_actionable", "조언이 실용적이지 않아요"],
-] as const;
-
-const HELPFUL_OPTIONS = [
-  ["matched_me", "나의 상황과 잘 맞아요"],
-  ["specific", "설명이 구체적이에요"],
-  ["easy_to_understand", "내용을 이해하기 쉬워요"],
-  ["actionable", "조언을 실천하기 좋아요"],
+const QUICK_PLAN_CHIPS = [
+  { label: "+ 중요한 미팅·대화", text: "중요한 미팅 및 대화" },
+  { label: "+ 계약·큰 지출", text: "계약서 서명 및 큰 지출" },
+  { label: "+ 미뤄둔 연락", text: "미뤄둔 지인·거래처 연락" },
+  { label: "+ 문서·업무 정리", text: "밀린 문서 및 업무 정리" },
+  { label: "+ 운동·병원 예약", text: "운동 및 병원 예약" },
 ] as const;
 
 const ALL_TODAY_CONTENT_TABS: Array<{
@@ -183,11 +125,40 @@ const ALL_TODAY_CONTENT_TABS: Array<{
   { id: "today-review", label: "운세일기", disabled: true },
   { id: "today-report", label: "운세 리포트", disabled: true },
 ];
-const TODAY_CONTENT_TABS = ALL_TODAY_CONTENT_TABS.filter(item => isFortuneSectionVisible(item.id));
+
+const TODAY_CONTENT_TABS = ALL_TODAY_CONTENT_TABS.filter((item) =>
+  isFortuneSectionVisible(item.id),
+);
 const DEFAULT_TODAY_VIEW: TodayContentView =
   TODAY_CONTENT_TABS.find((item) => !item.disabled)?.id ?? "today-fortune";
 
-function seoulToday() {
+const WEEKDAY_KR = ["일", "월", "화", "수", "목", "금", "토"];
+const CIRCLED_NUMS = ["①", "②", "③", "④", "⑤", "⑥", "⑦", "⑧", "⑨", "⑩"];
+
+function luckyColorSwatch(color?: string): string {
+  const cleaned = (color || "").trim();
+  const palette: Record<string, string> = {
+    남색: "#173568", "깊은 남색": "#173568", 네이비: "#173568",
+    파랑: "#2862e3", 파란색: "#2862e3", 청색: "#2862e3", 하늘색: "#60a5fa",
+    빨강: "#d94a48", 빨간색: "#d94a48", 적색: "#d94a48", 버건디: "#9b2b48",
+    주황: "#ee9257", 주황색: "#ee9257", 코랄: "#f97316",
+    노랑: "#e9bf43", 노란색: "#e9bf43", 겨자색: "#ca8a04",
+    초록: "#0e7c53", 초록색: "#0e7c53", 녹색: "#0e7c53", "에메랄드 그린": "#0e7c53", 민트: "#34d399", 올리브: "#65a30d",
+    보라: "#8c73b7", 보라색: "#8c73b7", 라벤더: "#a78bfa",
+    분홍: "#e3a0b4", 분홍색: "#e3a0b4", 핑크: "#f472b6",
+    흰색: "#ffffff", 백색: "#ffffff", 아이보리: "#f8f5ee",
+    검정: "#222b3b", 검정색: "#222b3b", 검은색: "#222b3b", 차콜: "#334155",
+    회색: "#929aa5", 갈색: "#967457", 브라운: "#967457",
+    베이지: "#d7c4a6", "따뜻한 베이지": "#d7c4a6", 금색: "#c5a256", 골드: "#c5a256", 은색: "#bdc4ce",
+  };
+  if (palette[cleaned]) return palette[cleaned];
+  for (const [key, hex] of Object.entries(palette)) {
+    if (cleaned.includes(key)) return hex;
+  }
+  return "#3b82f6";
+}
+
+function seoulToday(): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Asia/Seoul",
     year: "numeric",
@@ -196,20 +167,17 @@ function seoulToday() {
   }).formatToParts(new Date());
 
   const values = Object.fromEntries(
-    parts
-      .filter((part) => part.type !== "literal")
-      .map((part) => [part.type, part.value]),
+    parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]),
   );
-
   return `${values.year}-${values.month}-${values.day}`;
 }
 
-function monthParts(dateText: string) {
-  const [year, month, day] = dateText.split("-").map(Number);
+function monthParts(dateTextValue: string) {
+  const [year, month, day] = dateTextValue.split("-").map(Number);
   return { year, month, day };
 }
 
-function dateText(year: number, month: number, day: number) {
+function formatDateText(year: number, month: number, day: number) {
   return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
@@ -218,16 +186,18 @@ function daysInMonth(dateValue: string) {
   return new Date(year, month, 0).getDate();
 }
 
+function getWeekdayLabel(dateValue: string) {
+  const { year, month, day } = monthParts(dateValue);
+  return WEEKDAY_KR[new Date(Date.UTC(year, month - 1, day)).getUTCDay()] || "";
+}
+
 function shiftMonth(dateValue: string, amount: number) {
   const { year, month, day } = monthParts(dateValue);
   const target = new Date(year, month - 1 + amount, 1);
   const targetYear = target.getFullYear();
   const targetMonth = target.getMonth() + 1;
-  const targetDay = Math.min(
-    day,
-    new Date(targetYear, targetMonth, 0).getDate(),
-  );
-  return dateText(targetYear, targetMonth, targetDay);
+  const targetDay = Math.min(day, new Date(targetYear, targetMonth, 0).getDate());
+  return formatDateText(targetYear, targetMonth, targetDay);
 }
 
 function monthTitle(dateValue: string) {
@@ -235,24 +205,91 @@ function monthTitle(dateValue: string) {
   return `${year}년 ${month}월`;
 }
 
-function selectedDayTitle(dateValue: string, today: string) {
+function fullSelectedDateLabel(dateValue: string, today: string) {
+  if (!dateValue) return "";
   const { month, day } = monthParts(dateValue);
-  return `${month}월 ${day}일${dateValue === today ? " · 오늘" : ""}`;
+  const dow = getWeekdayLabel(dateValue);
+  return `${month}월 ${day}일 ${dow}요일${dateValue === today ? " · 오늘" : ""}`;
 }
 
-function conciseText(value: unknown, maxLength = 190) {
-  const text = String(value || "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (!text) return "오늘의 흐름을 차분하게 살펴보세요.";
+function splitParagraphs(text?: string): string[] {
+  const raw = String(text || "").trim();
+  if (!raw) return [];
+  return raw
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+}
 
-  const sentences = text.match(/[^.!?。]+[.!?。]?/g) || [text];
-  const twoSentences = sentences.slice(0, 2).join(" ").trim();
-  if (twoSentences.length <= maxLength) return twoSentences;
+function getSectionStatus(scoreRaw?: number): {
+  label: "기회" | "무난" | "주의";
+  chipClass: string;
+  badgeClass: string;
+  barClass: string;
+} {
+  const score = Number(scoreRaw ?? 70);
+  if (score >= 78) {
+    return {
+      label: "기회",
+      chipClass: "border-[#a7f3d0] bg-[#ecfdf5] text-[#0e7c53]",
+      badgeClass: "bg-[#ecfdf5] text-[#0e7c53] border-[#a7f3d0]",
+      barClass: "bg-[#0e7c53]",
+    };
+  }
+  if (score < 66) {
+    return {
+      label: "주의",
+      chipClass: "border-[#fed7aa] bg-[#fff7ed] text-[#b44b1a]",
+      badgeClass: "bg-[#fff7ed] text-[#b44b1a] border-[#fed7aa]",
+      barClass: "bg-[#b44b1a]",
+    };
+  }
+  return {
+    label: "무난",
+    chipClass: "border-[#dce5f2] bg-[#f7f9fc] text-[#172f57]",
+    badgeClass: "bg-[#f1f5f9] text-[#475569] border-[#cbd5e1]",
+    barClass: "bg-[#2158dc]",
+  };
+}
 
-  const shortened = twoSentences.slice(0, maxLength);
-  const lastSpace = shortened.lastIndexOf(" ");
-  return `${shortened.slice(0, lastSpace > 90 ? lastSpace : maxLength).trim()}…`;
+function getDayTheme(fortune: TodayFortune | null) {
+  const keyword = String(fortune?.dailyInsight?.keyword || "").trim();
+  const score = Math.round(Number(fortune?.overall?.score ?? 75));
+
+  const isCaution =
+    /조심|주의|신중|닫|멈춤|피하|아끼|느긋|과욕|충돌|흔들/.test(keyword) || score < 68;
+  const isProactive =
+    !isCaution &&
+    (/움직|기회|풀리|추진|열리|도전|활기|빛|상승|실속|먼저/.test(keyword) || score >= 80);
+
+  if (isCaution) {
+    return {
+      tone: "caution" as const,
+      modeLabel: "신중 모드",
+      cardBg: "bg-[#fffaf5] border-[#fed7aa]",
+      badgeBg: "bg-[#b44b1a] text-white",
+      scoreBorder: "border-[#fdba74] text-[#b44b1a]",
+      planPill: "bg-[#fff7ed] text-[#b44b1a] border border-[#fed7aa]",
+    };
+  }
+  if (isProactive) {
+    return {
+      tone: "proactive" as const,
+      modeLabel: "추진 모드",
+      cardBg: "bg-[#f0fdf7] border-[#a7f3d0]",
+      badgeBg: "bg-[#0e7c53] text-white",
+      scoreBorder: "border-[#6ee7b7] text-[#0e7c53]",
+      planPill: "bg-[#ecfdf5] text-[#0e7c53] border border-[#a7f3d0]",
+    };
+  }
+  return {
+    tone: "steady" as const,
+    modeLabel: "안정 모드",
+    cardBg: "bg-[#f4f7fc] border-[#cbd5e1]",
+    badgeBg: "bg-[#172f57] text-white",
+    scoreBorder: "border-[#cbd5e1] text-[#172f57]",
+    planPill: "bg-[#f1f5f9] text-[#172f57] border border-[#cbd5e1]",
+  };
 }
 
 function matchPlanAnalysis(
@@ -267,21 +304,9 @@ function matchPlanAnalysis(
     label: string;
     tone: MatchedPlanAnalysis["tone"];
   }> = [
-    {
-      items: analysis.favorable,
-      label: "오늘 진행하기 좋음",
-      tone: "good",
-    },
-    {
-      items: analysis.caution,
-      label: "신중하게 진행",
-      tone: "care",
-    },
-    {
-      items: analysis.postpone,
-      label: "가능하면 다른 날로 조정",
-      tone: "later",
-    },
+    { items: analysis.favorable || [], label: "오늘 진행하기 좋음", tone: "good" },
+    { items: analysis.caution || [], label: "신중하게 진행", tone: "care" },
+    { items: analysis.postpone || [], label: "가능하면 다른 날로 조정", tone: "later" },
   ];
 
   for (const group of groups) {
@@ -299,20 +324,116 @@ function matchPlanAnalysis(
   return null;
 }
 
-function koreanBirthTime(value: unknown) {
-  const digits = String(value ?? "").replace(/\D/g, "");
-  if (!digits) return "";
-  const padded = digits.padStart(4, "0").slice(-4);
-  return `${Number(padded.slice(0, 2))}시 ${padded.slice(2)}분`;
+function toneBadgeStyle(tone: "good" | "care" | "later") {
+  if (tone === "good") {
+    return {
+      wrap: "bg-[#edf8f3] text-[#177a55] border-[#a7f3d0]",
+      dot: "bg-[#177a55]",
+      rank: 1,
+    };
+  }
+  if (tone === "later") {
+    return {
+      wrap: "bg-[#f7f1fb] text-[#73548f] border-[#e2d4f0]",
+      dot: "bg-[#73548f]",
+      rank: 3,
+    };
+  }
+  return {
+    wrap: "bg-[#fff7e9] text-[#a56014] border-[#fde2b8]",
+    dot: "bg-[#a56014]",
+    rank: 2,
+  };
 }
 
-function ArrowIcon({ className = "h-5 w-5" }: IconProps) {
+function FourLeafCloverIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="currentColor" className={className} aria-hidden="true">
+      <path d="M12 11.2c-.3-2.5-2.1-4.7-4.5-4.7-2 0-3.5 1.5-3.5 3.4 0 2.3 2.2 3.9 5.3 3.9-.3 2.5-2.1 4.7-4.5 4.7-.4 0-.8-.1-1.1-.2 1.2 1.2 2.9 1.7 4.4 1.2 1.8-.6 3.1-2.2 3.5-4.3.6 1.7 1.3 3.5 2.4 4.8.4.4 1 .4 1.3 0 .4-.4.3-1-.1-1.4-1-1.1-1.6-2.5-2-3.9 2.9 0 5.3-1.6 5.3-3.9 0-1.9-1.5-3.4-3.5-3.4-2.4 0-4.2 2.2-4.5 4.7.9-2.2 2.6-4.2 2.6-6.3 0-1.9-1.5-3.4-3.4-3.4S6.3 3.5 6.3 5.4c0 2.1 1.7 4.1 2.6 6.3.7-.4 1.5-.6 3.1-.5Z" />
+    </svg>
+  );
+}
+
+function CautionTriangleIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="2.1"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" />
+      <path d="M12 9v4" />
+      <path d="M12 17h.01" />
+    </svg>
+  );
+}
+
+function LightbulbIcon({ className = "h-5 w-5" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M9 18h6" />
+      <path d="M10 22h4" />
+      <path d="M12 2a7 7 0 0 0-4 12.7c.7.6 1 1.4 1 2.3h6c0-.9.3-1.7 1-2.3A7 7 0 0 0 12 2Z" />
+    </svg>
+  );
+}
+
+function CompassIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5 15.5 8.5" />
+    </svg>
+  );
+}
+
+function ScrollBookIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+    </svg>
+  );
+}
+
+function ArrowIcon({ className = "h-4 w-4" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
@@ -323,135 +444,76 @@ function ArrowIcon({ className = "h-5 w-5" }: IconProps) {
   );
 }
 
-function FortuneAccordionRow({
-  section,
-  label,
-  color,
-  open,
-  onToggle,
-}: {
-  section: FortuneSection;
-  label: string;
-  color: string;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  const goodActions = section.detail?.goodActions || [];
-  const avoidActions = section.detail?.avoidActions || [];
-
+function LockIcon({ className = "h-4 w-4" }: { className?: string }) {
   return (
-    <article className="border-t border-[#dfe6f0] last:border-b">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="grid w-full grid-cols-[118px_minmax(0,1fr)_28px] items-center gap-4 bg-white px-1 py-5 text-left sm:grid-cols-[180px_minmax(0,1fr)_32px] sm:gap-7 sm:py-6"
-      >
-        <span className="fortune-reading-subtitle text-[17px] font-black tracking-[-.025em] text-[#243754] sm:text-[25px]">
-          {label}
-        </span>
-        <span className="fortune-reading-subtitle min-w-0 truncate text-[15px] font-semibold text-[#66758d] sm:text-[25px]">
-          {section.title || label}
-        </span>
-        <span
-          className={`text-center text-[22px] font-bold text-[#2f66df] transition-transform ${open ? "rotate-180" : ""}`}
-          aria-hidden="true"
-        >
-          ⌄
-        </span>
-      </button>
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </svg>
+  );
+}
 
-      {open && (
-        <div className="pb-7 pl-1 pr-1 sm:pb-8 sm:pl-[208px] sm:pr-10">
-          <p className="fortune-reading-body break-keep text-[17px] leading-8 text-[#53627a] sm:text-[25px] sm:leading-[1.75]">
-            {section.description ||
-              section.advice ||
-              "오늘의 흐름을 차분히 살펴보세요."}
-          </p>
-
-          {section.detail?.flow && (
-            <p className="fortune-reading-body mt-5 break-keep text-[16px] leading-8 text-[#66758d] sm:text-[25px] sm:leading-[1.75]">
-              {section.detail.flow}
-            </p>
-          )}
-
-          {(goodActions.length > 0 || avoidActions.length > 0) && (
-            <div className="mt-6 grid gap-5 sm:grid-cols-2 sm:gap-8">
-              <div className="border-t-2 border-[#4d83e8] pt-4">
-                <strong className="fortune-reading-subtitle block text-[16px] font-black text-[#1f5fc5] sm:text-[18px]">
-                  하면 좋은 행동
-                </strong>
-                <p className="fortune-reading-body mt-2 break-keep text-[16px] leading-8 text-[#53627a] sm:text-[25px] sm:leading-[1.75]">
-                  {goodActions.length > 0
-                    ? goodActions.join(" · ")
-                    : "오늘 정한 일의 우선순위를 차분히 지켜보세요."}
-                </p>
-              </div>
-              <div className="border-t-2 border-[#d5a25b] pt-4">
-                <strong className="fortune-reading-subtitle block text-[16px] font-black text-[#9a6015] sm:text-[18px]">
-                  피하면 좋은 행동
-                </strong>
-                <p className="fortune-reading-body mt-2 break-keep text-[16px] leading-8 text-[#53627a] sm:text-[25px] sm:leading-[1.75]">
-                  {avoidActions.length > 0
-                    ? avoidActions.join(" · ")
-                    : "확인하지 않은 내용을 서둘러 결론 내리지 마세요."}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {section.advice && section.advice !== section.description && (
-            <p
-              className="fortune-reading-body mt-6 break-keep border-t border-[#e4e9f1] pt-5 text-[16px] font-semibold leading-8 sm:text-[25px] sm:leading-[1.75]"
-              style={{ color }}
-            >
-              {section.advice}
-            </p>
-          )}
-
-          {section.detail?.reason && (
-            <div className="mt-5 border-l-[3px] border-[#b7c9ee] pl-4">
-              <strong className="fortune-reading-subtitle block text-[16px] font-black text-[#314663] sm:text-[18px]">
-                이렇게 풀이했어요
-              </strong>
-              <p className="fortune-reading-body mt-2 break-keep text-[16px] leading-8 text-[#66758d] sm:text-[25px] sm:leading-[1.75]">
-                {section.detail.reason}
-              </p>
-            </div>
-          )}
-        </div>
-      )}
-    </article>
+function CalendarIcon({ className = "h-6 w-6" }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect width="18" height="18" x="3" y="4" rx="2" ry="2" />
+      <path d="M16 2v4M8 2v4M3 10h18" />
+    </svg>
   );
 }
 
 export default function TodayFortunePage() {
   const activeFortuneController = useRef<AbortController | null>(null);
+  const dateStripRef = useRef<HTMLDivElement | null>(null);
+
   const [selectedDate, setSelectedDate] = useState("");
-  const [todayTask, setTodayTask] = useState("");
-  const [planSaved, setPlanSaved] = useState(false);
   const [activeChartId, setActiveChartId] = useState("");
-  const [planAnalysis, setPlanAnalysis] = useState<PlanAnalysis | null>(null);
-  const [planLoading, setPlanLoading] = useState(false);
-  const [planError, setPlanError] = useState("");
-  const [openFortuneSections, setOpenFortuneSections] = useState<string[]>([
-    "overall",
-  ]);
   const [fortune, setFortune] = useState<TodayFortune | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [needsBirthProfile, setNeedsBirthProfile] = useState(false);
 
-  const [, setIntroProfile] = useState<IntroProfile | null>(null);
-
   const [activeTodayView, setActiveTodayView] =
     useState<TodayContentView>(DEFAULT_TODAY_VIEW);
+
+  // 아코디언 및 명리 근거 열림 상태
+  const [openFortuneSections, setOpenFortuneSections] = useState<SectionKey[]>(["overall"]);
+  const [openReasons, setOpenReasons] = useState<SectionKey[]>([]);
+  const [flashSectionKey, setFlashSectionKey] = useState<SectionKey | null>(null);
+
+  // 오늘 일정 점보기 상태
+  const [todayTask, setTodayTask] = useState("");
+  const [newTaskInput, setNewTaskInput] = useState("");
+  const [planAnalysis, setPlanAnalysis] = useState<PlanAnalysis | null>(null);
+  const [analyzedPlanText, setAnalyzedPlanText] = useState("");
+  const [planLoading, setPlanLoading] = useState(false);
+  const [planError, setPlanError] = useState("");
   const [editingTaskIndex, setEditingTaskIndex] = useState<number | null>(null);
   const [taskDraft, setTaskDraft] = useState("");
-  const [analyzedPlanText, setAnalyzedPlanText] = useState("");
-  const [deletedPlan, setDeletedPlan] = useState<{ text: string; saved: boolean } | null>(null);
   const [savingTaskIndex, setSavingTaskIndex] = useState<number | null>(null);
-
+  const [pendingAddedTask, setPendingAddedTask] = useState<string | null>(null);
+  const [deletedPlan, setDeletedPlan] = useState<{
+    text: string;
+    removedLabel: string;
+  } | null>(null);
 
   const loadFortune = useCallback(
     async (date: string, requestSignal?: AbortSignal) => {
@@ -462,6 +524,7 @@ export default function TodayFortunePage() {
       const signal = controller.signal;
       const abortRequest = () => controller.abort();
       requestSignal?.addEventListener("abort", abortRequest, { once: true });
+
       setLoading(true);
       setError("");
       setNeedsBirthProfile(false);
@@ -469,8 +532,6 @@ export default function TodayFortunePage() {
       let showedCachedFortune = false;
 
       try {
-        // 브라우저에 남은 ID도 서버에서 현재 계정 소유인지 확인합니다.
-        // DB 조회 실패를 사주 미등록으로 취급하지 않습니다.
         const activeEntry = await loadActiveSajuChart({
           requirePersisted: true,
           requireAuthenticated: true,
@@ -479,75 +540,29 @@ export default function TodayFortunePage() {
         if (signal?.aborted) return;
         if (!activeEntry) {
           setNeedsBirthProfile(true);
-          throw new Error("아직 이 계정에 저장된 사주정보가 없습니다. 사주정보를 한 번 등록하면 다시 입력하지 않아도 됩니다.");
-        }
-
-        const localChart = activeEntry.chart;
-        const chartId = activeEntry?.chartId;
-        setActiveChartId(String(chartId || ""));
-        const profile: Record<string, any> = activeEntry.birthProfile || {};
-        const name =
-          profile.profileName ||
-          profile.profile_name ||
-          localChart?.profileName ||
-          "";
-        const birthDate =
-          profile.birthDate ||
-          profile.birth_date ||
-          localChart?.solarDate ||
-          "";
-        const birthTime =
-          profile.birthTime ||
-          profile.birth_time ||
-          localChart?.birthTime ||
-          "";
-
-        const unknownTime = Boolean(
-          profile.birthTimeUnknown ??
-          profile.birth_time_unknown ??
-          localChart?.birthTimeUnknown ??
-          localChart?.birth_time_unknown ??
-          false,
-        );
-
-        const calendarType =
-          profile.calendarType ||
-          profile.calendar_type ||
-          localChart?.calendarType ||
-          localChart?.calendar_type ||
-          "solar";
-
-        const isLeapMonth = Boolean(
-          profile.isLeapMonth ??
-          profile.is_leap_month ??
-          localChart?.isLeapMonth ??
-          localChart?.is_leap_month ??
-          false,
-        );
-
-        setIntroProfile({
-          name: name || "사용자",
-          birthDate,
-          birthTime: unknownTime ? "" : koreanBirthTime(birthTime),
-          birthTimeUnknown: unknownTime,
-          calendarType,
-          isLeapMonth,
-        });
-
-        if (!chartId) {
           throw new Error(
-            "저장된 사주와 연결하지 못했습니다. 잠시 후 다시 시도해주세요.",
+            "아직 이 계정에 저장된 사주정보가 없습니다. 사주정보를 한 번 등록하면 다시 입력하지 않아도 됩니다.",
           );
         }
 
-        const fortuneCacheKey = `unseinsight:today-fortune:${chartId}:${date}`;
+        const chartId = activeEntry?.chartId;
+        setActiveChartId(String(chartId || ""));
 
+        if (!chartId) {
+          throw new Error("저장된 사주와 연결하지 못했습니다. 잠시 후 다시 시도해주세요.");
+        }
+
+        const fortuneCacheKey = `unseinsight:today-fortune:${chartId}:${date}`;
         try {
           const cachedText = sessionStorage.getItem(fortuneCacheKey);
           if (cachedText) {
             const cached = JSON.parse(cachedText);
-            if (cached?.fortune && cached?.date === date &&
-                cached?.chartId === chartId && cached?.promptVersion === DAILY_PROMPT_VERSION) {
+            if (
+              cached?.fortune &&
+              cached?.date === date &&
+              cached?.chartId === chartId &&
+              cached?.promptVersion === DAILY_PROMPT_VERSION
+            ) {
               showedCachedFortune = true;
               setFortune(cached.fortune as TodayFortune);
               void recordTodayFortuneView();
@@ -561,17 +576,14 @@ export default function TodayFortunePage() {
           try {
             sessionStorage.removeItem(fortuneCacheKey);
           } catch {
-            // 브라우저 저장소를 사용할 수 없으면 DB 결과만 사용합니다.
+            // ignore storage errors
           }
         }
 
         const response = await fetch("/api/fortune/today", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            chartId,
-            date,
-          }),
+          body: JSON.stringify({ chartId, date }),
           signal,
         });
 
@@ -590,21 +602,21 @@ export default function TodayFortunePage() {
         let completedFortune: TodayFortune | null = null;
         let nextInterpretationId = "";
 
-        const handleEvent = (event: any) => {
+        const handleEvent = (event: Record<string, unknown>) => {
           if (signal.aborted) return;
           if (event?.type === "complete" && event?.fortune) {
             if (event.promptVersion !== DAILY_PROMPT_VERSION) {
-              throw new Error("오늘의 운세 업데이트가 아직 반영되지 않았습니다. 잠시 후 새로고침해 주세요.");
+              throw new Error(
+                "오늘의 운세 업데이트가 아직 반영되지 않았습니다. 잠시 후 새로고침해 주세요.",
+              );
             }
             completedFortune = event.fortune as TodayFortune;
             nextInterpretationId = String(event.interpretationId || "");
             return;
           }
-
           if (event?.type === "error") {
             throw new Error(
-              event.error ||
-                "Gemini 운세 생성에 실패했습니다. 다시 시도해 주세요.",
+              String(event.error || "Gemini 운세 생성에 실패했습니다. 다시 시도해 주세요."),
             );
           }
         };
@@ -637,14 +649,11 @@ export default function TodayFortunePage() {
 
         signal.throwIfAborted();
         if (!completedFortune) {
-          throw new Error(
-            "Gemini 운세 생성이 완료되지 않았습니다. 다시 시도해 주세요.",
-          );
+          throw new Error("Gemini 운세 생성이 완료되지 않았습니다. 다시 시도해 주세요.");
         }
 
         setFortune(completedFortune);
         void recordTodayFortuneView();
-
         setLoading(false);
 
         try {
@@ -660,28 +669,23 @@ export default function TodayFortunePage() {
             }),
           );
         } catch {
-          // 브라우저 저장에 실패해도 DB에서 받은 운세는 그대로 표시합니다.
+          // ignore storage errors
         }
-
-
       } catch (reason) {
-        if (signal.aborted || (reason instanceof Error && reason.name === "AbortError"))
-          return;
-
+        if (signal.aborted || (reason instanceof Error && reason.name === "AbortError")) return;
         if (showedCachedFortune) {
           console.error("오늘의 운세 백그라운드 갱신 오류:", reason);
           return;
         }
-
         setFortune(null);
         setError(
-          reason instanceof Error
-            ? reason.message
-            : "오늘의 운세를 불러오지 못했습니다.",
+          reason instanceof Error ? reason.message : "오늘의 운세를 불러오지 못했습니다.",
         );
       } finally {
         requestSignal?.removeEventListener("abort", abortRequest);
-        if (activeFortuneController.current === controller) activeFortuneController.current = null;
+        if (activeFortuneController.current === controller) {
+          activeFortuneController.current = null;
+        }
         if (!signal?.aborted) setLoading(false);
       }
     },
@@ -696,18 +700,29 @@ export default function TodayFortunePage() {
     setSelectedDate(seoulToday());
   }, []);
 
+  // 선택된 날짜 칩을 가로 캘린더 중앙으로 부드럽게 스크롤
+  useEffect(() => {
+    if (!selectedDate || !dateStripRef.current) return;
+    const activeChip = dateStripRef.current.querySelector<HTMLElement>(
+      `[data-date="${selectedDate}"]`,
+    );
+    activeChip?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [selectedDate]);
+
+  // 일정 점보기 데이터 로드
   useEffect(() => {
     if (!selectedDate || !activeChartId) return;
 
     const controller = new AbortController();
     setTodayTask("");
+    setNewTaskInput("");
     setEditingTaskIndex(null);
     setTaskDraft("");
     setDeletedPlan(null);
     setAnalyzedPlanText("");
-    setPlanSaved(false);
     setPlanAnalysis(null);
     setPlanError("");
+    setPendingAddedTask(null);
 
     void (async () => {
       try {
@@ -719,18 +734,15 @@ export default function TodayFortunePage() {
         if (!response.ok) {
           throw new Error(data?.error || "오늘의 계획을 불러오지 못했습니다.");
         }
-        setTodayTask(String(data?.plan?.planText || ""));
+        const loadedText = String(data?.plan?.planText || "");
+        setTodayTask(loadedText);
         setPlanAnalysis((data?.analysis as PlanAnalysis) || null);
-        setAnalyzedPlanText(String(data?.plan?.planText || ""));
-        setPlanSaved(Boolean(data?.plan));
+        setAnalyzedPlanText(loadedText);
       } catch (reason) {
-        if (reason instanceof DOMException && reason.name === "AbortError")
-          return;
+        if (reason instanceof DOMException && reason.name === "AbortError") return;
         setTodayTask("");
         setPlanError(
-          reason instanceof Error
-            ? reason.message
-            : "오늘의 계획을 불러오지 못했습니다.",
+          reason instanceof Error ? reason.message : "오늘의 계획을 불러오지 못했습니다.",
         );
       }
     })();
@@ -740,11 +752,10 @@ export default function TodayFortunePage() {
 
   useEffect(() => {
     if (!selectedDate) return;
-
     setOpenFortuneSections(["overall"]);
+    setOpenReasons([]);
     const controller = new AbortController();
     void loadFortune(selectedDate, controller.signal);
-
     return () => controller.abort();
   }, [selectedDate, loadFortune]);
 
@@ -755,14 +766,13 @@ export default function TodayFortunePage() {
         setActiveTodayView(DEFAULT_TODAY_VIEW);
         return;
       }
-      const view = hash;
-      if (view === "today-review" || view === "today-report") {
+      if (hash === "today-review" || hash === "today-report") {
         setActiveTodayView("today-plan");
         window.history.replaceState(null, "", "/fortune/today#today-plan");
         return;
       }
-      if (TODAY_CONTENT_TABS.some((item) => item.id === view && !item.disabled)) {
-        setActiveTodayView(view as TodayContentView);
+      if (TODAY_CONTENT_TABS.some((item) => item.id === hash && !item.disabled)) {
+        setActiveTodayView(hash as TodayContentView);
       }
     };
 
@@ -775,99 +785,29 @@ export default function TodayFortunePage() {
     };
   }, []);
 
-  useEffect(() => {
-    if (loading || !fortune) return;
-    const hash = window.location.hash.replace("#", "");
-    if (!hash) return;
-    const isContentView =
-      hash === "today-fortune" ||
-      TODAY_CONTENT_TABS.some((item) => item.id === hash);
-    const timer = window.setTimeout(() => {
-      document
-        .getElementById(isContentView ? "today-content-tabs" : hash)
-        ?.scrollIntoView({ block: "start" });
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [loading, fortune]);
-
   const today = selectedDate ? seoulToday() : "";
-  const todayTaskLines = todayTask.split("\n");
-
-  const normalizedPlan = (text: string) => text.split("\n").map((line) => line.trim()).filter(Boolean).join("\n");
-  const planChanged = Boolean(planAnalysis) && normalizedPlan(todayTask) !== normalizedPlan(analyzedPlanText);
-  const previouslyAnalyzedTasks = new Set(analyzedPlanText.split("\n").map((line) => line.trim()));
-
-  const beginTaskEdit = (index: number) => {
-    setEditingTaskIndex(index);
-    setTaskDraft(todayTaskLines[index]);
-    setPlanError("");
-  };
-
-  const cancelTaskEdit = () => {
-    if (planLoading) return;
-    if (editingTaskIndex !== null && !todayTaskLines[editingTaskIndex]?.trim()) {
-      setTodayTask(todayTaskLines.filter((_, i) => i !== editingTaskIndex).join("\n"));
-    }
-    setEditingTaskIndex(null);
-    setTaskDraft("");
-    setPlanError("");
-  };
-
-  const saveTaskEdit = async (index: number) => {
-    if (planLoading) return;
-    if (!taskDraft.trim()) {
-      setPlanError("저장할 일정을 입력해 주세요.");
-      return;
-    }
-    const lines = [...todayTaskLines];
-    lines[index] = taskDraft.trim();
-    const nextValue = lines.filter((line) => line.trim()).join("\n");
-    if (nextValue.length > 2000) {
-      setPlanError("일정은 전체 2,000자 이내로 작성해 주세요.");
-      return;
-    }
-    setSavingTaskIndex(index);
-    const saved = await analyzeTodayPlan(nextValue);
-    setSavingTaskIndex(null);
-    if (saved) {
-      setTodayTask(nextValue);
-      setEditingTaskIndex(null);
-      setTaskDraft("");
-      setDeletedPlan(null);
-    }
-  };
-
-  const deleteTask = async (index: number) => {
-    if (planLoading) return;
-    const previous = { text: todayTask, saved: planSaved };
-    const nextValue = todayTaskLines.filter((_, i) => i !== index).join("\n");
-    if (await analyzeTodayPlan(nextValue)) {
-      setTodayTask(nextValue);
-      setDeletedPlan(previous);
-    }
-  };
-
-  const undoDelete = async () => {
-    if (!deletedPlan || planLoading) return;
-    const text = deletedPlan.text;
-    if (await analyzeTodayPlan(text)) {
-      setTodayTask(text);
-      setDeletedPlan(null);
-    }
-  };
-
-  const addTodayTaskLine = () => {
-    if (todayTaskLines.length >= 10) {
-      setPlanError("오늘 할 일은 최대 10개까지 작성할 수 있습니다.");
-      return;
-    }
-    const index = todayTaskLines.findIndex((task) => !task.trim());
-    if (index >= 0) { beginTaskEdit(index); return; }
-    setTodayTask((current) => `${current}\n`);
-    setEditingTaskIndex(todayTaskLines.length);
-    setTaskDraft("");
-    setPlanError("");
-  };
+  const savedTaskLines = useMemo(
+    () =>
+      todayTask
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean),
+    [todayTask],
+  );
+  const displayTaskLines = useMemo(
+    () => (pendingAddedTask ? [...savedTaskLines, pendingAddedTask] : savedTaskLines),
+    [savedTaskLines, pendingAddedTask],
+  );
+  const previouslyAnalyzedTasks = useMemo(
+    () =>
+      new Set(
+        analyzedPlanText
+          .split("\n")
+          .map((line) => line.trim())
+          .filter(Boolean),
+      ),
+    [analyzedPlanText],
+  );
 
   const moveToTodayView = (id: TodayContentView) => {
     if (!TODAY_CONTENT_TABS.some((item) => item.id === id && !item.disabled)) return;
@@ -876,8 +816,7 @@ export default function TodayFortunePage() {
     window.dispatchEvent(new Event("hashchange"));
   };
 
-  const showPreviousMonth = () =>
-    setSelectedDate((date) => shiftMonth(date, -1));
+  const showPreviousMonth = () => setSelectedDate((date) => shiftMonth(date, -1));
   const showNextMonth = () => {
     setSelectedDate((date) => {
       const next = shiftMonth(date, 1);
@@ -888,25 +827,26 @@ export default function TodayFortunePage() {
   const analyzeTodayPlan = async (nextText: string): Promise<boolean> => {
     const planText = nextText.trim();
     if (!selectedDate || !activeChartId || !fortune) {
-      setPlanError("운세 정보를 불러온 뒤 다시 저장해 주세요.");
+      setPlanError("운세 정보를 불러온 뒤 다시 시도해 주세요.");
       return false;
     }
 
     setPlanLoading(true);
     setPlanError("");
-    setPlanSaved(false);
 
     try {
       if (!planText) {
-        const response = await fetch(`/api/fortune/today-plan?chartId=${encodeURIComponent(activeChartId)}&date=${selectedDate}`, { method: "DELETE" });
+        const response = await fetch(
+          `/api/fortune/today-plan?chartId=${encodeURIComponent(activeChartId)}&date=${encodeURIComponent(selectedDate)}`,
+          { method: "DELETE" },
+        );
         const data = await response.json().catch(() => null);
         if (!response.ok) throw new Error(data?.error || "일정 삭제를 저장하지 못했습니다.");
         setPlanAnalysis(null);
         setAnalyzedPlanText("");
-        setDeletedPlan(null);
-        setPlanSaved(true);
         return true;
       }
+
       const response = await fetch("/api/fortune/today-plan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -916,11 +856,11 @@ export default function TodayFortunePage() {
           planText,
           fortuneContext: {
             dayPillar: fortune.dayPillar,
+            keyword: fortune.dailyInsight?.keyword,
             headline: fortune.dailyInsight?.headline || fortune.overall?.title,
-            reason:
-              fortune.dailyInsight?.reason || fortune.overall?.description,
-            prescription:
-              fortune.dailyInsight?.prescription || fortune.overall?.advice,
+            reason: fortune.dailyInsight?.reason || fortune.overall?.description,
+            caution: fortune.dailyInsight?.caution || fortune.caution,
+            prescription: fortune.dailyInsight?.prescription || fortune.overall?.advice,
             cautions: fortune.cautions || [],
             timeFlow: fortune.timeFlow || [],
           },
@@ -932,14 +872,10 @@ export default function TodayFortunePage() {
       }
       setPlanAnalysis(data.analysis as PlanAnalysis);
       setAnalyzedPlanText(planText);
-      setDeletedPlan(null);
-      setPlanSaved(true);
       return true;
     } catch (reason) {
       setPlanError(
-        reason instanceof Error
-          ? reason.message
-          : "오늘의 계획을 분석하지 못했습니다.",
+        reason instanceof Error ? reason.message : "오늘의 계획을 분석하지 못했습니다.",
       );
       return false;
     } finally {
@@ -947,70 +883,288 @@ export default function TodayFortunePage() {
     }
   };
 
+  const addTaskWithAnalysis = async (rawText: string) => {
+    const clean = rawText.replace(/\s+/g, " ").trim();
+    if (!clean) {
+      setPlanError("오늘 할 일을 먼저 입력해 주세요.");
+      return;
+    }
+    if (planLoading) return;
+    if (savedTaskLines.length >= 10) {
+      setPlanError("오늘 일정은 최대 10개까지 등록할 수 있습니다.");
+      return;
+    }
+    if (savedTaskLines.includes(clean)) {
+      setPlanError("이미 등록된 일정입니다.");
+      return;
+    }
+    const nextLines = [...savedTaskLines, clean];
+    const nextValue = nextLines.join("\n");
+    if (nextValue.length > 2000) {
+      setPlanError("일정은 전체 2,000자 이내로 작성해 주세요.");
+      return;
+    }
+
+    setDeletedPlan(null);
+    setPendingAddedTask(clean);
+    const ok = await analyzeTodayPlan(nextValue);
+    setPendingAddedTask(null);
+    if (ok) {
+      setTodayTask(nextValue);
+      setNewTaskInput("");
+    }
+  };
+
+  const handleAddFormSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void addTaskWithAnalysis(newTaskInput);
+  };
+
+  const beginTaskEdit = (index: number) => {
+    if (planLoading) return;
+    setEditingTaskIndex(index);
+    setTaskDraft(savedTaskLines[index] || "");
+    setPlanError("");
+  };
+
+  const cancelTaskEdit = () => {
+    if (planLoading) return;
+    setEditingTaskIndex(null);
+    setTaskDraft("");
+    setPlanError("");
+  };
+
+  const saveTaskEdit = async (index: number) => {
+    if (planLoading) return;
+    const clean = taskDraft.replace(/\s+/g, " ").trim();
+    if (!clean) {
+      setPlanError("수정할 일정 내용을 입력해 주세요.");
+      return;
+    }
+    const nextLines = [...savedTaskLines];
+    nextLines[index] = clean;
+    const nextValue = nextLines.filter(Boolean).join("\n");
+    if (nextValue.length > 2000) {
+      setPlanError("일정은 전체 2,000자 이내로 작성해 주세요.");
+      return;
+    }
+
+    setSavingTaskIndex(index);
+    const ok = await analyzeTodayPlan(nextValue);
+    setSavingTaskIndex(null);
+    if (ok) {
+      setTodayTask(nextValue);
+      setEditingTaskIndex(null);
+      setTaskDraft("");
+      setDeletedPlan(null);
+    }
+  };
+
+  const deleteTask = async (index: number) => {
+    if (planLoading) return;
+    const removedLabel = savedTaskLines[index] || "일정";
+    const previousText = todayTask;
+    const nextValue = savedTaskLines.filter((_, i) => i !== index).join("\n");
+    if (editingTaskIndex === index) {
+      setEditingTaskIndex(null);
+      setTaskDraft("");
+    }
+    if (await analyzeTodayPlan(nextValue)) {
+      setTodayTask(nextValue);
+      setDeletedPlan({ text: previousText, removedLabel });
+    }
+  };
+
+  const undoDelete = async () => {
+    if (!deletedPlan || planLoading) return;
+    const restoreText = deletedPlan.text;
+    if (await analyzeTodayPlan(restoreText)) {
+      setTodayTask(restoreText);
+      setDeletedPlan(null);
+    }
+  };
+
+  const toggleAccordion = (key: SectionKey) => {
+    setOpenFortuneSections((current) =>
+      current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
+    );
+  };
+
+  const toggleAllAccordions = () => {
+    if (openFortuneSections.length === DETAIL_SECTIONS.length) {
+      setOpenFortuneSections([]);
+    } else {
+      setOpenFortuneSections(DETAIL_SECTIONS.map((item) => item.key));
+    }
+  };
+
+  const toggleReason = (key: SectionKey) => {
+    setOpenReasons((current) =>
+      current.includes(key) ? current.filter((item) => item !== key) : [...current, key],
+    );
+  };
+
+  const jumpToSection = (key: SectionKey) => {
+    setOpenFortuneSections((current) => (current.includes(key) ? current : [...current, key]));
+    setFlashSectionKey(key);
+    window.setTimeout(() => {
+      document.getElementById(`acc-${key}`)?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }, 30);
+    window.setTimeout(() => {
+      setFlashSectionKey((prev) => (prev === key ? null : prev));
+    }, 950);
+  };
+
+  // 달력 계산
   const selectedMonth = selectedDate ? monthParts(selectedDate) : null;
   const calendarDates = selectedDate
     ? Array.from({ length: daysInMonth(selectedDate) }, (_, index) =>
-        dateText(selectedMonth!.year, selectedMonth!.month, index + 1),
+        formatDateText(selectedMonth!.year, selectedMonth!.month, index + 1),
       )
     : [];
   const currentMonthKey = today ? today.slice(0, 7) : "";
   const selectedMonthKey = selectedDate ? selectedDate.slice(0, 7) : "";
-  const nextMonthDisabled = Boolean(
-    currentMonthKey && selectedMonthKey >= currentMonthKey,
+  const nextMonthDisabled = Boolean(currentMonthKey && selectedMonthKey >= currentMonthKey);
+
+  // 히어로 / 요약 카드 계산
+  const dayTheme = getDayTheme(fortune);
+  const overallScore = Math.round(Number(fortune?.overall?.score ?? 75));
+  const verdictText = (
+    fortune?.dailyInsight?.keyword ||
+    fortune?.overall?.title ||
+    "오늘의 핵심 흐름"
+  ).trim();
+  const headlineText = (
+    fortune?.dailyInsight?.headline ||
+    fortune?.overall?.title ||
+    ""
+  ).replace(/^[\s“”"]+|[\s“”"]+$/g, "");
+  const sceneText =
+    fortune?.dailyInsight?.scene ||
+    splitParagraphs(fortune?.overall?.description)[0] ||
+    "";
+  const goodSummaryText =
+    fortune?.dailyInsight?.reason ||
+    fortune?.overall?.detail?.flow ||
+    "오늘 강점이 살아나는 영역에 먼저 집중해 보세요.";
+  const goodDoList =
+    fortune?.dailyInsight?.doActions && fortune.dailyInsight.doActions.length > 0
+      ? fortune.dailyInsight.doActions
+      : fortune?.overall?.detail?.goodActions || [];
+  const cautionSummaryText =
+    fortune?.dailyInsight?.caution ||
+    fortune?.caution ||
+    "서두르거나 확인 없이 결정하는 선택만 한 번 더 점검하세요.";
+  const cautionDontList =
+    fortune?.dailyInsight?.dontActions && fortune.dailyInsight.dontActions.length > 0
+      ? fortune.dailyInsight.dontActions
+      : fortune?.overall?.detail?.avoidActions || [];
+
+  // 일정 점보기 집계 및 추천 진행 순서
+  const matchedTasks = useMemo(
+    () =>
+      savedTaskLines.map((task) => ({
+        task,
+        matched: previouslyAnalyzedTasks.has(task)
+          ? matchPlanAnalysis(planAnalysis, task)
+          : null,
+      })),
+    [savedTaskLines, previouslyAnalyzedTasks, planAnalysis],
+  );
+
+  const planCounts = useMemo(() => {
+    let good = 0;
+    let care = 0;
+    let later = 0;
+    for (const row of matchedTasks) {
+      if (row.matched?.tone === "good") good += 1;
+      else if (row.matched?.tone === "care") care += 1;
+      else if (row.matched?.tone === "later") later += 1;
+    }
+    return { good, care, later };
+  }, [matchedTasks]);
+
+  const orderedPlanFlow = useMemo(() => {
+    const analyzedRows = matchedTasks.filter(
+      (row): row is { task: string; matched: MatchedPlanAnalysis } => Boolean(row.matched),
+    );
+    return [...analyzedRows].sort(
+      (a, b) => toneBadgeStyle(a.matched.tone).rank - toneBadgeStyle(b.matched.tone).rank,
+    );
+  }, [matchedTasks]);
+
+  const canShowPlanTab = TODAY_CONTENT_TABS.some(
+    (item) => item.id === "today-plan" && !item.disabled,
   );
 
   return (
-    <main className="today-fortune-page min-h-full bg-white">
-      <div className="mx-auto w-full max-w-[1640px] px-5 pb-10 pt-10 sm:px-8 lg:px-10 lg:pt-14">
-        <header id="today-compass-top" className="mb-10">
-          <h1 className="break-keep text-[36px] font-black tracking-[-0.045em] text-[#0d2857] sm:text-[46px] lg:text-[58px]">
-            오늘의 나침반
-          </h1>
-          <p className="mt-3 break-keep text-[18px] leading-8 text-[#596b87] sm:text-[22px] lg:text-[25px]">
-            하루의 흐름을 읽고, 계획하고, 기록해 보세요.
-          </p>
-        </header>
-
-        <section
-          id="today-map"
-          className="scroll-mt-24 border-b border-[#dce3ee] pb-9"
-        >
-          <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-            <button
-              type="button"
-              onClick={showPreviousMonth}
-              disabled={planLoading}
-              className="grid h-11 w-11 place-items-center rounded-full border border-[#d9e1ed] text-[#30415f] transition hover:border-[#7ca2ee] hover:text-[#1760ee]"
-              aria-label="이전 달"
-            >
-              <ArrowIcon className="h-5 w-5 rotate-180" />
-            </button>
-            <h2 className="min-w-[170px] text-[25px] font-extrabold tracking-[-0.035em] text-[#102c5c] sm:text-[30px]">
-              {selectedDate ? monthTitle(selectedDate) : "날짜 확인 중"}
-            </h2>
-            <button
-              type="button"
-              onClick={showNextMonth}
-              disabled={nextMonthDisabled || planLoading}
-              className="grid h-11 w-11 place-items-center rounded-full border border-[#d9e1ed] text-[#30415f] transition hover:border-[#7ca2ee] hover:text-[#1760ee] disabled:cursor-not-allowed disabled:opacity-35"
-              aria-label="다음 달"
-            >
-              <ArrowIcon className="h-5 w-5" />
-            </button>
+    <main className="today-fortune-page min-h-full overflow-x-hidden bg-white text-[#0f1e3a]">
+      <div className="mx-auto w-full max-w-[1160px] px-4 pb-16 pt-6 sm:px-8 sm:pt-10">
+        {/* 공통 상단 헤더 & 날짜 가로 캘린더 바 */}
+        <header id="today-compass-top" className="mb-7">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h1 className="break-keep text-[28px] font-black tracking-[-0.04em] text-[#0f1e3a] sm:text-[38px]">
+                오늘의 나침반
+              </h1>
+              <p className="mt-1 break-keep text-[15px] font-medium text-[#526584] sm:text-[18px]">
+                하루의 흐름을 읽고, 내 일정을 미리 점쳐보세요.
+              </p>
+            </div>
             <button
               type="button"
               onClick={() => setSelectedDate(seoulToday())}
               disabled={planLoading}
-              className="ml-1 h-11 rounded-full border border-[#7da1ef] px-6 text-[16px] font-bold text-[#1760ee] transition hover:bg-[#f2f6ff]"
+              className="inline-flex h-10 items-center rounded-full border border-[#bfdbfe] bg-[#eff6ff] px-4 text-[13.5px] font-extrabold text-[#2158dc] transition hover:bg-[#dbeafe] disabled:opacity-50"
             >
-              오늘로 이동
+              오늘로 이동{today ? ` (${monthParts(today).month}/${monthParts(today).day})` : ""}
             </button>
           </div>
 
-          <div className="mt-8 overflow-x-auto pb-2 [scrollbar-width:thin]">
-            <div className="relative grid min-w-[1060px] grid-flow-col auto-cols-fr items-start px-1 pt-6">
+          {/* 날짜 가로 캘린더 바 */}
+          <section
+            id="today-map"
+            className="mt-5 scroll-mt-24 rounded-2xl border border-[#e2eaf6] bg-[#f5f8fd] p-3.5"
+          >
+            <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={showPreviousMonth}
+                  disabled={planLoading}
+                  aria-label="이전 달"
+                  className="grid h-8 w-8 place-items-center rounded-full border border-[#d6e0f0] bg-white text-[#334155] transition hover:border-[#2158dc] hover:text-[#2158dc] disabled:opacity-40"
+                >
+                  <ArrowIcon className="h-4 w-4 rotate-180" />
+                </button>
+                <strong className="min-w-[104px] text-center text-[16px] font-extrabold text-[#0f1e3a]">
+                  {selectedDate ? monthTitle(selectedDate) : "날짜 확인 중"}
+                </strong>
+                <button
+                  type="button"
+                  onClick={showNextMonth}
+                  disabled={nextMonthDisabled || planLoading}
+                  aria-label="다음 달"
+                  className="grid h-8 w-8 place-items-center rounded-full border border-[#d6e0f0] bg-white text-[#334155] transition hover:border-[#2158dc] hover:text-[#2158dc] disabled:cursor-not-allowed disabled:opacity-35"
+                >
+                  <ArrowIcon className="h-4 w-4" />
+                </button>
+              </div>
+              <span className="text-[12px] font-semibold text-[#64748b]">
+                날짜를 눌러 지난 기록과 오늘 흐름을 비교해 보세요
+              </span>
+            </div>
+
+            <div
+              ref={dateStripRef}
+              className="flex items-center gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]"
+            >
               {calendarDates.map((dateValue) => {
                 const day = monthParts(dateValue).day;
+                const dow = getWeekdayLabel(dateValue);
                 const active = dateValue === selectedDate;
                 const isRealToday = dateValue === today;
                 const disabled = Boolean(today && dateValue > today);
@@ -1019,51 +1173,59 @@ export default function TodayFortunePage() {
                   <button
                     key={dateValue}
                     type="button"
+                    data-date={dateValue}
                     disabled={disabled || planLoading}
                     onClick={() => setSelectedDate(dateValue)}
-                    className="group relative z-10 flex min-w-[34px] flex-col items-center disabled:cursor-not-allowed disabled:opacity-35"
                     aria-label={`${dateValue}${isRealToday ? " 오늘" : ""}`}
                     aria-current={active ? "date" : undefined}
+                    className={`flex min-w-[52px] shrink-0 flex-col items-center rounded-xl border px-2 py-2 transition disabled:cursor-not-allowed disabled:opacity-35 ${
+                      active
+                        ? "border-[#2158dc] bg-[#2158dc] text-white shadow-sm"
+                        : isRealToday
+                          ? "border-[#93c5fd] bg-white text-[#0f1e3a] hover:border-[#2158dc]"
+                          : "border-transparent bg-white/80 text-[#334155] hover:border-[#cbd5e1] hover:bg-white"
+                    }`}
                   >
                     <span
-                      className={`absolute -top-6 px-2 py-1 text-[14px] font-semibold text-[#173568] ${isRealToday ? "" : "invisible"}`}
+                      className={`text-[11px] font-bold ${
+                        active
+                          ? "text-white/90"
+                          : isRealToday
+                            ? "text-[#2158dc]"
+                            : "text-[#64748b]"
+                      }`}
                     >
-                      오늘
+                      {isRealToday ? "오늘" : dow}
                     </span>
-                    <span
-                      className={`grid h-12 w-12 place-items-center rounded-full text-[15px] font-extrabold transition ${active ? "bg-[#2f66df] text-white shadow-[0_7px_18px_rgba(47,102,223,.25)]" : "bg-white text-[#213655] group-hover:bg-[#eef4ff] group-hover:text-[#1760ee]"}`}
-                    >
-                      {day}
-                    </span>
+                    <span className="mt-0.5 text-[15px] font-black">{day}</span>
                   </button>
                 );
               })}
             </div>
-          </div>
-
-        </section>
+          </section>
+        </header>
 
         {loading && <DailyFortuneWait status={LOADING_MESSAGE} />}
 
         {!loading && error && (
-          <section className="rounded-2xl border border-red-100 bg-white p-8 shadow-sm">
-            <h2 className="today-error-title font-extrabold text-red-600">
+          <section className="rounded-2xl border border-red-100 bg-white p-6 shadow-sm sm:p-8">
+            <h2 className="text-[20px] font-extrabold text-red-600 sm:text-[22px]">
               오늘의 운세를 불러오지 못했습니다
             </h2>
-            <p className="today-error-body mt-3 break-words text-[#5c6678]">
+            <p className="mt-2.5 break-words text-[15.5px] leading-relaxed text-[#5c6678] sm:text-[17px]">
               {error}
             </p>
-            <div className="mt-6 flex flex-wrap gap-3">
+            <div className="mt-5 flex flex-wrap gap-3">
               <button
                 type="button"
                 onClick={() => void loadFortune(selectedDate)}
-                className="today-action-button rounded-xl bg-[#2563eb] px-6 py-3.5 font-bold text-white"
+                className="rounded-xl bg-[#2158dc] px-5 py-3 text-[15px] font-extrabold text-white transition hover:bg-[#1843ad]"
               >
                 다시 시도
               </button>
               <Link
                 href={needsBirthProfile ? "/saju/input" : "/home"}
-                className="today-action-button rounded-xl border border-[#dce3ed] px-6 py-3.5 font-bold text-[#263149]"
+                className="rounded-xl border border-[#dce3ed] px-5 py-3 text-[15px] font-bold text-[#263149] transition hover:bg-[#f8fafd]"
               >
                 {needsBirthProfile ? "사주정보 입력하기" : "메인으로 돌아가기"}
               </Link>
@@ -1073,293 +1235,815 @@ export default function TodayFortunePage() {
 
         {!loading && fortune && (
           <>
+            {/* 메인 탭 바 */}
             <nav
               id="today-content-tabs"
-              className="scroll-mt-24 mb-8 overflow-x-auto border-b border-[#dce3ee] bg-white"
+              className="mb-6 scroll-mt-24 overflow-x-auto border-b border-[#e2eaf6] bg-white"
               aria-label="오늘의 나침반 세부 메뉴"
             >
-              <div role="tablist" aria-label="오늘의 나침반" className="grid w-full" style={{ gridTemplateColumns: `repeat(${TODAY_CONTENT_TABS.length}, minmax(0, 1fr))` }}>
+              <div
+                role="tablist"
+                aria-label="오늘의 나침반"
+                className="grid w-full"
+                style={{
+                  gridTemplateColumns: `repeat(${TODAY_CONTENT_TABS.length}, minmax(0, 1fr))`,
+                }}
+              >
                 {TODAY_CONTENT_TABS.map((item) => {
                   const active = activeTodayView === item.id;
                   return (
                     <button
                       key={item.id}
+                      id={`${item.id}-tab`}
                       type="button"
+                      role="tab"
+                      aria-controls={item.id}
+                      aria-selected={active}
                       disabled={item.disabled}
                       aria-disabled={item.disabled || undefined}
                       onClick={() => moveToTodayView(item.id)}
-                      className={`relative min-h-[68px] px-5 py-4 text-center text-[17px] font-extrabold tracking-[-.025em] transition sm:text-[22px] ${
+                      className={`relative flex min-h-[54px] items-center justify-center gap-2 whitespace-nowrap px-3 py-3.5 text-center text-[15.5px] tracking-[-0.02em] transition sm:text-[18px] ${
                         active
-                          ? "text-[#1760ee] after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-[#3978ed]"
-                          : item.disabled ? "cursor-not-allowed text-[#9ca8b9]" : "text-[#60708a] hover:bg-[#f8faff] hover:text-[#245fc8]"
+                          ? "font-extrabold text-[#2158dc] after:absolute after:inset-x-0 after:bottom-0 after:h-[3px] after:bg-[#2158dc]"
+                          : item.disabled
+                            ? "cursor-not-allowed font-bold text-[#9ca8b9]"
+                            : "font-bold text-[#64748b] hover:text-[#172f57]"
                       }`}
-                      role="tab"
-                      tabIndex={active ? 0 : -1}
-                      onKeyDown={(event) => {
-                        const enabledTabs = TODAY_CONTENT_TABS.filter((tab) => !tab.disabled);
-                        const index = enabledTabs.findIndex((tab) => tab.id === item.id);
-                        const nextIndex = event.key === "ArrowRight"
-                          ? (index + 1) % enabledTabs.length
-                          : event.key === "ArrowLeft"
-                            ? (index - 1 + enabledTabs.length) % enabledTabs.length
-                            : event.key === "Home" ? 0
-                              : event.key === "End" ? enabledTabs.length - 1 : -1;
-                        if (nextIndex < 0) return;
-                        event.preventDefault();
-                        const next = enabledTabs[nextIndex];
-                        moveToTodayView(next.id);
-                        document.getElementById(`${next.id}-tab`)?.focus({ preventScroll: true });
-                      }}
-                      id={`${item.id}-tab`}
-                      aria-controls={item.id}
-                      aria-selected={active}
                     >
-                      {item.label}
-                      {item.disabled && <span className="ml-2 inline-block rounded-full bg-[#f0f2f6] px-2 py-0.5 text-[12px] font-semibold text-[#8996a9] sm:text-[14px]">준비 중</span>}
+                      <span>{item.label}</span>
+                      {item.id === "today-plan" && displayTaskLines.length > 0 && (
+                        <span
+                          className={`inline-flex h-5 min-w-[20px] items-center justify-center rounded-full px-1.5 text-[12px] font-black ${
+                            active ? "bg-[#2158dc] text-white" : "bg-[#e2eaf6] text-[#475569]"
+                          }`}
+                        >
+                          {displayTaskLines.length}
+                        </span>
+                      )}
+                      {item.disabled && (
+                        <span className="rounded-full bg-[#f0f2f6] px-2 py-0.5 text-[11px] font-semibold text-[#8996a9]">
+                          준비 중
+                        </span>
+                      )}
                     </button>
                   );
                 })}
               </div>
             </nav>
 
-            <div
-              id="today-plan"
-              role="tabpanel"
-              aria-labelledby="today-plan-tab"
-              hidden={activeTodayView !== "today-plan"}
-            >
-              <section
-                className="scroll-mt-24 border-b border-[#dce3ee] pb-10"
-              >
-                <h2 className="border-l-[4px] border-[#3978ed] pl-4 text-[22px] font-black text-[#17345f] sm:text-[28px]">
-                  오늘 일정 점보기
-                </h2>
-                <p className="mt-3 break-keep text-[17px] leading-8 text-[#66758d] sm:text-[20px]">
-                  일정을 입력하고 적용을 누르면 오른쪽에 점보기 결과가 나옵니다.
-                  다른 일정의 결과는 그대로 유지됩니다.
-                </p>
-                {deletedPlan && (
-                  <div role="status" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#edf3ff] px-5 py-4 text-[17px] text-[#245fc8]">
-                    <span>일정을 목록에서 삭제했습니다.</span>
-                    <button type="button" disabled={planLoading || editingTaskIndex !== null} onClick={() => void undoDelete()} className="rounded-lg border border-[#aac2ef] bg-white px-4 py-2 font-extrabold disabled:opacity-40">삭제 되돌리기</button>
-                  </div>
-                )}
-                {planAnalysis && !planChanged && (
-                  <p className="fortune-reading-body mt-6 border-y border-[#dce3ee] py-5 break-keep text-[18px] font-semibold leading-8 text-[#40536f] sm:text-[25px] sm:leading-[1.65]">
-                    {planAnalysis.summary}
-                  </p>
-                )}
-
-                <div className="mt-6 overflow-hidden rounded-[18px] border border-[#dbe3ef] bg-white shadow-[0_12px_30px_rgba(28,52,91,.06)]">
-                  <div className="hidden grid-cols-[42%_58%] border-b border-[#dfe6f0] bg-[#f8faff] md:grid">
-                    <div className="px-7 py-4 text-[18px] font-black text-[#17345f]">
-                      오늘 할 일
-                    </div>
-                    <div className="border-l border-[#dfe6f0] px-7 py-4 text-[18px] font-black text-[#17345f]">
-                      오늘의 흐름 분석
-                    </div>
-                  </div>
-
-                  {todayTaskLines.map((task, index) => {
-                    const matched = previouslyAnalyzedTasks.has(task.trim()) ? matchPlanAnalysis(planAnalysis, task) : null;
-                    const editing = editingTaskIndex === index || !task.trim();
-                    const toneClass =
-                      matched?.tone === "good"
-                        ? "bg-[#edf8f3] text-[#177a55]"
-                        : matched?.tone === "later"
-                          ? "bg-[#f7f1fb] text-[#73548f]"
-                          : "bg-[#fff7e9] text-[#a56014]";
-
-                    return (
-                      <div
-                        key={index}
-                        className="grid border-t border-[#e2e7ef] first:border-t-0 md:grid-cols-[42%_58%]"
-                      >
-                        <div className="flex items-start gap-3 px-5 py-6 sm:px-7 sm:py-7">
-                          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#edf3ff] text-[14px] font-black text-[#2864d7]">
-                            {index + 1}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            {editing ? (
-                              <>
-                                <label className="sr-only" htmlFor={`today-task-${index}`}>{index + 1}번째 오늘 일정</label>
-                                <input id={`today-task-${index}`} value={editingTaskIndex === index ? taskDraft : task}
-                                  disabled={planLoading || (editingTaskIndex !== null && editingTaskIndex !== index)}
-                                  onChange={(event) => { setEditingTaskIndex(index); setTaskDraft(event.target.value); setPlanError(""); }}
-                                  onKeyDown={(event) => {
-                                    if (event.nativeEvent.isComposing) return;
-                                    if (event.key === "Enter") { event.preventDefault(); void saveTaskEdit(index); }
-                                    if (event.key === "Escape") { cancelTaskEdit(); }
-                                  }}
-                                  placeholder="오늘 일정을 적어보세요"
-                                  className="w-full rounded-lg border border-[#9dbbeb] bg-[#f9fbff] px-3 py-2 text-[20px] font-bold leading-[1.55] text-[#17345f] outline-none focus:ring-2 focus:ring-[#bcd1f7] sm:text-[25px]" />
-                                <div className="mt-3 flex flex-wrap gap-2">
-                                  <button type="button" disabled={planLoading || editingTaskIndex !== index} onClick={() => void saveTaskEdit(index)} className="min-h-10 rounded-lg bg-[#2f66df] px-4 py-2 text-[16px] font-bold text-white disabled:opacity-40">{savingTaskIndex === index ? "적용·점보기 중…" : "적용"}</button>
-                                  {editingTaskIndex === index && <button type="button" disabled={planLoading} onClick={() => {cancelTaskEdit();}} className="min-h-10 rounded-lg border border-[#d5dfed] px-4 py-2 text-[16px] font-bold text-[#53627a]">취소</button>}
-                                </div>
-                              </>
-                            ) : (
-                              <>
-                                <p className="fortune-reading-body break-words text-[20px] font-extrabold leading-[1.55] tracking-[-.03em] text-[#17345f] sm:text-[25px]">{task}</p>
-                                <div className="mt-4 flex flex-wrap gap-2">
-                                  <button type="button" disabled={planLoading || editingTaskIndex !== null} onClick={() => beginTaskEdit(index)} className="min-h-10 rounded-lg border border-[#c6d7f2] bg-[#f4f8ff] px-4 py-2 text-[16px] font-bold text-[#245fc8] disabled:opacity-40" aria-label={`${task} 수정`}>수정</button>
-                                  <button type="button" disabled={planLoading || editingTaskIndex !== null} onClick={() => deleteTask(index)} className="min-h-10 rounded-lg border border-[#e8d5d2] px-4 py-2 text-[16px] font-bold text-[#b15b50] disabled:opacity-40" aria-label={`${task} 삭제`}>삭제</button>
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        </div>
-
-                        <div
-                          id={index === 0 ? "today-plan-analysis" : undefined}
-                          className="scroll-mt-24 border-t border-dashed border-[#dfe6f0] px-5 py-6 sm:px-7 sm:py-7 md:border-l md:border-t-0 md:border-dashed"
-                        >
-                          {savingTaskIndex === index ? (
-                            <p role="status" aria-live="polite" className="text-[20px] leading-8 text-[#2f66df]">일정을 저장하고 흐름을 살펴보고 있어요…</p>
-                          ) : matched ? (
-                            <>
-                              <span
-                                className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-[15px] font-black sm:text-[17px] ${toneClass}`}
-                              >
-                                <span className="h-2 w-2 rounded-full bg-current" />
-                                {matched.label}
-                              </span>
-                              {editing && <p className="mt-3 text-[15px] font-semibold text-[#8b601e]">수정 중입니다. 아래 내용은 저장 전 일정의 분석입니다.</p>}
-                              <p className="fortune-reading-body mt-4 break-keep text-[20px] leading-[1.65] tracking-[-.025em] text-[#53627a] sm:text-[25px]">
-                                {matched.item.reason}
-                              </p>
-                            </>
-                          ) : (
-                            <p className="break-keep text-[18px] leading-8 text-[#8996a9] sm:text-[21px]">
-                              {task.trim()
-                                ? "적용을 누르면 이 일정의 점보기 결과가 여기에 표시됩니다."
-                                : "일정을 입력한 뒤 적용을 눌러주세요."}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-                  <p role="status" className="text-[14px] text-[#7b8799] sm:text-[16px]">
-                    {todayTask.length.toLocaleString()} / 2,000자
-                    {planLoading ? " · 저장 처리 중입니다" : editingTaskIndex !== null ? " · 입력 후 적용을 눌러주세요" : planSaved ? " · 저장되었습니다" : " · 일정을 추가해 주세요"}
-                  </p>
-                  <button type="button" onClick={addTodayTaskLine}
-                    disabled={planLoading || editingTaskIndex !== null}
-                    className="ml-auto inline-flex min-h-14 items-center gap-2 rounded-[10px] bg-[#2f66df] px-8 text-[18px] font-extrabold text-white shadow-[0_8px_18px_rgba(47,102,223,.16)] hover:bg-[#2459ca] disabled:cursor-not-allowed disabled:opacity-40">
-                    <span aria-hidden="true">＋</span> 일정 추가하기
-                  </button>
-                </div>
-
-                {planError && (
-                  <p className="mt-4 rounded-[10px] bg-[#fff4f1] px-4 py-3 text-[15px] font-semibold text-[#b94b35] sm:text-[17px]">
-                    {planError}
-                  </p>
-                )}
-              </section>
-
-
-            </div>
-
-            {/* 분야별 상세 운세 섹션 */}
+            {/* =========================================================
+                TAB 1: 오늘의 운세
+               ========================================================= */}
             <section
               id="today-fortune"
               role="tabpanel"
               aria-labelledby="today-fortune-tab"
               hidden={activeTodayView !== "today-fortune"}
-              className="scroll-mt-24 border-b border-[#dce3ee] bg-white pb-8 sm:pb-10"
+              className="space-y-6"
             >
-              <div className="scroll-mt-24 mb-5">
-                <h2 className="mt-2 break-keep text-[28px] font-black tracking-[-.04em] text-[#172f57] sm:text-[34px]">
-                  오늘의 운세
+              {/* 10초 요약 히어로 카드 */}
+              <section
+                className={`rounded-[24px] border p-5 transition-colors sm:p-7 ${dayTheme.cardBg}`}
+                aria-labelledby="today-flow-title"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[14px] font-extrabold text-[#475569] sm:text-[15.5px]">
+                      {fullSelectedDateLabel(selectedDate, today)}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1 text-[13px] font-extrabold shadow-2xs sm:text-[13.5px] ${dayTheme.badgeBg}`}
+                    >
+                      {verdictText}
+                    </span>
+                  </div>
+                  <div
+                    className={`inline-flex items-center gap-1.5 rounded-xl border bg-white px-3 py-1.5 text-[13px] font-extrabold shadow-2xs sm:text-[13.5px] ${dayTheme.scoreBorder}`}
+                  >
+                    <span>오늘 흐름 {overallScore}점</span>
+                    <span className="text-[#cbd5e1]">·</span>
+                    <span>{dayTheme.modeLabel}</span>
+                  </div>
+                </div>
+
+                <h2
+                  id="today-flow-title"
+                  className="mt-4 break-keep text-[22px] font-black leading-[1.38] tracking-[-0.035em] text-[#0f1e3a] sm:text-[31px]"
+                >
+                  “{headlineText}”
                 </h2>
-                <p className="mt-3 text-[16px] leading-7 text-[#66758d] sm:text-[18px]">
-                  궁금한 항목을 누르면 기존의 자세한 풀이가 펼쳐집니다.
+                {sceneText && (
+                  <p className="mt-3 break-keep text-[15.5px] font-medium leading-[1.7] text-[#334155] sm:text-[18px]">
+                    {sceneText}
+                  </p>
+                )}
+              </section>
+
+              {/* 2단 비교 카드: 오늘 좋은 일 vs 오늘 조심할 일 */}
+              <section className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <article className="flex flex-col justify-between rounded-[22px] border border-[#bbf7d0] bg-[#ecfdf5]/75 p-5 sm:p-6">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0e7c53] px-3 py-1 text-[13px] font-extrabold text-white">
+                        <FourLeafCloverIcon className="h-3.5 w-3.5 text-white" />
+                        <span>오늘 좋은 일</span>
+                      </span>
+                      <span className="text-[12.5px] font-bold text-[#0e7c53]">살아나는 기회</span>
+                    </div>
+                    <p className="mt-3.5 break-keep text-[15.5px] font-semibold leading-[1.68] text-[#0f2e22] sm:text-[17px]">
+                      {goodSummaryText}
+                    </p>
+                  </div>
+                  {goodDoList.length > 0 && (
+                    <div className="mt-4 rounded-2xl border border-[#a7f3d0] bg-white/90 p-4">
+                      <div className="text-[12.5px] font-extrabold tracking-tight text-[#0e7c53]">
+                        하면 좋은 것 (Do)
+                      </div>
+                      <ul className="mt-2 space-y-2 text-[14.5px] font-semibold leading-snug text-[#1e293b] sm:text-[15px]">
+                        {goodDoList.map((action, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="mt-0.5 font-black text-[#0e7c53]">✓</span>
+                            <span className="break-keep">{action}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </article>
+
+                <article className="flex flex-col justify-between rounded-[22px] border border-[#fed7aa] bg-[#fff7ed]/85 p-5 sm:p-6">
+                  <div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#b44b1a] px-3 py-1 text-[13px] font-extrabold text-white">
+                        <CautionTriangleIcon className="h-3.5 w-3.5 text-white" />
+                        <span>오늘 조심할 일</span>
+                      </span>
+                      <span className="text-[12.5px] font-bold text-[#9b2b48]">피해야 할 지뢰</span>
+                    </div>
+                    <p className="mt-3.5 break-keep text-[15.5px] font-semibold leading-[1.68] text-[#431407] sm:text-[17px]">
+                      {cautionSummaryText}
+                    </p>
+                  </div>
+                  {cautionDontList.length > 0 && (
+                    <div className="mt-4 rounded-2xl border border-[#fdba74]/70 bg-white/90 p-4">
+                      <div className="text-[12.5px] font-extrabold tracking-tight text-[#9b2b48]">
+                        피해야 할 것 (Don&apos;t)
+                      </div>
+                      <ul className="mt-2 space-y-2 text-[14.5px] font-semibold leading-snug text-[#1e293b] sm:text-[15px]">
+                        {cautionDontList.map((action, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="mt-0.5 font-black text-[#b44b1a]">✕</span>
+                            <span className="break-keep">{action}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </article>
+              </section>
+
+              {/* 오늘의 작은 제안 & 행운 포인트 스트립 */}
+              <section className="grid grid-cols-1 gap-3.5 rounded-[22px] border border-[#e2eaf6] bg-[#f5f8fd] p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_auto]">
+                <div className="flex items-start gap-3.5">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#2158dc] text-white shadow-xs">
+                    <LightbulbIcon className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[12.5px] font-extrabold text-[#2158dc]">
+                      오늘의 작은 제안
+                    </div>
+                    <p className="mt-0.5 break-keep text-[15.5px] font-bold leading-snug text-[#0f1e3a] sm:text-[16.5px]">
+                      {fortune.dailyInsight?.prescription ||
+                        fortune.overall?.advice ||
+                        "오늘 핵심 1가지만 또렷하게 챙겨보세요."}
+                    </p>
+                    {fortune.recommendedActivity && (
+                      <p className="mt-1 break-keep text-[13.5px] font-semibold text-[#526584]">
+                        추천 행동: {fortune.recommendedActivity}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-4 border-t border-[#e2eaf6] pt-3 md:border-l md:border-t-0 md:pl-5 md:pt-0">
+                  <div className="flex items-center gap-2.5">
+                    <span
+                      aria-hidden="true"
+                      className="h-10 w-10 shrink-0 rounded-full border border-black/10 shadow-inner"
+                      style={{ backgroundColor: luckyColorSwatch(fortune.luckyColor) }}
+                    />
+                    <div>
+                      <div className="text-[11.5px] font-bold text-[#64748b]">행운의 색</div>
+                      <div className="text-[15.5px] font-extrabold text-[#0f1e3a]">
+                        {fortune.luckyColor || "-"}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="h-8 w-px bg-[#dce5f2]" />
+                  <div className="flex items-center gap-2.5">
+                    <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-[#0f1e3a] bg-white text-[18px] font-black text-[#0f1e3a]">
+                      {fortune.luckyNumbers?.[0] ?? "-"}
+                    </span>
+                    <div>
+                      <div className="text-[11.5px] font-bold text-[#64748b]">행운의 숫자</div>
+                      <div className="text-[13.5px] font-extrabold text-[#0f1e3a]">오늘의 수</div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              {/* 일정 점보기 바로가기 CTA 배너 */}
+              {canShowPlanTab && (
+                <section className="flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#bfdbfe] bg-gradient-to-r from-[#eff6ff] to-[#f5f8fd] p-5 sm:flex-row sm:items-center sm:px-6">
+                  <div>
+                    <strong className="block text-[16.5px] font-black text-[#0f1e3a] sm:text-[17px]">
+                      오늘 일정이 있으신가요?
+                    </strong>
+                    <p className="mt-0.5 break-keep text-[14px] font-medium text-[#475569] sm:text-[14.5px]">
+                      미팅, 결제, 연락 등 예정된 일을 적어두면 오늘 흐름에 맞춰 진행 순서를 짚어드립니다.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => moveToTodayView("today-plan")}
+                    className="inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#2158dc] px-5 text-[14.5px] font-extrabold text-white shadow-xs transition hover:bg-[#1843ad]"
+                  >
+                    <span>오늘 일정 점보기 바로가기 →</span>
+                  </button>
+                </section>
+              )}
+
+              {/* 5대 분야 강약 스코어 바 */}
+              <section>
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-[18px] font-black tracking-tight text-[#0f1e3a] sm:text-[20px]">
+                    분야별 오늘의 강약
+                  </h3>
+                  <span className="text-[12.5px] font-semibold text-[#64748b]">
+                    분야를 누르면 상세 풀이가 열립니다
+                  </span>
+                </div>
+                <div className="flex gap-2.5 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:overflow-visible sm:pb-0 [scrollbar-width:thin]">
+                  {DETAIL_SECTIONS.map((item) => {
+                    const sec = fortune[item.key];
+                    const score = Math.round(Number(sec?.score ?? 70));
+                    const st = getSectionStatus(score);
+
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => jumpToSection(item.key)}
+                        className={`flex min-w-[118px] shrink-0 flex-col items-start rounded-2xl border p-3.5 text-left transition hover:-translate-y-0.5 hover:shadow-xs sm:min-w-0 ${st.chipClass}`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-1">
+                          <span className="truncate text-[13px] font-extrabold text-[#0f1e3a]">
+                            {item.label}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[11px] font-extrabold ${st.badgeClass}`}
+                          >
+                            {st.label}
+                          </span>
+                        </div>
+                        <div className="mt-2 flex items-baseline gap-1">
+                          <strong className="text-[22px] font-black leading-none text-[#0f1e3a]">
+                            {score}
+                          </strong>
+                          <span className="text-[11.5px] font-bold text-[#64748b]">점</span>
+                        </div>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-white/80">
+                          <div
+                            className={`h-full rounded-full ${st.barClass}`}
+                            style={{ width: `${Math.max(10, Math.min(100, score))}%` }}
+                          />
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              {/* 분야별 상세 풀이 아코디언 */}
+              <section>
+                <div className="mb-3 flex items-center justify-between">
+                  <h3 className="text-[18px] font-black tracking-tight text-[#0f1e3a] sm:text-[20px]">
+                    분야별 상세 풀이
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={toggleAllAccordions}
+                    className="text-[13px] font-bold text-[#2158dc] hover:underline"
+                  >
+                    {openFortuneSections.length === DETAIL_SECTIONS.length
+                      ? "전체 접기"
+                      : "전체 펼치기"}
+                  </button>
+                </div>
+
+                <div className="space-y-3">
+                  {DETAIL_SECTIONS.map((item) => {
+                    const sec = fortune[item.key];
+                    const score = Math.round(Number(sec?.score ?? 70));
+                    const st = getSectionStatus(score);
+                    const isOpen = openFortuneSections.includes(item.key);
+                    const reasonOpen = openReasons.includes(item.key);
+                    const paragraphs = splitParagraphs(sec?.description);
+                    const goodActions = sec?.detail?.goodActions || [];
+                    const avoidActions = sec?.detail?.avoidActions || [];
+
+                    return (
+                      <article
+                        key={item.key}
+                        id={`acc-${item.key}`}
+                        className={`overflow-hidden rounded-2xl border bg-white transition ${
+                          flashSectionKey === item.key
+                            ? "border-[#2158dc] ring-2 ring-[#bfdbfe]"
+                            : "border-[#dce5f2]"
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => toggleAccordion(item.key)}
+                          aria-expanded={isOpen}
+                          className="grid w-full grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 px-4 py-4 text-left transition hover:bg-[#fafcff] sm:grid-cols-[128px_minmax(0,1fr)_auto] sm:px-5"
+                        >
+                          <div className="flex items-center gap-2">
+                            <span className="text-[16px] font-black text-[#0f1e3a]">
+                              {item.label}
+                            </span>
+                          </div>
+                          <div className="order-3 col-span-2 min-w-0 sm:order-none sm:col-span-1">
+                            <span className="block truncate text-[14.5px] font-bold text-[#475569] sm:text-[16px]">
+                              {sec?.title || item.label}
+                            </span>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[12px] font-extrabold sm:text-[12.5px] ${st.badgeClass}`}
+                            >
+                              {score}점 · {st.label}
+                            </span>
+                            <span
+                              className={`inline-block text-[18px] font-bold text-[#2158dc] transition-transform ${
+                                isOpen ? "rotate-180" : ""
+                              }`}
+                              aria-hidden="true"
+                            >
+                              ⌄
+                            </span>
+                          </div>
+                        </button>
+
+                        {isOpen && (
+                          <div className="border-t border-[#edf2f9] px-4 pb-5 pt-4 sm:px-6 sm:pb-6">
+                            <div className="space-y-3 text-[15.5px] leading-[1.78] text-[#334155] sm:text-[16.5px]">
+                              {paragraphs.length > 0 ? (
+                                paragraphs.map((p, idx) => (
+                                  <p key={idx} className="break-keep">
+                                    {p}
+                                  </p>
+                                ))
+                              ) : (
+                                <p className="break-keep">
+                                  {sec?.advice || "오늘의 흐름을 차분히 살펴보세요."}
+                                </p>
+                              )}
+                              {sec?.detail?.flow && (
+                                <p className="break-keep text-[14.5px] font-semibold text-[#526584] sm:text-[15.5px]">
+                                  {sec.detail.flow}
+                                </p>
+                              )}
+                            </div>
+
+                            {(goodActions.length > 0 || avoidActions.length > 0) && (
+                              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                                <div className="rounded-xl border border-[#bbf7d0] bg-[#ecfdf5]/60 p-3.5">
+                                  <div className="text-[12.5px] font-extrabold text-[#0e7c53]">
+                                    하면 좋은 행동
+                                  </div>
+                                  <p className="mt-1 break-keep text-[14.5px] font-semibold leading-relaxed text-[#0f2e22]">
+                                    {goodActions.length > 0
+                                      ? goodActions.join(" · ")
+                                      : "오늘 정한 핵심 1가지를 차분히 챙겨보세요."}
+                                  </p>
+                                </div>
+                                <div className="rounded-xl border border-[#fed7aa] bg-[#fff7ed]/70 p-3.5">
+                                  <div className="text-[12.5px] font-extrabold text-[#b44b1a]">
+                                    피하면 좋은 행동
+                                  </div>
+                                  <p className="mt-1 break-keep text-[14.5px] font-semibold leading-relaxed text-[#431407]">
+                                    {avoidActions.length > 0
+                                      ? avoidActions.join(" · ")
+                                      : "확인하지 않은 내용을 서둘러 확정하지 마세요."}
+                                  </p>
+                                </div>
+                              </div>
+                            )}
+
+                            {sec?.detail?.reason && (
+                              <div className="mt-4">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleReason(item.key)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#dce5f2] bg-[#f7f9fc] px-3 py-1.5 text-[13px] font-bold text-[#475569] transition hover:border-[#2158dc] hover:text-[#2158dc]"
+                                >
+                                  <ScrollBookIcon className="h-3.5 w-3.5" />
+                                  <span>이렇게 풀이했어요 (명리 근거)</span>
+                                  <span className="text-[11px]">
+                                    {reasonOpen ? "접기 ▲" : "보기 ▼"}
+                                  </span>
+                                </button>
+                                {reasonOpen && (
+                                  <div className="mt-2.5 rounded-xl border-l-[3px] border-[#2158dc] bg-[#f7f9fc] px-4 py-3 text-[14px] leading-relaxed text-[#475569]">
+                                    {sec.detail.reason}
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
+            </section>
+
+            {/* =========================================================
+                TAB 2: 오늘 일정 점보기
+               ========================================================= */}
+            <section
+              id="today-plan"
+              role="tabpanel"
+              aria-labelledby="today-plan-tab"
+              hidden={activeTodayView !== "today-plan"}
+              className="space-y-6"
+            >
+              {/* 안내 헤더 */}
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="border-l-[4px] border-[#2158dc] pl-3.5 text-[22px] font-black tracking-tight text-[#0f1e3a] sm:text-[26px]">
+                    오늘 일정 점보기
+                  </h2>
+                  <span
+                    className={`rounded-full px-3 py-1 text-[12.5px] font-extrabold ${dayTheme.planPill}`}
+                  >
+                    {verdictText}
+                  </span>
+                </div>
+                <p className="mt-2 break-keep text-[15px] leading-relaxed text-[#526584] sm:text-[17px]">
+                  오늘 예정된 일정을 적어보세요. 오늘의 운세 흐름에 맞춰{" "}
+                  <strong>바로 진행할 일, 신중할 일, 미루면 좋은 일</strong>을 짚어드립니다.
                 </p>
               </div>
 
-              <section className="mb-8 rounded-xl border border-[#dfd4c7] bg-[#fdfbf8] px-4 py-6 sm:px-7 sm:py-7" aria-labelledby="today-flow-title">
-                <p className="text-[18px] font-semibold text-[#173568] sm:text-[22px]">{selectedDayTitle(selectedDate, today)}</p>
-                <p className="mt-3 text-[18px] font-semibold text-[#ad521d] sm:text-[20px]">오늘의 핵심 흐름</p>
-                <h3 id="today-flow-title" className="mt-2 break-keep text-[26px] font-bold leading-[1.45] tracking-[-.035em] text-[#102c5c] sm:text-[34px]">
-                  “{(fortune.dailyInsight?.headline || fortune.overall?.title || "").replace(/^[\s“”"]+|[\s“”"]+$/g, "")}”
-                </h3>
-                {(fortune.dailyInsight?.scene || fortune.dailyInsight?.prescription || fortune.overall?.advice) && <div className="mt-4 space-y-1 break-keep text-[17px] font-medium leading-[1.8] text-[#ad521d] min-[801px]:text-[25px]">
-                  {fortune.dailyInsight?.scene && <p>{fortune.dailyInsight.scene}</p>}
-                  {(fortune.dailyInsight?.prescription || fortune.overall?.advice) && <p>{fortune.dailyInsight?.prescription || fortune.overall?.advice}</p>}
-                </div>}
-                <ul aria-label="오늘의 흐름 특징" className="mt-5 flex flex-wrap gap-2 sm:gap-3">
-                  <li className="flex items-center gap-2 rounded-lg bg-[#edf2f8] px-3 py-2 text-[17px] font-semibold text-[#173568] sm:text-[20px]"><TodaySummaryIcon kind="focus" />[{Number(fortune.workStudy?.score || 0) >= 70 ? "집중력 높음" : "집중은 천천히"}]</li>
-                  <li className="flex items-center gap-2 rounded-lg bg-[#edf2f8] px-3 py-2 text-[17px] font-semibold text-[#173568] sm:text-[20px]"><TodaySummaryIcon kind="chat" />[{Number(fortune.love?.score || 0) >= 70 ? "대화 흐름 좋음" : "대화는 천천히"}]</li>
-                  <li className="flex items-center gap-2 rounded-lg bg-[#edf2f8] px-3 py-2 text-[17px] font-semibold text-[#173568] sm:text-[20px]"><TodaySummaryIcon kind="balance" />[{Number(fortune.wealth?.score || 0) >= 70 ? "결정에 힘이 실려요" : "결정은 신중하게"}]</li>
-                </ul>
-                <div className="mt-5 flex items-start gap-3 rounded-lg border-l-[3px] border-[#ff825b] bg-[#fff3e8] px-4 py-4 sm:items-center sm:gap-4">
-                  <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-[#173568] sm:h-12 sm:w-12"><TodaySummaryIcon kind="steps" className="h-7 w-7" /></span>
-                  <div className="min-w-0">
-                    <h4 className="text-[18px] font-semibold text-[#ad521d] sm:text-[20px]"><span aria-hidden="true">› </span>오늘의 작은 제안</h4>
-                    <p className="mt-1 break-keep text-[17px] font-semibold leading-[1.7] text-[#173568] min-[801px]:text-[25px]">{fortune.recommendedActivity || "-"}</p>
-                  </div>
+              {/* A) 직관적인 상단 일정 입력 카드 */}
+              <section className="rounded-[22px] border-2 border-[#bfdbfe] bg-white p-4 shadow-[0_8px_24px_rgba(33,88,220,0.07)] sm:p-6">
+                <form
+                  onSubmit={handleAddFormSubmit}
+                  className="flex flex-col items-stretch gap-2.5 sm:flex-row"
+                >
+                  <label htmlFor="new-task-input" className="sr-only">
+                    오늘 할 일 입력
+                  </label>
+                  <input
+                    id="new-task-input"
+                    type="text"
+                    maxLength={120}
+                    value={newTaskInput}
+                    disabled={planLoading}
+                    onChange={(e) => {
+                      setNewTaskInput(e.target.value);
+                      if (planError) setPlanError("");
+                    }}
+                    placeholder="오늘 할 일을 입력해 보세요 (예: 팀장님과 면담, 큰 금액 결제, 미뤄둔 연락)"
+                    className="min-w-0 flex-1 rounded-xl border border-[#cfdcf0] bg-[#f8fafd] px-4 py-3.5 text-[15.5px] font-semibold text-[#0f1e3a] outline-none transition placeholder:text-[#94a3b8] focus:border-[#2158dc] focus:bg-white focus:ring-2 focus:ring-[#bfdbfe] disabled:opacity-60 sm:text-[17px]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={planLoading || !newTaskInput.trim()}
+                    className="inline-flex h-12 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#2158dc] px-6 text-[15.5px] font-extrabold text-white shadow-[0_6px_16px_rgba(33,88,220,0.28)] transition hover:bg-[#1843ad] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50 sm:h-auto sm:text-[16px]"
+                  >
+                    <span>{pendingAddedTask ? "점보는 중..." : "+ 일정 추가 · 점보기"}</span>
+                  </button>
+                </form>
+
+                {/* 빠른 예시 칩 버튼 5개 */}
+                <div className="mt-3.5 flex flex-wrap items-center gap-2">
+                  <span className="text-[12.5px] font-bold text-[#64748b]">빠른 추가:</span>
+                  {QUICK_PLAN_CHIPS.map((chip) => (
+                    <button
+                      key={chip.text}
+                      type="button"
+                      disabled={planLoading}
+                      onClick={() => void addTaskWithAnalysis(chip.text)}
+                      className="rounded-full border border-[#dce6f7] bg-[#f5f8fd] px-3 py-1.5 text-[13px] font-bold text-[#172f57] transition hover:border-[#2158dc] hover:bg-[#eff6ff] hover:text-[#2158dc] disabled:opacity-40"
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
                 </div>
-                <dl className="mt-5 flex flex-wrap items-center gap-x-7 gap-y-4 text-[#173568] sm:gap-x-10">
-                  <div className="flex items-center gap-3">
-                    <span aria-hidden="true" className="h-10 w-10 shrink-0 rounded-full border border-black/10 sm:h-12 sm:w-12" style={{ backgroundColor: luckyColorSwatch(fortune.luckyColor) }} />
-                    <div><dt className="text-[17px] font-medium text-[#526582] sm:text-[18px]">행운의 색</dt><dd className="text-[20px] font-semibold sm:text-[24px]">{fortune.luckyColor || "-"}</dd></div>
-                  </div>
-                  <div className="flex items-center gap-3 border-l border-[#dce1e8] pl-6 sm:pl-9">
-                    <dt className="order-2 text-[17px] font-medium text-[#526582] sm:text-[18px]">행운의 숫자</dt>
-                    <dd className="grid h-10 w-10 shrink-0 place-items-center rounded-full border-2 border-[#173568] text-[24px] font-semibold leading-none sm:h-12 sm:w-12 sm:text-[28px]">{fortune.luckyNumbers?.[0] ?? "-"}</dd>
-                  </div>
-                </dl>
+
+                {/* 하단 상태 표시 */}
+                <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 border-t border-[#edf2f9] pt-3 text-[13px] font-semibold text-[#64748b]">
+                  <span>
+                    현재 {displayTaskLines.length} / 10개 등록됨 · 새 일정만 추가로 분석해 기존
+                    결과는 그대로 유지됩니다.
+                  </span>
+                </div>
+
+                {planError && (
+                  <p
+                    role="alert"
+                    className="mt-3 rounded-xl bg-[#fff4f1] px-4 py-3 text-[14px] font-bold text-[#b94b35]"
+                  >
+                    {planError}
+                  </p>
+                )}
               </section>
 
-              <div>
-                {DETAIL_SECTIONS.map((item) => (
-                  <FortuneAccordionRow
-                    key={item.key}
-                    section={fortune[item.key]}
-                    label={item.label}
-                    color={item.color}
-                    open={openFortuneSections.includes(item.key)}
-                    onToggle={() =>
-                      setOpenFortuneSections((current) =>
-                        current.includes(item.key)
-                          ? current.filter((key) => key !== item.key)
-                          : [...current, item.key],
-                      )
-                    }
-                  />
-                ))}
-              </div>
+              {/* B) 오늘 일정 한눈에 요약 & 추천 진행 순서 카드 */}
+              {displayTaskLines.length > 0 && planAnalysis && (
+                <section className="rounded-[22px] border border-[#dce6f7] bg-[#f5f8fd] p-5 sm:p-6">
+                  <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+                    {/* 좌측: 핵심 조언 + 상태별 카운트 칩 */}
+                    <div>
+                      <div className="text-[13px] font-extrabold text-[#2158dc]">
+                        오늘 일정 한눈에 요약
+                      </div>
+                      <p className="mt-1.5 break-keep text-[15.5px] font-bold leading-relaxed text-[#0f1e3a] sm:text-[17px]">
+                        {planAnalysis.summary}
+                      </p>
+                      <div className="mt-3.5 flex flex-wrap gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#a7f3d0] bg-[#edf8f3] px-3 py-1 text-[13px] font-extrabold text-[#177a55]">
+                          <span className="h-2 w-2 rounded-full bg-[#177a55]" />
+                          진행 좋음 {planCounts.good}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#fde2b8] bg-[#fff7e9] px-3 py-1 text-[13px] font-extrabold text-[#a56014]">
+                          <span className="h-2 w-2 rounded-full bg-[#a56014]" />
+                          신중 진행 {planCounts.care}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#e2d4f0] bg-[#f7f1fb] px-3 py-1 text-[13px] font-extrabold text-[#73548f]">
+                          <span className="h-2 w-2 rounded-full bg-[#73548f]" />
+                          조정 권장 {planCounts.later}
+                        </span>
+                      </div>
+                    </div>
 
+                    {/* 우측: 추천 진행 순서 */}
+                    <div className="rounded-2xl border border-[#e2eaf6] bg-white p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[13px] font-extrabold text-[#0f1e3a]">
+                          <CompassIcon className="h-4 w-4 text-[#2158dc]" />
+                          <span>추천 진행 순서</span>
+                        </span>
+                        <span className="text-[11.5px] font-semibold text-[#64748b]">
+                          유리한 일부터 먼저 배치했어요
+                        </span>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        {orderedPlanFlow.length > 0 ? (
+                          orderedPlanFlow.map((row, idx) => {
+                            const st = toneBadgeStyle(row.matched.tone);
+                            return (
+                              <span
+                                key={`${row.task}-${idx}`}
+                                className="inline-flex max-w-full items-center gap-1.5"
+                              >
+                                <span
+                                  className={`inline-flex max-w-full items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-[13px] font-bold ${st.wrap}`}
+                                >
+                                  <span className="font-black">
+                                    {CIRCLED_NUMS[idx] || idx + 1}
+                                  </span>
+                                  <span className="max-w-[160px] truncate">{row.task}</span>
+                                </span>
+                                {idx < orderedPlanFlow.length - 1 && (
+                                  <span className="text-[12px] font-black text-[#94a3b8]">→</span>
+                                )}
+                              </span>
+                            );
+                          })
+                        ) : (
+                          <span className="text-[13px] font-semibold text-[#64748b]">
+                            일정을 분석하는 중입니다...
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+              )}
 
+              {/* C) 삭제 되돌리기(Undo) 알림 배너 */}
+              {deletedPlan && (
+                <div
+                  role="status"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#bfdbfe] bg-[#eff6ff] px-4 py-3.5 text-[14.5px] font-bold text-[#1d4ed8]"
+                >
+                  <span className="break-keep">
+                    ‘{deletedPlan.removedLabel}’ 일정을 목록에서 삭제했습니다.
+                  </span>
+                  <button
+                    type="button"
+                    disabled={planLoading || editingTaskIndex !== null}
+                    onClick={() => void undoDelete()}
+                    className="rounded-xl border border-[#93c5fd] bg-white px-4 py-1.5 text-[13.5px] font-extrabold text-[#1d4ed8] shadow-2xs transition hover:bg-[#dbeafe] disabled:opacity-40"
+                  >
+                    ↺ 삭제 되돌리기
+                  </button>
+                </div>
+              )}
+
+              {/* D) 일정별 점보기 결과 리스트 */}
+              <section className="overflow-hidden rounded-[22px] border border-[#dce6f7] bg-white shadow-[0_10px_28px_rgba(15,30,58,0.05)]">
+                {/* PC 전용 2단 테이블 헤더 */}
+                <div className="hidden grid-cols-[42%_58%] border-b border-[#e2eaf6] bg-[#f8fafd] md:grid">
+                  <div className="px-6 py-3.5 text-[15px] font-black text-[#0f1e3a]">
+                    오늘 할 일
+                  </div>
+                  <div className="border-l border-[#e2eaf6] px-6 py-3.5 text-[15px] font-black text-[#0f1e3a]">
+                    오늘의 흐름 점보기 결과
+                  </div>
+                </div>
+
+                {displayTaskLines.length === 0 ? (
+                  <div className="px-6 py-12 text-center">
+                    <p className="text-[16px] font-bold text-[#475569]">
+                      아직 등록된 오늘 일정이 없습니다.
+                    </p>
+                    <p className="mt-1.5 text-[14px] text-[#64748b]">
+                      위 입력창에 일정을 적거나 빠른 추가 칩을 눌러 점을 쳐보세요.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-[#e8eef7]">
+                    {displayTaskLines.map((task, idx) => {
+                      const isPendingNew = Boolean(
+                        pendingAddedTask && idx === displayTaskLines.length - 1,
+                      );
+                      const isRowLoading = isPendingNew || savingTaskIndex === idx;
+                      const isEditing = !isPendingNew && editingTaskIndex === idx;
+                      const matched =
+                        !isPendingNew && previouslyAnalyzedTasks.has(task)
+                          ? matchPlanAnalysis(planAnalysis, task)
+                          : null;
+                      const st = matched ? toneBadgeStyle(matched.tone) : null;
+
+                      return (
+                        <div
+                          key={`${idx}-${task}`}
+                          className="grid grid-cols-1 md:grid-cols-[42%_58%]"
+                        >
+                          {/* 좌측: 순번 + 일정 내용 + 수정/삭제 */}
+                          <div className="flex items-start gap-3 px-4 py-4 sm:px-6 sm:py-5">
+                            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-[#edf3ff] text-[14px] font-black text-[#2158dc]">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              {isEditing ? (
+                                <>
+                                  <label className="sr-only" htmlFor={`today-task-edit-${idx}`}>
+                                    {idx + 1}번째 일정 수정
+                                  </label>
+                                  <input
+                                    id={`today-task-edit-${idx}`}
+                                    type="text"
+                                    value={taskDraft}
+                                    maxLength={120}
+                                    disabled={planLoading}
+                                    onChange={(e) => {
+                                      setTaskDraft(e.target.value);
+                                      if (planError) setPlanError("");
+                                    }}
+                                    onKeyDown={(e) => {
+                                      if (e.nativeEvent.isComposing) return;
+                                      if (e.key === "Enter") {
+                                        e.preventDefault();
+                                        void saveTaskEdit(idx);
+                                      }
+                                      if (e.key === "Escape") cancelTaskEdit();
+                                    }}
+                                    className="w-full rounded-xl border border-[#2158dc] bg-[#f8fbff] px-3 py-2 text-[15.5px] font-bold text-[#0f1e3a] outline-none ring-2 ring-[#bfdbfe]"
+                                  />
+                                  <div className="mt-2.5 flex flex-wrap gap-2">
+                                    <button
+                                      type="button"
+                                      disabled={planLoading}
+                                      onClick={() => void saveTaskEdit(idx)}
+                                      className="h-9 rounded-lg bg-[#2158dc] px-3.5 text-[13.5px] font-extrabold text-white transition hover:bg-[#1843ad] disabled:opacity-40"
+                                    >
+                                      적용 (다시 점보기)
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={planLoading}
+                                      onClick={cancelTaskEdit}
+                                      className="h-9 rounded-lg border border-[#cbd5e1] bg-white px-3.5 text-[13.5px] font-bold text-[#475569] transition hover:bg-[#f8fafd]"
+                                    >
+                                      취소
+                                    </button>
+                                  </div>
+                                </>
+                              ) : (
+                                <>
+                                  <p className="break-words text-[16px] font-extrabold leading-snug text-[#0f1e3a] sm:text-[18px]">
+                                    {task}
+                                  </p>
+                                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                                    <button
+                                      type="button"
+                                      disabled={planLoading || editingTaskIndex !== null}
+                                      onClick={() => beginTaskEdit(idx)}
+                                      className="h-8 rounded-lg border border-[#c7dafc] bg-[#f4f8ff] px-3 text-[13px] font-bold text-[#2158dc] transition hover:bg-[#e6efff] disabled:opacity-40"
+                                    >
+                                      수정
+                                    </button>
+                                    <button
+                                      type="button"
+                                      disabled={planLoading || editingTaskIndex !== null}
+                                      onClick={() => void deleteTask(idx)}
+                                      className="h-8 rounded-lg border border-[#f1d5d2] bg-white px-3 text-[13px] font-bold text-[#b44b1a] transition hover:bg-[#fff4f2] disabled:opacity-40"
+                                    >
+                                      삭제
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* 우측: 점보기 분석 결과 */}
+                          <div
+                            id={idx === 0 ? "today-plan-analysis" : undefined}
+                            className="scroll-mt-24 border-t border-dashed border-[#dfe6f0] px-4 py-4 sm:px-6 sm:py-5 md:border-l md:border-t-0"
+                          >
+                            {isRowLoading ? (
+                              <div
+                                role="status"
+                                aria-live="polite"
+                                className="flex items-center gap-2.5 py-2 text-[15px] font-bold text-[#2158dc]"
+                              >
+                                <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[#2158dc] border-t-transparent" />
+                                <span>오늘 흐름과 일정을 맞춰 점보는 중...</span>
+                              </div>
+                            ) : matched && st ? (
+                              <>
+                                <span
+                                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[13px] font-extrabold ${st.wrap}`}
+                                >
+                                  <span className={`h-2 w-2 rounded-full ${st.dot}`} />
+                                  {matched.label}
+                                </span>
+                                {isEditing && (
+                                  <p className="mt-2.5 text-[13px] font-semibold text-[#8b601e]">
+                                    수정 중입니다. 적용을 누르면 새 내용으로 다시 점쳐 드립니다.
+                                  </p>
+                                )}
+                                <p className="mt-3 break-keep text-[15px] font-medium leading-relaxed text-[#334155] sm:text-[16.5px]">
+                                  {matched.item.reason}
+                                </p>
+                              </>
+                            ) : (
+                              <p className="break-keep text-[14.5px] leading-relaxed text-[#8996a9]">
+                                일정 분석 결과를 불러오는 중입니다.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
             </section>
 
-            <section className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-[12px] border border-[#7ea1ff] bg-gradient-to-r from-[#f3f6ff] to-[#f6f5ff] px-8 py-5">
-              <div className="flex items-center gap-4">
-                <span className="today-tomorrow-icon" aria-hidden="true">
-                  🗓️
+            {/* 하단 자정 안내 배너 */}
+            <section className="mt-8 flex flex-col items-start justify-between gap-4 rounded-2xl border border-[#c7dafc] bg-gradient-to-r from-[#f3f7ff] to-[#f8f6ff] p-5 sm:flex-row sm:items-center sm:px-6">
+              <div className="flex items-center gap-3.5">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-[#2158dc] shadow-2xs">
+                  <CalendarIcon className="h-5 w-5" />
                 </span>
                 <div>
-                  <strong className="today-tomorrow-title font-extrabold tracking-[-.025em] text-[#151f3b]">
+                  <strong className="block text-[15.5px] font-extrabold text-[#0f1e3a] sm:text-[16px]">
                     내일의 운세는 자정부터 확인할 수 있어요
                   </strong>
-                  <p className="fortune-reading-body today-tomorrow-body mt-1 text-[#667085]">
-                    한국 시간 기준으로 날짜가 바뀐 뒤 확인할 수 있습니다.
+                  <p className="mt-0.5 text-[13.5px] font-medium text-[#526584]">
+                    한국 시간(KST) 기준 날짜가 바뀐 뒤 새로운 일진으로 풀이됩니다.
                   </p>
                 </div>
               </div>
-              <span className="today-tomorrow-badge inline-flex h-11 items-center gap-2 rounded-lg border border-[#d5dbe6] bg-white/80 px-6 font-extrabold text-[#788296]">
-                🔒 자정에 열려요
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-[#d6e0f0] bg-white px-4 py-2 text-[13.5px] font-extrabold text-[#475569]">
+                <LockIcon className="h-3.5 w-3.5" />
+                <span>자정에 열려요</span>
               </span>
             </section>
 
-            <p className="today-disclaimer mx-auto mt-6 max-w-4xl text-center text-[#788296]">
-              이 운세는 만세력 계산에 따른 명리학적 경향을 일상 언어로 풀어낸
-              참고 정보입니다. 건강·투자·법률·시험 등 중요한 결정은 해당 분야의
-              객관적인 정보와 전문가 판단을 함께 확인해 주세요.
+            <p className="mx-auto mt-5 max-w-3xl text-center text-[12.5px] leading-relaxed text-[#7c8ca3]">
+              이 운세는 만세력 계산에 따른 명리학적 경향을 일상 언어로 풀어낸 참고 정보입니다.
+              건강·투자·법률·계약 등 중요한 결정은 객관적인 정보와 전문가 판단을 함께 확인해
+              주세요.
             </p>
           </>
         )}
