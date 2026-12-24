@@ -24,7 +24,7 @@ const OVERVIEW_SECTIONS = {
     key: "summary",
     label: "나를 대표하는 한 문장",
     periodKey: "lifetime:summary",
-    promptVersion: "saju-overview-summary-v2.4-rich-daeun",
+    promptVersion: "saju-overview-summary-v2.5-daeun-table",
     resultKey: "summaryOnly",
     includeSummary: true,
     summaryOnly: true,
@@ -849,8 +849,10 @@ ${JSON.stringify(featureSnapshot.displayIdentity)}
    - bestPeriodFactId (최고 대박운 · 인생 전성기): 평생 성인기(20~79세 우선) 대운 중 원국과 가장 빛나게 맞물려 커리어·성취·재물·명예가 가장 크게 열리는 1순위 대운.
    - upcomingPeriodFactId (앞으로 다가올 핵심 전환기/도약기): 반드시 현재 진행 중인 대운 이후(미래)의 대운 중에서 가장 큰 변화·자산·환경 전환이나 도약이 열리는 대운을 고르세요. (이미 지나간 과거 대운을 여기에 넣지 마세요! 만약 미래 대운이 없다면 bestPeriodFactId와 다른 가장 중요한 성인기 대운을 고르세요.)
    - thirdPeriodFactId (또 하나의 결실기/상승기): 위 두 대운과 겹치지 않는 대운 중, 기반을 다졌거나 말년에 결실이 모이는 의미 있는 대운 1곳을 고르세요.
-5. daeunHighlights 배열:
-   - 위 [평생 10년 대운 시기 목록]의 각 대운(최대 9개)에 대해, 그 10년 동안 어떤 흐름이 펼쳐지는지 구체적인 한 줄 요약(18~36자)과 짧은 단계 태그(예: "유년 성장기", "1차 상승기", "인생 전성기", "대형 전환기", "말년 결실기", "안정·여유기")를 모두 작성하세요.
+5. daeunHighlights 배열 (평생 10년 대운 흐름표에 그대로 출력됨 — 빠짐없이 작성):
+   - 위 [평생 10년 대운 시기 목록]에 있는 모든 대운(최대 8~9개)을 하나도 빠뜨리지 말고 순서대로 작성하세요.
+   - 각 대운의 summary는 고객이 표를 위에서 아래로 훑어볼 때 인생 전체 서사가 한눈에 그려지도록, 18~38자 분량의 구체적이고 생생한 핵심 흐름 한 문장으로 쓰세요. (예: 유년기·청년기·기반 구축기·상승기·전성기·대형 전환기·말년 결실기 등 생애 주기와 해당 대운의 명리적 특징을 정확히 반영하되, 뻔한 표현을 반복하지 마세요.)
+   - 각 대운의 tag는 4~7자 단계명으로 작성하세요.
 6. 어휘 분리:
    - summary.sentence, keywords, peakFortune의 모든 title/reason(bestTitle, bestReason, upcomingTitle, upcomingReason, thirdTitle, thirdReason), daeunHighlights의 tag/summary에는 한자(漢字)와 어려운 명리 전문 용어·간지명을 절대 쓰지 말고 고객이 쏙쏙 이해하는 생생한 일상어로 작성하세요.
    - 모든 한자 표기와 정통 명리 근거(원국 4기둥, 오행·조후, 십성, 합·충·개고, 해당 대운 간지 등)는 peakFortune.basis에 3~4문장으로 깊이 있게 모아서 설명하세요.

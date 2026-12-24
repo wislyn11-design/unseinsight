@@ -394,6 +394,27 @@ function formatYearSpan(period) {
   return "";
 }
 
+const GAN_HAN_MAP = {
+  갑: "甲", 을: "乙", 병: "丙", 정: "丁", 무: "戊",
+  기: "己", 경: "庚", 신: "辛", 임: "壬", 계: "癸",
+};
+
+const JI_HAN_MAP = {
+  자: "子", 축: "丑", 인: "寅", 묘: "卯", 진: "辰", 사: "巳",
+  오: "午", 미: "未", 신: "申", 유: "酉", 술: "戌", 해: "亥",
+};
+
+function formatGanjiWithHanja(ganji) {
+  const raw = String(ganji || "").trim();
+  if (!raw) return "-";
+  if (raw.length >= 2) {
+    const g = GAN_HAN_MAP[raw[0]];
+    const j = JI_HAN_MAP[raw[1]];
+    if (g && j) return `${raw[0]}${raw[1]} (${g}${j})`;
+  }
+  return raw;
+}
+
 function TopDaeunEntryBanner({
   periods,
   daeunMeta,
@@ -402,8 +423,6 @@ function TopDaeunEntryBanner({
   peakLoading,
   onJumpToDecade,
 }) {
-  const [showAllDaeunRows, setShowAllDaeunRows] = useState(false);
-
   const list = Array.isArray(periods) ? periods : [];
   if (list.length === 0 && !peakFortune && !peakLoading) return null;
 
@@ -411,7 +430,7 @@ function TopDaeunEntryBanner({
   const birthSolarYear = daeunMeta?.birthSolarYear ?? null;
   const daeunSu = daeunMeta?.daeunSu ?? list[0]?.startAge ?? null;
   const direction = daeunMeta?.direction || "";
-  const { currentPeriod, currentIndex } = findCurrentAndNextDaeun(
+  const { currentPeriod, nextPeriod, currentIndex } = findCurrentAndNextDaeun(
     list,
     currentAge,
     birthSolarYear,
@@ -425,40 +444,39 @@ function TopDaeunEntryBanner({
   const upcomingTiming = describePeriodTiming(upcomingPeriod, currentYear, currentAge, birthSolarYear);
   const thirdTiming = describePeriodTiming(thirdPeriod, currentYear, currentAge, birthSolarYear);
 
-  // 평생 10년 대운 리스트 (AI가 생성한 한 줄 요약 병합)
+  // 평생 10년 대운 흐름표 (8개 대운 전체를 한눈에 출력)
   const timelineFromApi = Array.isArray(peakFortune?.daeunTimeline)
     ? peakFortune.daeunTimeline
     : [];
   const hlMap = new Map(timelineFromApi.map((item) => [item.factId, item]));
-  const fullDaeunRows = list.slice(0, 9).map((period, idx) => {
+  const daeunTableRows = list.slice(0, 8).map((period, idx) => {
     const hl = hlMap.get(period.factId);
+    const isCurrent = idx === currentIndex;
+    const isNext = Boolean(nextPeriod && period.factId === nextPeriod.factId);
+    const isBest = Boolean(bestPeriod && period.factId === bestPeriod.factId);
+    const isUpcoming = Boolean(upcomingPeriod && period.factId === upcomingPeriod.factId);
     return {
       ...period,
+      ganjiDisplay: formatGanjiWithHanja(period.ganji),
       tag: hl?.tag || "",
       summary: hl?.summary || "",
-      isCurrent: idx === currentIndex,
-      isBest: Boolean(bestPeriod && period.factId === bestPeriod.factId),
-      isUpcoming: Boolean(upcomingPeriod && period.factId === upcomingPeriod.factId),
-      isThird: Boolean(thirdPeriod && period.factId === thirdPeriod.factId),
+      isCurrent,
+      isNext,
+      isBest,
+      isUpcoming,
     };
   });
 
-  // 기본 표시: 현재 대운 전후 4~5개 핵심 구간만 간결하게 보여주고, 버튼으로 평생 전체 펼침
-  const focusStart = currentIndex >= 0 ? Math.max(0, currentIndex - 1) : 0;
-  const focusEnd = Math.min(fullDaeunRows.length, focusStart + 4);
-  const displayedRows = showAllDaeunRows
-    ? fullDaeunRows
-    : fullDaeunRows.filter(
-        (row, idx) =>
-          (idx >= focusStart && idx < focusEnd) ||
-          row.isBest ||
-          row.isUpcoming ||
-          row.isCurrent,
-      );
+  const tableHeadingSuffix =
+    daeunSu !== null
+      ? ` (${daeunSu}대운${direction ? ` · ${direction}` : ""})`
+      : direction
+        ? ` (${direction})`
+        : "";
 
   return (
     <div className={styles.daeunBannerWrap}>
-      <section className={styles.daeunBanner} aria-label="대박운이 들어오는 시기">
+      <section className={styles.daeunBanner} aria-label="대박운이 들어오는 시기 및 평생 10년 대운 흐름표">
         <div className={styles.daeunBannerHead}>
           <div className={styles.daeunBannerTitle}>
             <span className={styles.daeunBannerEyebrow}>인생 전성기</span>
@@ -466,26 +484,26 @@ function TopDaeunEntryBanner({
           </div>
           {daeunSu !== null && (
             <span className={styles.daeunSuBadge}>
-              {daeunSu}대운 · 10년마다 전환{direction ? ` · ${direction}` : ""}
+              {daeunSu}대운 · 10년 주기{direction ? ` · ${direction}` : ""}
             </span>
           )}
         </div>
         <p className={styles.daeunGuideNote}>
           대운은 한 해에 끝나지 않고 <strong>10년 동안 이어지는 큰 운의 흐름</strong>입니다.
-          {daeunSu !== null ? ` (${daeunSu}세부터 10년 단위로 운의 판이 바뀝니다.)` : ""}
+          {daeunSu !== null ? ` ${daeunSu}세부터 10년 단위로 운의 판이 바뀝니다.` : ""}
         </p>
 
         {peakLoading && !peakFortune ? (
           <div className={styles.peakLoadingBox} role="status" aria-live="polite">
             <span className={styles.peakLoadingDot} aria-hidden="true" />
-            <span>원국과 평생 10년 대운을 대조해 대박운과 전환기를 깊이 분석하고 있어요…</span>
+            <span>원국과 평생 10년 대운을 대조해 대박운과 흐름표를 정리하고 있어요…</span>
           </div>
         ) : bestPeriod ? (
           <>
-            {/* 1순위: 인생 최고 대박운 메인 카드 */}
+            {/* 1순위: 인생 최고 대박운 (테두리 없는 넓은 에디토리얼 블록) */}
             <div className={styles.peakHeroCard}>
               <div className={styles.peakHeroTop}>
-                <span className={styles.peakRankBadge}>★ 인생 최고 대박운</span>
+                <span className={styles.peakRankBadge}>★ 최고 대박운 시기</span>
                 {bestTiming.label && (
                   <span
                     className={`${styles.peakTimingBadge} ${
@@ -508,7 +526,9 @@ function TopDaeunEntryBanner({
                     <span className={styles.peakHeroYears}>({formatYearSpan(bestPeriod)})</span>
                   )}
                   {bestPeriod.ganji && (
-                    <span className={styles.peakGanjiTag}>{bestPeriod.ganji} 대운</span>
+                    <span className={styles.peakGanjiTag}>
+                      {formatGanjiWithHanja(bestPeriod.ganji)} 대운
+                    </span>
                   )}
                 </div>
                 <p className={styles.peakHeroTitle}>{peakFortune.bestTitle}</p>
@@ -526,7 +546,7 @@ function TopDaeunEntryBanner({
               )}
             </div>
 
-            {/* 2단 카드: 앞으로 다가올 핵심 전환기 + 또 하나의 도약/결실기 */}
+            {/* 2단 보조 흐름: 앞으로 다가올 핵심 전환기 + 결실·상승기 (테두리 없는 오픈형) */}
             <div className={styles.peakSubGrid}>
               {upcomingPeriod && (
                 <button
@@ -551,7 +571,7 @@ function TopDaeunEntryBanner({
                   <b>
                     {formatAgeSpan(upcomingPeriod)}
                     {formatYearSpan(upcomingPeriod) ? ` (${formatYearSpan(upcomingPeriod)})` : ""}
-                    {upcomingPeriod.ganji ? ` · ${upcomingPeriod.ganji}` : ""}
+                    {upcomingPeriod.ganji ? ` · ${formatGanjiWithHanja(upcomingPeriod.ganji)}` : ""}
                   </b>
                   <span className={styles.peakSubTitle}>
                     {peakFortune.upcomingTitle || peakFortune.secondTitle}
@@ -587,7 +607,7 @@ function TopDaeunEntryBanner({
                   <b>
                     {formatAgeSpan(thirdPeriod)}
                     {formatYearSpan(thirdPeriod) ? ` (${formatYearSpan(thirdPeriod)})` : ""}
-                    {thirdPeriod.ganji ? ` · ${thirdPeriod.ganji}` : ""}
+                    {thirdPeriod.ganji ? ` · ${formatGanjiWithHanja(thirdPeriod.ganji)}` : ""}
                   </b>
                   <span className={styles.peakSubTitle}>{peakFortune.thirdTitle}</span>
                   {peakFortune.thirdReason && (
@@ -609,66 +629,62 @@ function TopDaeunEntryBanner({
           </>
         ) : null}
 
-        {/* 평생 10년 대운 흐름표 (10년 기간 명확 표기 + 각 대운 핵심 흐름 한 줄!) */}
-        {fullDaeunRows.length > 0 && (
+        {/* 평생 10년 대운 흐름표 (요청하신 4열 표 형식 · 테두리 없이 넓고 깔끔하게 전체 출력) */}
+        {daeunTableRows.length > 0 && (
           <div className={styles.daeunTableBox}>
             <div className={styles.daeunTableHead}>
-              <strong>평생 10년 대운 흐름 한눈에 보기</strong>
-              {fullDaeunRows.length > displayedRows.length || showAllDaeunRows ? (
-                <button
-                  type="button"
-                  className={styles.daeunToggleAllBtn}
-                  onClick={() => setShowAllDaeunRows((v) => !v)}
-                >
-                  {showAllDaeunRows ? "핵심 시기만 보기" : `전체 ${fullDaeunRows.length}개 대운 보기`}
-                </button>
-              ) : null}
+              <strong>평생 10년 대운 흐름표{tableHeadingSuffix}</strong>
+              <span className={styles.daeunTableHint}>시기를 누르면 아래 인생 지도로 이동해요</span>
             </div>
 
-            <div className={styles.daeunFlowList} role="list">
-              {displayedRows.map((row) => (
-                <button
-                  key={row.factId}
-                  type="button"
-                  role="listitem"
-                  onClick={() => {
-                    if (Number.isFinite(row.startAge)) {
-                      onJumpToDecade(decadeForAge(row.startAge));
-                    }
-                  }}
-                  className={`${styles.daeunFlowRow} ${
-                    row.isBest
-                      ? styles.daeunFlowRowBest
-                      : row.isUpcoming
-                        ? styles.daeunFlowRowUpcoming
-                        : row.isCurrent
-                          ? styles.daeunFlowRowCurrent
-                          : ""
-                  }`}
-                >
-                  <div className={styles.daeunFlowLeft}>
-                    <div className={styles.daeunFlowAgeLine}>
-                      <b>{formatAgeSpan(row)}</b>
-                      {row.ganji && <span className={styles.daeunFlowGanji}>{row.ganji}</span>}
+            <table className={styles.daeunFlowTable} aria-label="평생 10년 대운 흐름표">
+              <thead>
+                <tr>
+                  <th scope="col">대운 나이 (전통나이)</th>
+                  <th scope="col">해당 연도</th>
+                  <th scope="col">대운 간지</th>
+                  <th scope="col">핵심 흐름</th>
+                </tr>
+              </thead>
+              <tbody>
+                {daeunTableRows.map((row) => (
+                  <tr
+                    key={row.factId}
+                    onClick={() => {
+                      if (Number.isFinite(row.startAge)) {
+                        onJumpToDecade(decadeForAge(row.startAge));
+                      }
+                    }}
+                    className={`${styles.daeunTableRow} ${
+                      row.isCurrent
+                        ? styles.daeunTableRowCurrent
+                        : row.isNext
+                          ? styles.daeunTableRowNext
+                          : row.isBest
+                            ? styles.daeunTableRowBest
+                            : ""
+                    }`}
+                  >
+                    <td className={styles.daeunColAge}>
+                      <span className={styles.daeunAgeText}>{formatAgeSpan(row)}</span>
                       {row.isCurrent && <em className={styles.flowBadgeCurrent}>현재</em>}
-                      {row.isBest && <em className={styles.flowBadgeBest}>대박운</em>}
-                      {!row.isBest && row.isUpcoming && (
-                        <em className={styles.flowBadgeUpcoming}>전환기</em>
+                      {!row.isCurrent && row.isNext && (
+                        <em className={styles.flowBadgeUpcoming}>다음</em>
                       )}
-                    </div>
-                    {formatYearSpan(row) && (
-                      <small className={styles.daeunFlowYears}>{formatYearSpan(row)}</small>
-                    )}
-                  </div>
-                  <div className={styles.daeunFlowRight}>
-                    {row.tag && <span className={styles.daeunFlowTag}>{row.tag}</span>}
-                    <p className={styles.daeunFlowSummary}>
-                      {row.summary || `${formatAgeSpan(row)}의 10년 흐름을 눌러 확인해 보세요.`}
-                    </p>
-                  </div>
-                </button>
-              ))}
-            </div>
+                      {row.isBest && <em className={styles.flowBadgeBest}>대박운</em>}
+                    </td>
+                    <td className={styles.daeunColYear}>{formatYearSpan(row) || "-"}</td>
+                    <td className={styles.daeunColGanji}>{row.ganjiDisplay}</td>
+                    <td className={styles.daeunColFlow}>
+                      {row.summary ||
+                        (peakLoading
+                          ? "흐름을 분석하고 있습니다…"
+                          : `${formatAgeSpan(row)}의 10년 흐름을 눌러 확인해 보세요.`)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </section>
