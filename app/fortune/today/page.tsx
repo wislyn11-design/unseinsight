@@ -2026,23 +2026,40 @@ export default function TodayFortunePage() {
               </section>
             </section>
 
-            {/* 하단 자정 안내 배너 */}
-            <section className="mt-6 flex items-center justify-between gap-3 rounded-xl border border-[#dbeafe] bg-[#f7f9ff] px-3.5 py-3.5 sm:mt-8 sm:rounded-2xl sm:border-[#c7dafc] sm:bg-gradient-to-r sm:from-[#f3f7ff] sm:to-[#f8f6ff] sm:px-6 sm:py-5">
-              <div className="flex min-w-0 items-center gap-2.5 sm:gap-3.5">
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-white text-[#2158dc] shadow-2xs sm:h-11 sm:w-11 sm:rounded-xl">
-                  <CalendarIcon className="h-4 w-4 sm:h-5 sm:w-5" />
+            {/* 하단 자정 안내 배너 (모바일 2줄 컴팩트 / PC 가로형 유지) */}
+            <section className="mt-5 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 rounded-xl border border-[#dbeafe] bg-[#f7f9ff] px-3 py-2.5 sm:mt-8 sm:flex sm:items-center sm:justify-between sm:gap-3 sm:rounded-2xl sm:border-[#c7dafc] sm:bg-gradient-to-r sm:from-[#f3f7ff] sm:to-[#f8f6ff] sm:px-6 sm:py-5">
+              {/* 모바일 1줄: 아이콘 + 제목 + 자정 오픈 배지 */}
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white text-[#2158dc] shadow-2xs sm:hidden">
+                <CalendarIcon className="h-3.5 w-3.5" />
+              </span>
+              <strong className="min-w-0 text-[13px] font-extrabold leading-tight tracking-[-0.02em] text-[#0f1e3a] sm:hidden">
+                내일의 운세는 자정부터 열려요
+              </strong>
+              <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-[#d6e0f0] bg-white px-2 py-0.5 text-[10.5px] font-extrabold text-[#475569] sm:hidden">
+                <LockIcon className="h-2.5 w-2.5" />
+                <span>자정 오픈</span>
+              </span>
+              {/* 모바일 2줄: 전체 폭 설명 문구 */}
+              <p className="col-span-3 text-[11.5px] font-medium leading-snug tracking-[-0.02em] text-[#526584] sm:hidden">
+                한국 시간(KST) 기준 자정에 새 일진으로 풀이됩니다.
+              </p>
+
+              {/* PC(sm 이상) 기존 레이아웃 유지 */}
+              <div className="hidden min-w-0 items-center gap-3.5 sm:flex">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-[#2158dc] shadow-2xs">
+                  <CalendarIcon className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
-                  <strong className="block text-[13.5px] font-extrabold text-[#0f1e3a] sm:text-[16px]">
+                  <strong className="block text-[16px] font-extrabold text-[#0f1e3a]">
                     내일의 운세는 자정부터 열려요
                   </strong>
-                  <p className="mt-0.5 text-[12px] font-medium text-[#526584] sm:text-[13.5px]">
+                  <p className="mt-0.5 text-[13.5px] font-medium text-[#526584]">
                     한국 시간(KST) 기준 자정에 새 일진으로 풀이됩니다.
                   </p>
                 </div>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#d6e0f0] bg-white px-2.5 py-1.5 text-[11.5px] font-extrabold text-[#475569] sm:gap-1.5 sm:rounded-xl sm:px-4 sm:py-2 sm:text-[13.5px]">
-                <LockIcon className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+              <span className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-[#d6e0f0] bg-white px-4 py-2 text-[13.5px] font-extrabold text-[#475569] sm:inline-flex">
+                <LockIcon className="h-3.5 w-3.5" />
                 <span>자정 오픈</span>
               </span>
             </section>
