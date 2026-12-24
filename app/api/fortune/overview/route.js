@@ -24,7 +24,7 @@ const OVERVIEW_SECTIONS = {
     key: "summary",
     label: "나를 대표하는 한 문장",
     periodKey: "lifetime:summary",
-    promptVersion: "saju-overview-summary-v2.5-daeun-table",
+    promptVersion: "saju-overview-summary-v3.0-precision-engine",
     resultKey: "summaryOnly",
     includeSummary: true,
     summaryOnly: true,
@@ -759,6 +759,26 @@ ${JSON.stringify(featureSnapshot.displayIdentity)}
 
 [분석 기준 연도]
 ${currentYear}년
+${SAJU_OVERVIEW_SECTION_KEYS.has(section.key) && featureSnapshot.daeunAnalysis ? `
+[서버 정밀 명리 대운 진단 (조후·십성·12운성·합충·개고 — 일관성 유지 기준)]
+${JSON.stringify({
+  natalDiagnosis: featureSnapshot.daeunAnalysis.natalDiagnosis,
+  recommendedRoles: featureSnapshot.daeunAnalysis.recommendedRoles,
+  daeunProfiles: (featureSnapshot.daeunAnalysis.daeunProfiles || []).map((d) => ({
+    factId: d.factId,
+    ageRange: d.ageRange,
+    yearRange: d.yearRange,
+    ganji: d.ganji,
+    sipseong: `${d.ganSipseong}/${d.jiSipseong}`,
+    un12: d.un12,
+    johuNote: d.johuNote,
+    gaegoNote: d.gaegoNote,
+    relations: d.relations,
+  })),
+}, null, 2)}
+${featureSnapshot.savedSummaryNarrative ? `
+[1단계에서 확정된 대표 문장 및 평생 대운 흐름 요약 — 아래 흐름과 모순되지 않게 일관되게 풀이하세요]
+${JSON.stringify(featureSnapshot.savedSummaryNarrative, null, 2)}` : ""}` : ""}
 
 [분석 원칙]
 1. 생년월일로 사주팔자를 다시 계산하지 말고, 반드시 위 DB 특징 스냅샷만 사용하세요.
@@ -794,6 +814,7 @@ function buildSummaryOnlyPrompt(featureSnapshot) {
   const periods = Array.isArray(featureSnapshot.enrichedDaeunPeriods)
     ? featureSnapshot.enrichedDaeunPeriods
     : [];
+  const daeunAnalysis = featureSnapshot.daeunAnalysis || null;
   const currentYear = new Date().getFullYear();
   const birthSolarYear = featureSnapshot.daeunMeta?.birthSolarYear ?? null;
   const currentKoreanAge = Number.isFinite(birthSolarYear)
@@ -811,26 +832,30 @@ function buildSummaryOnlyPrompt(featureSnapshot) {
         currentKoreanAge >= p.startAge &&
         currentKoreanAge <= p.endAge),
   ) || null;
+  const ageLabel = currentKoreanAge ? `${currentKoreanAge}세` : "미상";
+  const currentPeriodLabel = currentPeriod
+    ? `${currentPeriod.factId} (${currentPeriod.startAge}~${currentPeriod.endAge}세, ${currentPeriod.startYear ?? ""}~${currentPeriod.endYear ?? ""}년, ${currentPeriod.ganji || ""})`
+    : "확인 중";
+  const recBestId = daeunAnalysis?.recommendedRoles?.bestPeriodFactId || "<factId>";
+  const recUpcomingId = daeunAnalysis?.recommendedRoles?.upcomingPeriodFactId || "<factId>";
+  const recThirdId = daeunAnalysis?.recommendedRoles?.thirdPeriodFactId || "<factId>";
 
   return `당신은 대한민국 최고 수준의 정통 명리학 사주 전문 풀이 상담가입니다.
-아래 DB 만세력 원국과 전체 대운 특징을 정밀하게 대조해,
-1) 이 사람을 단번에 관통하는 '나를 대표하는 한 문장'과 핵심 키워드 3개,
-2) 평생 10년 대운 흐름 중 '최고 대박운(인생 전성기)', '앞으로 다가올 핵심 전환기/상승기', '또 하나의 주요 도약·결실기',
-3) 평생 각 10년 대운별 핵심 흐름 한 줄 요약을 작성하세요.
+아래 [서버 정밀 명리 엔진 분석 결과]에는 이미 원국의 계절·조후, 오행 분포, 각 10년 대운의 천간·지지 십성, 12운성, 원국과의 합·충·형, 4고(창고) 개고 여부, 생애 주기별 역할 추천까지 코드가 정밀 계산을 끝마쳐 두었습니다.
+당신은 이 정밀 진단표를 바탕으로, 마치 최고급 전문가가 직접 상담해 주는 것처럼 정확하고 깊이 있고 딱 와닿는 표현으로
+1) 나를 대표하는 한 문장 + 핵심 키워드 3개,
+2) 대박운(인생 전성기)·다가올 핵심 전환기·결실기 3대 시기 해설,
+3) 평생 10년 대운 흐름표(각 10년별 핵심 한 줄 흐름)를 작성하세요.
 
 [분석 기준 시점]
-- 현재 연도: ${currentYear}년
-- 현재 전통나이: ${currentKoreanAge ? `${currentKoreanAge}세` : "미상"}
-- 현재 지나고 있는 대운: ${currentPeriod ? `${currentPeriod.factId} (${currentPeriod.startAge}~${currentPeriod.endAge}세, ${currentPeriod.startYear ?? ""}~${currentPeriod.endYear ?? ""}년, ${currentPeriod.ganji || ""})` : "확인 중"}
+- 현재 연도: ${currentYear}년 / 현재 전통나이: ${ageLabel}
+- 현재 지나고 있는 대운: ${currentPeriodLabel}
 
-[DB 만세력에서 서버가 추출하고 검증한 원국 특징]
+[서버 정밀 명리 엔진 분석 결과 — 핵심 기준]
+${JSON.stringify(daeunAnalysis, null, 2)}
+
+[DB 만세력 원국 특징]
 ${JSON.stringify(featureSnapshot.originalFeatures, null, 2)}
-
-[DB 만세력에서 서버가 추출하고 검증한 전체 대운 특징]
-${JSON.stringify(featureSnapshot.daeunFeatures, null, 2)}
-
-[평생 10년 대운 시기 목록 (반드시 이 목록의 factId만 사용)]
-${JSON.stringify(periods, null, 2)}
 
 [사용 가능한 명리 근거 목록]
 ${JSON.stringify(featureSnapshot.factCatalog, null, 2)}
@@ -838,25 +863,23 @@ ${JSON.stringify(featureSnapshot.factCatalog, null, 2)}
 [저장된 일간 표시 정보 — 변경 금지]
 ${JSON.stringify(featureSnapshot.displayIdentity)}
 
-[작성 원칙 — 매우 중요]
+[작성 원칙 — 정확도 최우선]
 1. summary.element는 저장된 일간 표시 정보의 element(${featureSnapshot.displayIdentity.element})를 그대로 사용하세요.
 2. summary.sentence(35~70자)와 summary.keywords(3개)는 한자·명리 용어 없이 이 사주만의 고유한 결을 살려 작성하고, summary.evidenceFactIds에 실제 factId 1~12개를 넣으세요.
-3. 대박운(peakFortune) 선정 기준:
-   - 속으로는 반드시 원국의 계절·온도 조화(조후), 오행의 편중과 해소, 십성 상호작용, 지지 합·충·개고(창고가 열리는 흐름) 등을 깊이 따져, 이 사주에서만 나올 수 있는 구체적인 이유를 쓰세요.
-   - "당신의 강한 기운과 조화롭게 어우러져 재물과 명예가 상승합니다" 같은 누구에게나 붙일 수 있는 뻔하고 추상적인 문구는 절대 금지합니다.
-   - 대신 "오랫동안 쌓아 온 실력과 이름이 사회적 자리와 실질적 성과로 터지는 시기", "묶여 있던 문서·부동산·자산 판이 크게 재편되며 규모가 커지는 대형 전환기", "흩어졌던 노력이 하나로 모여 주도권과 여유를 누리는 결실기"처럼 구체적인 인생 장면과 기회·주의 포인트를 생생하게 묘사하세요.
-4. peakFortune의 3개 시기 선정 규칙:
-   - bestPeriodFactId (최고 대박운 · 인생 전성기): 평생 성인기(20~79세 우선) 대운 중 원국과 가장 빛나게 맞물려 커리어·성취·재물·명예가 가장 크게 열리는 1순위 대운.
-   - upcomingPeriodFactId (앞으로 다가올 핵심 전환기/도약기): 반드시 현재 진행 중인 대운 이후(미래)의 대운 중에서 가장 큰 변화·자산·환경 전환이나 도약이 열리는 대운을 고르세요. (이미 지나간 과거 대운을 여기에 넣지 마세요! 만약 미래 대운이 없다면 bestPeriodFactId와 다른 가장 중요한 성인기 대운을 고르세요.)
-   - thirdPeriodFactId (또 하나의 결실기/상승기): 위 두 대운과 겹치지 않는 대운 중, 기반을 다졌거나 말년에 결실이 모이는 의미 있는 대운 1곳을 고르세요.
-5. daeunHighlights 배열 (평생 10년 대운 흐름표에 그대로 출력됨 — 빠짐없이 작성):
-   - 위 [평생 10년 대운 시기 목록]에 있는 모든 대운(최대 8~9개)을 하나도 빠뜨리지 말고 순서대로 작성하세요.
-   - 각 대운의 summary는 고객이 표를 위에서 아래로 훑어볼 때 인생 전체 서사가 한눈에 그려지도록, 18~38자 분량의 구체적이고 생생한 핵심 흐름 한 문장으로 쓰세요. (예: 유년기·청년기·기반 구축기·상승기·전성기·대형 전환기·말년 결실기 등 생애 주기와 해당 대운의 명리적 특징을 정확히 반영하되, 뻔한 표현을 반복하지 마세요.)
-   - 각 대운의 tag는 4~7자 단계명으로 작성하세요.
-6. 어휘 분리:
-   - summary.sentence, keywords, peakFortune의 모든 title/reason(bestTitle, bestReason, upcomingTitle, upcomingReason, thirdTitle, thirdReason), daeunHighlights의 tag/summary에는 한자(漢字)와 어려운 명리 전문 용어·간지명을 절대 쓰지 말고 고객이 쏙쏙 이해하는 생생한 일상어로 작성하세요.
-   - 모든 한자 표기와 정통 명리 근거(원국 4기둥, 오행·조후, 십성, 합·충·개고, 해당 대운 간지 등)는 peakFortune.basis에 3~4문장으로 깊이 있게 모아서 설명하세요.
-7. 복권 당첨이나 확정적 수익은 단정하지 말고 기회의 성격과 활용할 방향, 함께 챙길 주의점을 균형 있게 짚어주세요.
+3. 대박운 3대 시기(peakFortune) 선정 고정 규칙:
+   - 반드시 위 [서버 정밀 명리 엔진 분석 결과]의 recommendedRoles에 제시된 3개 factId를 그대로 채택해 설명하세요:
+     * bestPeriodFactId = "${recBestId}" (활동기 최고 대박운 · 인생 전성기)
+     * upcomingPeriodFactId = "${recUpcomingId}" (앞으로 다가올 핵심 전환기/도약기)
+     * thirdPeriodFactId = "${recThirdId}" (말년 결실기 또는 또 하나의 핵심 상승기)
+   - 각 시기의 이유(bestReason, upcomingReason, thirdReason)는 해당 대운의 johuNote(계절·온도 해소), gaegoNote(창고 열림/문서·부동산·자산 전환), ganSipseong/jiSipseong, relations, themeHints를 구체적인 현실 장면(커리어·명예·전문성·문서·부동산·자산 재편·주도권·컨디션 주의점)으로 생생하게 번역해 쓰세요.
+   - "강한 기운과 조화롭게 어우러져 재물과 명예가 상승합니다", "실질적인 재물과 명예를 추구하며 기반을 다집니다" 같은 뻔하고 뭉뚱그린 상투어는 절대 쓰지 마세요.
+4. daeunHighlights 배열 (평생 10년 대운 흐름표에 그대로 출력됨 — daeunProfiles의 모든 대운을 빠짐없이 순서대로 작성):
+   - 각 대운의 lifeStage(유년기→청년기→기반 구축기→상승기→인생 전성기→대형 전환기→말년 결실기→여유기)와 themeHints·johuNote·gaegoNote를 반영해, 위에서 아래로 읽었을 때 한 사람의 인생 서사가 선명하게 이어지도록 16~34자 핵심 흐름 한 줄로 작성하세요.
+   - 문장 끝을 모두 "~하는 시기입니다"로 똑같이 반복하지 말고, 명사형("…열리던 유년기", "…자리 잡은 1차 상승기", "…크게 드러나는 인생 전성기", "…크게 열리는 대형 전환기", "…안정되는 말년 결실기")으로 리듬감 있고 또렷하게 작성하세요.
+5. 어휘 분리 (절대 엄수):
+   - summary.sentence, keywords, peakFortune의 title/reason(bestTitle, bestReason, upcomingTitle, upcomingReason, thirdTitle, thirdReason), daeunHighlights의 tag/summary에는 한자(漢字)와 명리 전문 용어·간지명을 절대 쓰지 마세요.
+   - 모든 한자 표기(예: 庚辰, 戊午, 己未, 庚申, 巳申合 등)와 정통 명리 근거(계절·조후, 십성, 4고 개고, 합·충, 12운성)는 peakFortune.basis에 3~4문장으로 깊이 있고 정확하게 모아서 설명하세요.
+6. 복권 당첨·확정 수익은 단정하지 말고 기회의 성격과 활용할 방향, 함께 챙길 주의점을 균형 있게 짚어주세요.
 
 마크다운이나 부가 설명 없이 아래 구조의 JSON 객체 하나만 출력하세요.
 {
@@ -867,58 +890,82 @@ ${JSON.stringify(featureSnapshot.displayIdentity)}
     "evidenceFactIds": ["<실제 factId>"]
   },
   "peakFortune": {
-    "bestPeriodFactId": "<목록 내 1순위 대운 factId>",
-    "bestTitle": "<1순위 최고 대박운의 구체적 한 줄 제목>",
-    "bestReason": "<왜 이 10년이 인생 최고 전성기인지, 어떤 기회가 열리고 무엇을 챙기면 좋은지 구체적 2~3문장>",
-    "upcomingPeriodFactId": "<현재 이후 다가올 핵심 전환기/도약기 대운 factId>",
-    "upcomingTitle": "<다가올 핵심 대운의 구체적 한 줄 제목>",
-    "upcomingReason": "<앞으로 이 10년에 어떤 큰 변화·자산·환경 전환이 열리고 어떻게 준비하면 좋은지 구체적 2~3문장>",
-    "thirdPeriodFactId": "<또 하나의 주요 상승기/결실기 대운 factId>",
-    "thirdTitle": "<세 번째 핵심 대운의 구체적 한 줄 제목>",
+    "bestPeriodFactId": "${recBestId}",
+    "bestTitle": "<활동기 인생 전성기를 찌르는 구체적 한 줄 제목>",
+    "bestReason": "<서버 분석 근거(조후·십성·합)를 바탕으로 왜 이 10년이 최고 전성기인지, 어떤 성과가 열리고 무엇을 챙기면 좋은지 구체적 2~3문장>",
+    "upcomingPeriodFactId": "${recUpcomingId}",
+    "upcomingTitle": "<다가올 핵심 전환기를 찌르는 구체적 한 줄 제목>",
+    "upcomingReason": "<서버 분석 근거(개고·충합·십성)를 바탕으로 앞으로 어떤 큰 변화·자산·환경 전환이 열리고 어떻게 대비하면 좋은지 구체적 2~3문장>",
+    "thirdPeriodFactId": "${recThirdId}",
+    "thirdTitle": "<말년 결실기 또는 또 하나의 상승기를 나타내는 구체적 한 줄 제목>",
     "thirdReason": "<이 10년의 핵심 의미와 흐름을 구체적 1~2문장>",
-    "basis": "<위 시기들을 최고 대박운·전환기·결실기로 선정한 원국과 대운의 정통 명리·한자 근거 3~4문장>"
+    "basis": "<위 시기들을 선정한 원국과 대운의 정통 명리·한자 근거 3~4문장>"
   },
   "daeunHighlights": [
     {
-      "factId": "<목록 내 대운 factId>",
+      "factId": "<daeunProfiles의 factId 순서대로 모두>",
       "tag": "<4~7자 단계 태그>",
-      "summary": "<그 10년 대운의 핵심 흐름을 구체적으로 담은 한 줄 요약>"
+      "summary": "<그 10년 대운만의 구체적 핵심 흐름 한 줄 (명사형 마무리 권장)>"
     }
   ]
 }`;
 }
 
-function normalizePeakFortune(rawPeak, rawHighlights, periods) {
+function normalizePeakFortune(rawPeak, rawHighlights, periods, daeunAnalysis) {
   const list = Array.isArray(periods) ? periods : [];
   if (!isPlainObject(rawPeak) || list.length === 0) return null;
 
   const findById = (id) =>
     list.find((p) => p.factId === String(id || "").trim()) || null;
 
+  const roles = daeunAnalysis?.recommendedRoles || {};
   const adultPeriods = list.filter(
-    (p) => Number.isFinite(p.startAge) && p.startAge >= 20 && p.startAge <= 75,
+    (p) => Number.isFinite(p.startAge) && p.startAge >= 20 && p.startAge <= 65,
   );
   const fallbackPool = adultPeriods.length > 0 ? adultPeriods : list;
 
-  const bestPeriod = findById(rawPeak.bestPeriodFactId) || fallbackPool[0] || list[0];
-  let upcomingPeriod = findById(rawPeak.upcomingPeriodFactId || rawPeak.secondPeriodFactId);
-  if (!upcomingPeriod || upcomingPeriod.factId === bestPeriod.factId) {
+  const rawBest = findById(rawPeak.bestPeriodFactId);
+  const recBest = findById(roles.bestPeriodFactId);
+  const bestPeriod =
+    (rawBest && Number.isFinite(rawBest.startAge) && rawBest.startAge <= 65 ? rawBest : null) ||
+    recBest ||
+    rawBest ||
+    fallbackPool[0] ||
+    list[0];
+
+  const rawUpcoming = findById(rawPeak.upcomingPeriodFactId || rawPeak.secondPeriodFactId);
+  const recUpcoming = findById(roles.upcomingPeriodFactId);
+  let upcomingPeriod =
+    (rawUpcoming && rawUpcoming.factId !== bestPeriod.factId ? rawUpcoming : null) ||
+    (recUpcoming && recUpcoming.factId !== bestPeriod.factId ? recUpcoming : null);
+  if (!upcomingPeriod) {
     upcomingPeriod =
       fallbackPool.find((p) => p.factId !== bestPeriod.factId) ||
       list.find((p) => p.factId !== bestPeriod.factId) ||
       null;
   }
-  let thirdPeriod = findById(rawPeak.thirdPeriodFactId);
-  if (
-    !thirdPeriod ||
-    thirdPeriod.factId === bestPeriod.factId ||
-    (upcomingPeriod && thirdPeriod.factId === upcomingPeriod.factId)
-  ) {
+
+  const rawThird = findById(rawPeak.thirdPeriodFactId);
+  const recThird = findById(roles.thirdPeriodFactId);
+  let thirdPeriod =
+    (rawThird &&
+    rawThird.factId !== bestPeriod.factId &&
+    (!upcomingPeriod || rawThird.factId !== upcomingPeriod.factId)
+      ? rawThird
+      : null) ||
+    (recThird &&
+    recThird.factId !== bestPeriod.factId &&
+    (!upcomingPeriod || recThird.factId !== upcomingPeriod.factId)
+      ? recThird
+      : null);
+  if (!thirdPeriod) {
     thirdPeriod =
-      fallbackPool.find(
+      list.find(
         (p) =>
           p.factId !== bestPeriod.factId &&
-          (!upcomingPeriod || p.factId !== upcomingPeriod.factId),
+          (!upcomingPeriod || p.factId !== upcomingPeriod.factId) &&
+          Number.isFinite(p.startAge) &&
+          p.startAge >= 25,
       ) || null;
   }
 
@@ -960,28 +1007,28 @@ function normalizePeakFortune(rawPeak, rawHighlights, periods) {
     bestPeriod: pickPeriodInfo(bestPeriod),
     bestTitle: isNonEmptyString(rawPeak.bestTitle)
       ? rawPeak.bestTitle.trim()
-      : "커리어와 성취가 크게 드러나는 인생 전성기",
+      : "명예와 성과가 크게 드러나는 인생 전성기",
     bestReason: isNonEmptyString(rawPeak.bestReason)
       ? rawPeak.bestReason.trim()
       : "그동안 쌓아 온 실력과 경험이 실질적인 성과와 자리로 이어지는 핵심 시기입니다.",
     upcomingPeriod: pickPeriodInfo(upcomingPeriod),
     upcomingTitle: isNonEmptyString(rawPeak.upcomingTitle || rawPeak.secondTitle)
       ? String(rawPeak.upcomingTitle || rawPeak.secondTitle).trim()
-      : "새로운 기회와 환경이 열리는 전환기",
+      : "자산과 환경의 판이 열리는 핵심 전환기",
     upcomingReason: isNonEmptyString(rawPeak.upcomingReason || rawPeak.secondReason)
       ? String(rawPeak.upcomingReason || rawPeak.secondReason).trim()
       : "삶의 무대와 자산·역할의 판이 새롭게 재편되며 도약을 준비하는 시기입니다.",
     thirdPeriod: pickPeriodInfo(thirdPeriod),
     thirdTitle: isNonEmptyString(rawPeak.thirdTitle)
       ? rawPeak.thirdTitle.trim()
-      : "결실이 단단히 모이는 안정기",
+      : "쌓아 온 결실이 단단히 모이는 안정기",
     thirdReason: isNonEmptyString(rawPeak.thirdReason)
       ? rawPeak.thirdReason.trim()
       : "쌓아 온 기반이 흔들리지 않고 주도권과 여유를 누리기 좋은 시기입니다.",
     secondPeriod: pickPeriodInfo(upcomingPeriod),
     secondTitle: isNonEmptyString(rawPeak.upcomingTitle || rawPeak.secondTitle)
       ? String(rawPeak.upcomingTitle || rawPeak.secondTitle).trim()
-      : "새로운 기회와 환경이 열리는 전환기",
+      : "자산과 환경의 판이 열리는 핵심 전환기",
     secondReason: isNonEmptyString(rawPeak.upcomingReason || rawPeak.secondReason)
       ? String(rawPeak.upcomingReason || rawPeak.secondReason).trim()
       : "삶의 무대와 자산·역할의 판이 새롭게 재편되며 도약을 준비하는 시기입니다.",
@@ -1102,6 +1149,7 @@ function parseGeminiJson(text, featureSnapshot, section) {
       result.peakFortune,
       result.daeunHighlights,
       featureSnapshot.enrichedDaeunPeriods,
+      featureSnapshot.daeunAnalysis,
     );
     return {
       summary: {
@@ -1494,6 +1542,449 @@ function enrichDaeunPeriodsWithYears(periods, saju) {
   });
 }
 
+const MINGLI_GAN_EL = {
+  갑: "목", 을: "목", 병: "화", 정: "화", 무: "토",
+  기: "토", 경: "금", 신: "금", 임: "수", 계: "수",
+};
+const MINGLI_JI_EL = {
+  인: "목", 묘: "목", 사: "화", 오: "화", 진: "토", 술: "토",
+  축: "토", 미: "토", 신: "금", 유: "금", 해: "수", 자: "수",
+};
+const MINGLI_JI_MAIN_GAN = {
+  자: "계", 축: "기", 인: "갑", 묘: "을", 진: "무", 사: "병",
+  오: "정", 미: "기", 신: "경", 유: "신", 술: "무", 해: "임",
+};
+const MINGLI_GAN_HAN = {
+  갑: "甲", 을: "乙", 병: "丙", 정: "丁", 무: "戊",
+  기: "己", 경: "庚", 신: "辛", 임: "壬", 계: "癸",
+};
+const MINGLI_JI_HAN = {
+  자: "子", 축: "丑", 인: "寅", 묘: "卯", 진: "辰", 사: "巳",
+  오: "午", 미: "未", 신: "申", 유: "酉", 술: "戌", 해: "亥",
+};
+const MINGLI_SIPSEONG = ["비견", "겁재", "식신", "상관", "편재", "정재", "편관", "정관", "편인", "정인"];
+const MINGLI_UN12 = ["장생", "목욕", "관대", "건록", "제왕", "쇠", "병", "사", "묘", "절", "태", "양"];
+const MINGLI_UN12_START = {
+  갑: 11, 을: 6, 병: 2, 정: 9, 무: 2,
+  기: 9, 경: 5, 신: 0, 임: 8, 계: 3,
+};
+const MINGLI_STORAGES = new Set(["진", "술", "축", "미"]);
+const MINGLI_STEM_HAP = [
+  ["갑", "기", "갑기합(토)"], ["을", "경", "을경합(금)"], ["병", "신", "병신합(수)"],
+  ["정", "임", "정임합(목)"], ["무", "계", "무계합(화)"],
+];
+const MINGLI_STEM_CHUNG = [
+  ["갑", "경", "갑경충"], ["을", "신", "을신충"], ["병", "임", "병임충"], ["정", "계", "정계충"],
+];
+const MINGLI_YUKHAP = [
+  ["자", "축", "자축합"], ["인", "해", "인해합"], ["묘", "술", "묘술합"],
+  ["진", "유", "진유합"], ["사", "신", "사신합"], ["오", "미", "오미합"],
+];
+const MINGLI_BANHAP = [
+  ["인", "오", "인오 반합(화)"], ["오", "술", "오술 반합(화)"],
+  ["사", "유", "사유 반합(금)"], ["유", "축", "유축 반합(금)"],
+  ["신", "자", "신자 반합(수)"], ["자", "진", "자진 반합(수)"],
+  ["해", "묘", "해묘 반합(목)"], ["묘", "미", "묘미 반합(목)"],
+];
+const MINGLI_CHUNG = [
+  ["자", "오", "자오충"], ["축", "미", "축미충"], ["인", "신", "인신충"],
+  ["묘", "유", "묘유충"], ["진", "술", "진술충"], ["사", "해", "사해충"],
+];
+const MINGLI_HYUNG = [
+  ["인", "사", "인사형"], ["사", "신", "사신형"], ["인", "신", "인신형"],
+  ["축", "술", "축술형"], ["술", "미", "술미형"], ["축", "미", "축미형"],
+  ["자", "묘", "자묘형"],
+];
+
+function mingliPairLabel(a, b, table) {
+  for (const [x, y, label] of table) {
+    if ((a === x && b === y) || (a === y && b === x)) return label;
+  }
+  return null;
+}
+
+function calcMingliSipseong(dayGan, targetGan) {
+  const i = CHEONGAN.indexOf(dayGan);
+  const t = CHEONGAN.indexOf(targetGan);
+  if (i < 0 || t < 0) return "";
+  const rel = (Math.floor(t / 2) - Math.floor(i / 2) + 5) % 5;
+  const diff = i % 2 !== t % 2 ? 1 : 0;
+  return MINGLI_SIPSEONG[rel * 2 + diff] || "";
+}
+
+function calcMingliUn12(dayGan, ji) {
+  const i = CHEONGAN.indexOf(dayGan);
+  const j = JIJI.indexOf(ji);
+  const start = MINGLI_UN12_START[dayGan];
+  if (i < 0 || j < 0 || start === undefined) return "";
+  const isYang = i % 2 === 0;
+  const idx = isYang ? (j - start + 12) % 12 : (start - j + 12) % 12;
+  return MINGLI_UN12[idx] || "";
+}
+
+function classifyLifeStage(startAge) {
+  if (!Number.isFinite(startAge)) return "인생 전환기";
+  if (startAge <= 14) return "유년·학령기";
+  if (startAge <= 24) return "청년·독립 준비기";
+  if (startAge <= 34) return "사회 기반 구축기";
+  if (startAge <= 44) return "도약·자리잡기 상승기";
+  if (startAge <= 55) return "중년 핵심 성취기";
+  if (startAge <= 65) return "후반 자산·환경 전환기";
+  if (startAge <= 75) return "말년 결실·안정기";
+  return "노년 여유·평온기";
+}
+
+function buildSipseongThemeHints(ganSip, jiSip, isGaego, johuNote, startAge) {
+  const hints = [];
+  const pair = `${ganSip}/${jiSip}`;
+  if (isGaego) {
+    hints.push("문서·부동산·자산·주거 환경의 판이 크게 재편되는 전환 흐름");
+  }
+  if (/정관|편관/.test(pair) && /정인|편인/.test(pair)) {
+    hints.push("명예·직위·전문성·자격이 사회적 성과와 신뢰로 드러나는 흐름");
+  } else if (/정재|편재/.test(pair) && /식신|상관/.test(pair)) {
+    hints.push("실력과 아이디어가 실질적 수입·사업·재물 확장으로 이어지는 흐름");
+  } else if (/정인|편인/.test(pair)) {
+    hints.push("문서·배움·자산 기반·후원운이 단단히 자리 잡는 흐름");
+  } else if (/정관|편관/.test(pair)) {
+    hints.push("역할과 책임이 커지며 사회적 입지와 명예가 올라가는 흐름");
+  } else if (/정재|편재/.test(pair)) {
+    hints.push("현실 감각·재물 관리·생활 기반이 뚜렷해지는 흐름");
+  } else if (/식신|상관/.test(pair)) {
+    hints.push("표현력·창의성·활동 반경이 넓어지며 자신만의 무기를 키우는 흐름");
+  } else if (/비견|겁재/.test(pair)) {
+    hints.push(
+      startAge >= 60
+        ? "쌓아 온 결실이 단단히 모이고 주도권과 여유를 지키는 흐름"
+        : "독립심·주도권·자기 페이스를 세우며 실력을 다지는 흐름",
+    );
+  }
+  if (johuNote && johuNote.includes("핵심 조후 해소")) {
+    hints.push("타고난 계절의 치우침을 풀어줘 잠재력이 가장 시원하게 피어나는 보약 운");
+  }
+  return hints;
+}
+
+function buildPrecisionDaeunAnalysis(saju, enrichedPeriods, daeunMeta) {
+  const list = Array.isArray(enrichedPeriods) ? enrichedPeriods.slice(0, 9) : [];
+  if (!saju?.day?.gan || !saju?.month?.ji || list.length === 0) return null;
+
+  const pillars = [
+    { label: "년주", gan: saju.year?.gan, ji: saju.year?.ji },
+    { label: "월주", gan: saju.month?.gan, ji: saju.month?.ji },
+    { label: "일주", gan: saju.day?.gan, ji: saju.day?.ji },
+    ...(saju.hour?.gan && CHEONGAN.includes(saju.hour.gan) && JIJI.includes(saju.hour.ji)
+      ? [{ label: "시주", gan: saju.hour.gan, ji: saju.hour.ji }]
+      : []),
+  ];
+
+  const elementCounts = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
+  for (const p of pillars) {
+    if (MINGLI_GAN_EL[p.gan]) elementCounts[MINGLI_GAN_EL[p.gan]] += 1;
+    if (MINGLI_JI_EL[p.ji]) elementCounts[MINGLI_JI_EL[p.ji]] += 1;
+  }
+
+  const dayGan = saju.day.gan;
+  const dayElement = MINGLI_GAN_EL[dayGan] || "";
+  const monthJi = saju.month.ji;
+
+  let season = "";
+  let johuPrimary = "";
+  let johuSecondary = "";
+  let johuCaution = "";
+  if (["해", "자", "축"].includes(monthJi)) {
+    season = "겨울(한랭)";
+    johuPrimary = "화";
+    johuSecondary = "목";
+    johuCaution = "수";
+  } else if (["사", "오", "미"].includes(monthJi)) {
+    season = "여름(염열)";
+    johuPrimary = "수";
+    johuSecondary = "금";
+    johuCaution = "화";
+  } else if (["인", "묘", "진"].includes(monthJi)) {
+    season = "봄(발산)";
+    johuPrimary = monthJi === "인" || elementCounts.화 <= 1 ? "화" : "금";
+    johuSecondary = monthJi === "진" ? "수" : "토";
+    johuCaution = elementCounts.목 >= 4 ? "목" : "";
+  } else {
+    season = "가을(수렴)";
+    if (elementCounts.수 >= 3) {
+      johuPrimary = "화";
+      johuSecondary = "목";
+    } else if (monthJi === "술" || elementCounts.화 >= 3) {
+      johuPrimary = "수";
+      johuSecondary = "목";
+    } else {
+      johuPrimary = elementCounts.금 >= 2 ? "화" : "수";
+      johuSecondary = johuPrimary === "화" ? "수" : "목";
+    }
+    johuCaution = elementCounts.금 >= 4 ? "금" : "";
+  }
+
+  const extremeSeason = ["해", "자", "축", "사", "오", "미"].includes(monthJi);
+  const weakElements = Object.entries(elementCounts)
+    .filter(([, cnt]) => cnt <= 1)
+    .map(([el]) => el);
+  const natalStorages = pillars.map((p) => p.ji).filter((ji) => MINGLI_STORAGES.has(ji));
+
+  const currentYear = new Date().getFullYear();
+  const birthSolarYear = daeunMeta?.birthSolarYear ?? null;
+  const currentKoreanAge = Number.isFinite(birthSolarYear)
+    ? Math.max(1, currentYear - birthSolarYear + 1)
+    : null;
+
+  let currentIdx = list.findIndex(
+    (p) =>
+      Number.isFinite(p.startYear) &&
+      Number.isFinite(p.endYear) &&
+      currentYear >= p.startYear &&
+      currentYear <= p.endYear,
+  );
+  if (currentIdx === -1 && Number.isFinite(currentKoreanAge)) {
+    currentIdx = list.findIndex(
+      (p) =>
+        Number.isFinite(p.startAge) &&
+        Number.isFinite(p.endAge) &&
+        currentKoreanAge >= p.startAge &&
+        currentKoreanAge <= p.endAge,
+    );
+  }
+
+  const goodSipseongWeight = {
+    정관: 11, 정재: 11, 식신: 10, 정인: 9, 편재: 9,
+    편관: 7, 편인: 6, 비견: 6, 상관: 6, 겁재: 4,
+  };
+
+  const daeunProfiles = list.map((period, idx) => {
+    const ganji = String(period.ganji || "").trim();
+    const gan = ganji[0] || "";
+    const ji = ganji[1] || "";
+    const ganHanja = MINGLI_GAN_HAN[gan] || "";
+    const jiHanja = MINGLI_JI_HAN[ji] || "";
+    const ganEl = MINGLI_GAN_EL[gan] || "";
+    const jiEl = MINGLI_JI_EL[ji] || "";
+    const ganSipseong = calcMingliSipseong(dayGan, gan);
+    const jiMainGan = MINGLI_JI_MAIN_GAN[ji] || "";
+    const jiSipseong = calcMingliSipseong(dayGan, jiMainGan);
+    const un12 = calcMingliUn12(dayGan, ji);
+
+    const relations = [];
+    let hapCount = 0;
+    let chungCount = 0;
+    let gaegoChung = false;
+
+    for (const np of pillars) {
+      const sh = mingliPairLabel(np.gan, gan, MINGLI_STEM_HAP);
+      if (sh) { relations.push(`${np.label} 천간 ${sh}`); hapCount += 1; }
+      const sc = mingliPairLabel(np.gan, gan, MINGLI_STEM_CHUNG);
+      if (sc) { relations.push(`${np.label} 천간 ${sc}`); chungCount += 1; }
+      const yh = mingliPairLabel(np.ji, ji, MINGLI_YUKHAP);
+      if (yh) { relations.push(`${np.label} 지지 ${yh}`); hapCount += 1; }
+      const bh = mingliPairLabel(np.ji, ji, MINGLI_BANHAP);
+      if (bh) { relations.push(`${np.label} 지지 ${bh}`); hapCount += 1; }
+      const ch = mingliPairLabel(np.ji, ji, MINGLI_CHUNG);
+      if (ch) {
+        relations.push(`${np.label} 지지 ${ch}`);
+        chungCount += 1;
+        if (MINGLI_STORAGES.has(np.ji) && MINGLI_STORAGES.has(ji)) gaegoChung = true;
+      }
+      const hy = mingliPairLabel(np.ji, ji, MINGLI_HYUNG);
+      if (hy) relations.push(`${np.label} 지지 ${hy}`);
+    }
+
+    const storageUnion = new Set(natalStorages);
+    if (MINGLI_STORAGES.has(ji)) storageUnion.add(ji);
+    const gaegoFour =
+      MINGLI_STORAGES.has(ji) && storageUnion.size === 4 && new Set(natalStorages).size >= 2;
+    const isGaego = gaegoFour || gaegoChung;
+    const gaegoNote = gaegoFour
+      ? "4고(축·진·술·미)가 모두 열리는 대형 개고 — 문서·부동산·자산·환경의 큰 전환"
+      : gaegoChung
+        ? "원국 창고(고지)를 여는 개고 작용 — 자산·기반 재편"
+        : "";
+
+    let johuScore = 0;
+    let johuNote = "";
+    if (jiEl === johuPrimary && elementCounts[johuPrimary] < 4) {
+      johuScore += extremeSeason ? 28 : 18;
+      johuNote = `지지 ${johuPrimary} 핵심 조후 해소`;
+    } else if (ganEl === johuPrimary && elementCounts[johuPrimary] < 4) {
+      johuScore += extremeSeason ? 14 : 10;
+      johuNote = `천간 ${johuPrimary} 조후 보완`;
+    }
+    if (jiEl === johuSecondary || ganEl === johuSecondary) {
+      johuScore += 8;
+      if (!johuNote) johuNote = `조후 보조(${johuSecondary})`;
+    }
+    if (johuCaution && jiEl === johuCaution && elementCounts[johuCaution] >= 2) {
+      johuScore -= 12;
+    }
+
+    let balanceScore = 0;
+    const balanceNotes = [];
+    if (jiEl && weakElements.includes(jiEl) && jiEl !== johuCaution) {
+      balanceScore += 13;
+      balanceNotes.push(`부족한 ${jiEl} 기운을 지지로 보충`);
+    }
+    if (ganEl && weakElements.includes(ganEl) && ganEl !== johuCaution) {
+      balanceScore += 8;
+      balanceNotes.push(`부족한 ${ganEl} 기운을 천간으로 보충`);
+    }
+    if (elementCounts[dayElement] <= 1 && (jiEl === dayElement || ganEl === dayElement)) {
+      balanceScore += 10;
+      balanceNotes.push("일간 세력을 탄탄히 보강");
+    }
+
+    const sipScore =
+      (goodSipseongWeight[jiSipseong] || 4) + (goodSipseongWeight[ganSipseong] || 4) * 0.6;
+    const un12Score = ["건록", "제왕", "관대", "장생"].includes(un12)
+      ? 9
+      : ["쇠", "양", "태"].includes(un12)
+        ? 5
+        : 2;
+
+    const sa = Number.isFinite(period.startAge) ? period.startAge : idx * 10 + 5;
+    const ageBonus =
+      sa >= 40 && sa <= 59 ? 20 : sa >= 30 && sa <= 64 ? 14 : sa >= 20 && sa <= 29 ? 6 : -18;
+    const relScore =
+      Math.min(14, hapCount * 6) -
+      (chungCount > 0 && !isGaego ? 4 : 0) +
+      (isGaego && /정인|편인|정재|편재/.test(`${ganSipseong}/${jiSipseong}`) ? 6 : 0);
+    const recencyBonus = currentIdx >= 0 && idx >= currentIdx ? 5 : 0;
+
+    const activePeakScore = Math.round(
+      (johuScore + balanceScore + sipScore + un12Score + ageBonus + relScore + recencyBonus) * 10,
+    ) / 10;
+
+    let upcomingTransitionScore = 0;
+    if (currentIdx >= 0 && idx > currentIdx) {
+      const stepsAhead = idx - currentIdx;
+      if (gaegoFour) upcomingTransitionScore += 36;
+      else if (gaegoChung) upcomingTransitionScore += 24;
+      if (chungCount > 0) upcomingTransitionScore += 10;
+      if (hapCount > 0) upcomingTransitionScore += 8;
+      if (johuScore > 0) upcomingTransitionScore += johuScore * 0.5;
+      if (balanceScore > 0) upcomingTransitionScore += balanceScore * 0.6;
+      if (stepsAhead === 1) upcomingTransitionScore += 24;
+      else if (stepsAhead === 2) upcomingTransitionScore += 18;
+      else if (stepsAhead === 3) upcomingTransitionScore += 10;
+      else upcomingTransitionScore -= 10;
+    }
+
+    const lateHarvestScore = Math.round(
+      (balanceScore * 1.4 +
+        un12Score * 1.2 +
+        Math.min(12, hapCount * 6) +
+        (sa >= 55 && sa <= 75 ? 12 : 0) +
+        johuScore * 0.5) *
+        10,
+    ) / 10;
+
+    const timingStatus =
+      currentIdx === -1
+        ? "unknown"
+        : idx < currentIdx
+          ? "past"
+          : idx === currentIdx
+            ? "current"
+            : "upcoming";
+
+    return {
+      factId: period.factId,
+      index: period.index,
+      ageRange: Number.isFinite(period.startAge) && Number.isFinite(period.endAge)
+        ? `${period.startAge}~${period.endAge}세`
+        : `${period.index}대운`,
+      yearRange: Number.isFinite(period.startYear) && Number.isFinite(period.endYear)
+        ? `${period.startYear}~${period.endYear}년`
+        : "",
+      startAge: sa,
+      ganji,
+      ganjiHanja: ganHanja && jiHanja ? `${ganHanja}${jiHanja}` : "",
+      ganSipseong,
+      jiSipseong,
+      un12,
+      lifeStage: classifyLifeStage(sa),
+      timingStatus,
+      johuNote,
+      gaegoNote,
+      balanceNotes,
+      relations: relations.slice(0, 5),
+      themeHints: buildSipseongThemeHints(ganSipseong, jiSipseong, isGaego, johuNote, sa),
+      scores: {
+        activePeakScore,
+        upcomingTransitionScore: Math.round(upcomingTransitionScore * 10) / 10,
+        lateHarvestScore,
+      },
+    };
+  });
+
+  const adultPool = daeunProfiles.filter((d) => d.startAge >= 20 && d.startAge <= 64);
+  const peakPool = adultPool.length > 0 ? adultPool : daeunProfiles;
+  const bestActivePeak = peakPool.reduce((a, b) =>
+    b.scores.activePeakScore > a.scores.activePeakScore ? b : a,
+  );
+
+  const futurePool = daeunProfiles.filter(
+    (d) => d.timingStatus === "upcoming" && d.factId !== bestActivePeak.factId,
+  );
+  const upcomingTransition =
+    futurePool.length > 0
+      ? futurePool.reduce((a, b) =>
+          b.scores.upcomingTransitionScore > a.scores.upcomingTransitionScore ? b : a,
+        )
+      : daeunProfiles
+          .filter((d) => d.factId !== bestActivePeak.factId)
+          .reduce(
+            (a, b) => (!a || b.scores.activePeakScore > a.scores.activePeakScore ? b : a),
+            null,
+          );
+
+  const thirdPool = daeunProfiles.filter(
+    (d) =>
+      d.factId !== bestActivePeak.factId &&
+      (!upcomingTransition || d.factId !== upcomingTransition.factId) &&
+      d.startAge >= 25,
+  );
+  const thirdHighlight =
+    thirdPool.length > 0
+      ? thirdPool.reduce((a, b) =>
+          b.scores.lateHarvestScore > a.scores.lateHarvestScore ? b : a,
+        )
+      : null;
+
+  return {
+    natalDiagnosis: {
+      dayGan: `${dayGan}(${MINGLI_GAN_HAN[dayGan] || ""})`,
+      dayElement,
+      season,
+      monthJi: `${monthJi}(${MINGLI_JI_HAN[monthJi] || ""})`,
+      elementCounts,
+      weakElements,
+      natalStorages,
+      johuPrimary,
+      johuSecondary,
+    },
+    currentPeriodFactId: currentIdx >= 0 ? list[currentIdx].factId : null,
+    recommendedRoles: {
+      bestPeriodFactId: bestActivePeak?.factId || null,
+      bestReasonHint: bestActivePeak
+        ? `${bestActivePeak.ageRange} ${bestActivePeak.ganji}(${bestActivePeak.ganjiHanja}) — ${[bestActivePeak.johuNote, `${bestActivePeak.ganSipseong}/${bestActivePeak.jiSipseong}`, ...bestActivePeak.relations.slice(0, 2)].filter(Boolean).join(", ")}`
+        : "",
+      upcomingPeriodFactId: upcomingTransition?.factId || null,
+      upcomingReasonHint: upcomingTransition
+        ? `${upcomingTransition.ageRange} ${upcomingTransition.ganji}(${upcomingTransition.ganjiHanja}) — ${[upcomingTransition.gaegoNote, upcomingTransition.johuNote, `${upcomingTransition.ganSipseong}/${upcomingTransition.jiSipseong}`, ...upcomingTransition.relations.slice(0, 2)].filter(Boolean).join(", ")}`
+        : "",
+      thirdPeriodFactId: thirdHighlight?.factId || null,
+      thirdReasonHint: thirdHighlight
+        ? `${thirdHighlight.ageRange} ${thirdHighlight.ganji}(${thirdHighlight.ganjiHanja}) — ${[...thirdHighlight.balanceNotes, `${thirdHighlight.ganSipseong}/${thirdHighlight.jiSipseong}·${thirdHighlight.un12}`, ...thirdHighlight.relations.slice(0, 2)].filter(Boolean).join(", ")}`
+        : "",
+    },
+    daeunProfiles,
+  };
+}
+
 function featureSnapshotPayload(userId, chartId, snapshot) {
   return {
     user_id: userId,
@@ -1695,6 +2186,44 @@ export async function POST(request) {
       saju,
       featureSnapshot.enrichedDaeunPeriods,
     );
+    featureSnapshot.daeunAnalysis = buildPrecisionDaeunAnalysis(
+      saju,
+      featureSnapshot.enrichedDaeunPeriods,
+      featureSnapshot.daeunMeta,
+    );
+    if (SAJU_OVERVIEW_SECTION_KEYS.has(section.key) && section.key !== "summary") {
+      try {
+        const { data: savedSum } = await supabase
+          .from("saju_interpretations")
+          .select("structured_result, prompt_version")
+          .eq("user_id", user.id)
+          .eq("saju_chart_id", ownedChart.id)
+          .eq("interpretation_type", "overall")
+          .eq("period_key", OVERVIEW_SECTIONS.summary.periodKey)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        const sr = savedSum?.structured_result;
+        if (isPlainObject(sr) && (sr.summary || sr.peakFortune)) {
+          featureSnapshot.savedSummaryNarrative = {
+            summarySentence: sr.summary?.sentence || "",
+            bestPeriod: sr.peakFortune?.bestPeriod?.factId || "",
+            bestTitle: sr.peakFortune?.bestTitle || "",
+            upcomingPeriod: sr.peakFortune?.upcomingPeriod?.factId || "",
+            upcomingTitle: sr.peakFortune?.upcomingTitle || "",
+            daeunTimeline: Array.isArray(sr.peakFortune?.daeunTimeline)
+              ? sr.peakFortune.daeunTimeline.map((d) => ({
+                  factId: d.factId,
+                  age: `${d.startAge}~${d.endAge}세`,
+                  summary: d.summary,
+                }))
+              : [],
+          };
+        }
+      } catch {
+        // 1단계 요약 조회 실패 시에도 서버 정밀 엔진만으로 정상 풀이 진행
+      }
+    }
 
     let observationContext = null;
     if (observationRequest) {
