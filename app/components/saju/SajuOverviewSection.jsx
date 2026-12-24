@@ -212,6 +212,24 @@ function daeunLabel(period) {
   return period.ganji ? `${ageRange} · ${period.ganji}` : ageRange;
 }
 
+const ELEMENT_KO_NAME = {
+  木: "목 기운",
+  火: "화 기운",
+  土: "토 기운",
+  金: "금 기운",
+  水: "수 기운",
+};
+
+function daeunParts(period) {
+  if (!period) return { range: "확인 중", ganji: "" };
+  const range =
+    Number.isFinite(period.startAge) && Number.isFinite(period.endAge)
+      ? `${period.startAge}~${period.endAge}세`
+      : `${period.index || "-"}번째 대운`;
+  const ganji = period.ganji ? String(period.ganji).trim() : "";
+  return { range, ganji };
+}
+
 function findCurrentAndNextDaeun(periods, currentAge, birthSolarYear) {
   const list = Array.isArray(periods) ? periods : [];
   if (list.length === 0) return { currentPeriod: null, nextPeriod: null, currentIndex: -1 };
@@ -367,7 +385,19 @@ function TopDaeunEntryBanner({ periods, daeunMeta, currentAge, onJumpToDecade })
         <div className={styles.daeunBannerGrid}>
           <div className={styles.daeunBannerCell}>
             <small>현재 지나고 있는 대운</small>
-            <b>{currentPeriod ? daeunLabel(currentPeriod) : "첫 대운 진입 전"}</b>
+            {currentPeriod ? (
+              <b className={styles.daeunBannerCurrentVal}>
+                <span>{daeunParts(currentPeriod).range}</span>
+                {daeunParts(currentPeriod).ganji && (
+                  <>
+                    <span className={styles.desktopInlineDot}> · </span>
+                    <span>{daeunParts(currentPeriod).ganji}</span>
+                  </>
+                )}
+              </b>
+            ) : (
+              <b>첫 대운 진입 전</b>
+            )}
             {currentPeriod && Number.isFinite(currentPeriod.startYear) && Number.isFinite(currentPeriod.endYear) && (
               <span>{currentPeriod.startYear}~{currentPeriod.endYear}년</span>
             )}
@@ -571,8 +601,26 @@ function SajuLifeMap({
 
     {expanded && hasTimelineMeta && <div id="saju-life-map-content">
       <div className={styles.lifeMapSummary}>
-        <div><small>현재 나이</small><b>{Number.isFinite(currentAge) ? `${currentAge}세` : "확인 중"}</b></div>
-        <div><small>현재 대운</small><b>{daeunLabel(currentPeriod)}</b></div>
+        <div>
+          <small>현재 나이</small>
+          <b>{Number.isFinite(currentAge) ? `${currentAge}세` : "확인 중"}</b>
+        </div>
+        <div className={styles.lifeMapSummaryDaeun}>
+          <small>
+            <span>현재</span>
+            <span className={styles.desktopInlineSpace}> </span>
+            <span>대운</span>
+          </small>
+          <b>
+            <span>{daeunParts(currentPeriod).range}</span>
+            {daeunParts(currentPeriod).ganji && (
+              <>
+                <span className={styles.desktopInlineDot}> · </span>
+                <span>{daeunParts(currentPeriod).ganji}</span>
+              </>
+            )}
+          </b>
+        </div>
         <div>
           <small>다음 대운 진입</small>
           <b>
@@ -1331,10 +1379,15 @@ export default function SajuOverviewSection({
           {summaryLoading
             ? <span className={styles.summaryLoadingSpinner} aria-label="분석 중" />
             : <span>{dayMasterElement || "—"}</span>}
-          <small>중심 기운</small>
+          <small>
+            {dayMasterElement && ELEMENT_KO_NAME[dayMasterElement]
+              ? ELEMENT_KO_NAME[dayMasterElement]
+              : "중심 기운"}
+          </small>
+          <em className={styles.summaryMobileLabel}>나를 대표하는 한 문장</em>
         </div>
         <div className={styles.summaryCopy}>
-          <small>나를 대표하는 한 문장</small>
+          <small className={styles.summaryDesktopLabel}>나를 대표하는 한 문장</small>
           {!summaryLoading && summaryError ? (
             <>
               <strong>사주총평을 불러오는 중 일시적인 오류가 발생했습니다.</strong>

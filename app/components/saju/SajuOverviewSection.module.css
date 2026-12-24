@@ -4233,3 +4233,146 @@
     font-size: 13px;
   }
 }
+/* =========================================================
+   v2.4 모바일 대표 문장 3단 구성(기운 -> 문장 -> 키워드) 및 현재 대운 2줄 정렬
+   ========================================================= */
+.summaryMobileLabel {
+  display: none;
+}
+
+.desktopInlineSpace,
+.desktopInlineDot {
+  display: inline;
+}
+
+@media (max-width: 800px) {
+  /* 1) 나를 대표하는 한 문장: 1줄(기운) -> 2줄(문장) -> 3줄(키워드) */
+  .summaryWrap .summaryCard {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 11px !important;
+    padding: 16px 15px !important;
+  }
+
+  .summaryWrap .summarySymbol {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+    height: auto !important;
+    gap: 8px !important;
+    padding: 0 0 10px !important;
+    border: 0 !important;
+    border-bottom: 1px solid #edf2fa !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+  }
+
+  .summaryWrap .summarySymbol span:not(.summaryLoadingSpinner) {
+    display: inline-grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border: 1px solid #cbdaf3;
+    border-radius: 9px;
+    background: #f2f6ff;
+    font-size: 16px !important;
+    line-height: 1 !important;
+  }
+
+  .summaryWrap .summarySymbol small {
+    margin-top: 0 !important;
+    color: #103c82 !important;
+    font-size: 15px !important;
+    font-weight: 850 !important;
+    line-height: 1.2 !important;
+  }
+
+  .summaryMobileLabel {
+    display: inline-block;
+    margin-left: auto;
+    color: #718096;
+    font-size: 11.5px;
+    font-style: normal;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+
+  .summaryDesktopLabel {
+    display: none !important;
+  }
+
+  .summaryWrap .summaryCopy {
+    width: 100%;
+    gap: 10px !important;
+  }
+
+  .summaryWrap .summaryCopy > strong {
+    width: 100%;
+    font-size: 15.5px !important;
+    line-height: 1.65 !important;
+    word-break: keep-all;
+    white-space: normal !important;
+  }
+
+  .summaryWrap .summaryCopy > div {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    gap: 6px !important;
+    margin-top: 0 !important;
+  }
+
+  .summaryWrap .summaryCopy > div span {
+    padding: 4px 10px !important;
+    font-size: 12px !important;
+  }
+
+  /* 2) 현재 대운 2줄 정렬: (현재 / 대운) + (6~15세 / 경술) */
+  .desktopInlineSpace,
+  .desktopInlineDot {
+    display: none !important;
+  }
+
+  .lifeMapSummary > div {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+  }
+
+  .lifeMapSummary > div:first-child small,
+  .lifeMapSummary > div:first-child b,
+  .lifeMapSummary > div:last-child small,
+  .lifeMapSummary > div:last-child b {
+    white-space: nowrap !important;
+  }
+
+  .lifeMapSummaryDaeun small {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 1px;
+    line-height: 1.28 !important;
+    white-space: nowrap !important;
+  }
+
+  .lifeMapSummaryDaeun b {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: flex-end !important;
+    gap: 1px;
+    line-height: 1.28 !important;
+    text-align: right !important;
+    white-space: nowrap !important;
+  }
+
+  .daeunBannerCurrentVal {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    line-height: 1.3 !important;
+  }
+}
