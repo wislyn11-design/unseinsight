@@ -24,11 +24,11 @@ const OVERVIEW_SECTIONS = {
     key: "summary",
     label: "나를 대표하는 한 문장",
     periodKey: "lifetime:summary",
-    promptVersion: "saju-overview-summary-v2.3-peak-fortune",
+    promptVersion: "saju-overview-summary-v2.4-rich-daeun",
     resultKey: "summaryOnly",
     includeSummary: true,
     summaryOnly: true,
-    maxOutputTokens: 2048,
+    maxOutputTokens: 4096,
     items: [],
   },
   children: {
@@ -496,9 +496,15 @@ function collectSajuOverviewPlainViolations(result, section) {
   }
   if (section.summaryOnly) {
     if (isPlainObject(result?.peakFortune)) {
-      for (const key of ["bestTitle", "bestReason", "secondTitle", "secondReason"]) {
+      for (const key of ["bestTitle", "bestReason", "upcomingTitle", "upcomingReason", "thirdTitle", "thirdReason", "secondTitle", "secondReason"]) {
         inspect(result.peakFortune, key, `peakFortune.${key}`);
       }
+    }
+    if (Array.isArray(result?.daeunHighlights)) {
+      result.daeunHighlights.forEach((hl, idx) => {
+        inspect(hl, "tag", `daeunHighlights[${idx}].tag`);
+        inspect(hl, "summary", `daeunHighlights[${idx}].summary`);
+      });
     }
     return violations;
   }
@@ -788,10 +794,34 @@ function buildSummaryOnlyPrompt(featureSnapshot) {
   const periods = Array.isArray(featureSnapshot.enrichedDaeunPeriods)
     ? featureSnapshot.enrichedDaeunPeriods
     : [];
+  const currentYear = new Date().getFullYear();
+  const birthSolarYear = featureSnapshot.daeunMeta?.birthSolarYear ?? null;
+  const currentKoreanAge = Number.isFinite(birthSolarYear)
+    ? Math.max(1, currentYear - birthSolarYear + 1)
+    : null;
+  const currentPeriod = periods.find(
+    (p) =>
+      (Number.isFinite(p.startYear) &&
+        Number.isFinite(p.endYear) &&
+        currentYear >= p.startYear &&
+        currentYear <= p.endYear) ||
+      (Number.isFinite(currentKoreanAge) &&
+        Number.isFinite(p.startAge) &&
+        Number.isFinite(p.endAge) &&
+        currentKoreanAge >= p.startAge &&
+        currentKoreanAge <= p.endAge),
+  ) || null;
+
   return `당신은 대한민국 최고 수준의 정통 명리학 사주 전문 풀이 상담가입니다.
-아래 DB 만세력 원국과 전체 대운 특징을 정밀하게 읽고,
+아래 DB 만세력 원국과 전체 대운 특징을 정밀하게 대조해,
 1) 이 사람을 단번에 관통하는 '나를 대표하는 한 문장'과 핵심 키워드 3개,
-2) 평생 대운 흐름 중에서 가장 크게 기회·성취·재물·명예가 열리는 '인생 대박운(전성기)이 들어오는 시기' 1순위와 2순위(상승기)를 선정해 작성하세요.
+2) 평생 10년 대운 흐름 중 '최고 대박운(인생 전성기)', '앞으로 다가올 핵심 전환기/상승기', '또 하나의 주요 도약·결실기',
+3) 평생 각 10년 대운별 핵심 흐름 한 줄 요약을 작성하세요.
+
+[분석 기준 시점]
+- 현재 연도: ${currentYear}년
+- 현재 전통나이: ${currentKoreanAge ? `${currentKoreanAge}세` : "미상"}
+- 현재 지나고 있는 대운: ${currentPeriod ? `${currentPeriod.factId} (${currentPeriod.startAge}~${currentPeriod.endAge}세, ${currentPeriod.startYear ?? ""}~${currentPeriod.endYear ?? ""}년, ${currentPeriod.ganji || ""})` : "확인 중"}
 
 [DB 만세력에서 서버가 추출하고 검증한 원국 특징]
 ${JSON.stringify(featureSnapshot.originalFeatures, null, 2)}
@@ -799,7 +829,7 @@ ${JSON.stringify(featureSnapshot.originalFeatures, null, 2)}
 [DB 만세력에서 서버가 추출하고 검증한 전체 대운 특징]
 ${JSON.stringify(featureSnapshot.daeunFeatures, null, 2)}
 
-[평생 10년 대운 시기 목록 (반드시 이 목록의 factId 중에서 선택)]
+[평생 10년 대운 시기 목록 (반드시 이 목록의 factId만 사용)]
 ${JSON.stringify(periods, null, 2)}
 
 [사용 가능한 명리 근거 목록]
@@ -808,37 +838,55 @@ ${JSON.stringify(featureSnapshot.factCatalog, null, 2)}
 [저장된 일간 표시 정보 — 변경 금지]
 ${JSON.stringify(featureSnapshot.displayIdentity)}
 
-[작성 원칙]
+[작성 원칙 — 매우 중요]
 1. summary.element는 저장된 일간 표시 정보의 element(${featureSnapshot.displayIdentity.element})를 그대로 사용하세요.
-2. summary.sentence는 한자(漢字)와 어려운 명리 전문 용어 없이, 이 사주만의 핵심 본질과 삶의 결을 생생하고 인상 깊게 담아낸 자연스러운 한 문장(35~70자 내외)으로 작성하세요. 누구에게나 맞는 막연한 칭찬은 피하세요.
-3. summary.keywords는 이 사주를 상징하는 쉬운 일상어 키워드 3개(각 2~8자)로 작성하세요.
-4. summary.evidenceFactIds에는 [사용 가능한 명리 근거 목록]에 실제 존재하는 factId 1~12개를 넣으세요.
-5. peakFortune.bestPeriodFactId는 위 [평생 10년 대운 시기 목록]에서 원국과 가장 잘 맞물려 성취·재물·명예·기회가 가장 크게 열리는 '인생 최고 대박운(전성기)' 대운의 factId 하나를 고르세요. (가능하면 성인기인 20~79세 구간 중에서 실제 명리적 근거가 가장 강한 시기를 우선 선정하세요.)
-6. peakFortune.secondPeriodFactId는 bestPeriodFactId와 다른 대운 중에서 두 번째로 크게 도약하거나 기반이 단단해지는 '상승기' 대운의 factId 하나를 고르세요.
-7. peakFortune.bestTitle, bestReason, secondTitle, secondReason에는 한자(漢字)와 어려운 명리 전문 용어·간지명을 절대 쓰지 말고, 고객이 읽자마자 "이때 이런 큰 기회가 오는구나" 하고 직관적으로 이해할 수 있는 쉬운 일상어로 작성하세요. 복권 당첨이나 확정적 수익은 보장하지 말고 흐름과 기회의 성격으로 설명하세요.
-8. peakFortune.basis에는 위 두 시기를 대박운·상승기로 선정한 정통 명리학적 근거(원국과 해당 대운의 한자·간지·십성·합충·오행 조화 등)를 2~3문장으로 정확히 작성하세요.
+2. summary.sentence(35~70자)와 summary.keywords(3개)는 한자·명리 용어 없이 이 사주만의 고유한 결을 살려 작성하고, summary.evidenceFactIds에 실제 factId 1~12개를 넣으세요.
+3. 대박운(peakFortune) 선정 기준:
+   - 속으로는 반드시 원국의 계절·온도 조화(조후), 오행의 편중과 해소, 십성 상호작용, 지지 합·충·개고(창고가 열리는 흐름) 등을 깊이 따져, 이 사주에서만 나올 수 있는 구체적인 이유를 쓰세요.
+   - "당신의 강한 기운과 조화롭게 어우러져 재물과 명예가 상승합니다" 같은 누구에게나 붙일 수 있는 뻔하고 추상적인 문구는 절대 금지합니다.
+   - 대신 "오랫동안 쌓아 온 실력과 이름이 사회적 자리와 실질적 성과로 터지는 시기", "묶여 있던 문서·부동산·자산 판이 크게 재편되며 규모가 커지는 대형 전환기", "흩어졌던 노력이 하나로 모여 주도권과 여유를 누리는 결실기"처럼 구체적인 인생 장면과 기회·주의 포인트를 생생하게 묘사하세요.
+4. peakFortune의 3개 시기 선정 규칙:
+   - bestPeriodFactId (최고 대박운 · 인생 전성기): 평생 성인기(20~79세 우선) 대운 중 원국과 가장 빛나게 맞물려 커리어·성취·재물·명예가 가장 크게 열리는 1순위 대운.
+   - upcomingPeriodFactId (앞으로 다가올 핵심 전환기/도약기): 반드시 현재 진행 중인 대운 이후(미래)의 대운 중에서 가장 큰 변화·자산·환경 전환이나 도약이 열리는 대운을 고르세요. (이미 지나간 과거 대운을 여기에 넣지 마세요! 만약 미래 대운이 없다면 bestPeriodFactId와 다른 가장 중요한 성인기 대운을 고르세요.)
+   - thirdPeriodFactId (또 하나의 결실기/상승기): 위 두 대운과 겹치지 않는 대운 중, 기반을 다졌거나 말년에 결실이 모이는 의미 있는 대운 1곳을 고르세요.
+5. daeunHighlights 배열:
+   - 위 [평생 10년 대운 시기 목록]의 각 대운(최대 9개)에 대해, 그 10년 동안 어떤 흐름이 펼쳐지는지 구체적인 한 줄 요약(18~36자)과 짧은 단계 태그(예: "유년 성장기", "1차 상승기", "인생 전성기", "대형 전환기", "말년 결실기", "안정·여유기")를 모두 작성하세요.
+6. 어휘 분리:
+   - summary.sentence, keywords, peakFortune의 모든 title/reason(bestTitle, bestReason, upcomingTitle, upcomingReason, thirdTitle, thirdReason), daeunHighlights의 tag/summary에는 한자(漢字)와 어려운 명리 전문 용어·간지명을 절대 쓰지 말고 고객이 쏙쏙 이해하는 생생한 일상어로 작성하세요.
+   - 모든 한자 표기와 정통 명리 근거(원국 4기둥, 오행·조후, 십성, 합·충·개고, 해당 대운 간지 등)는 peakFortune.basis에 3~4문장으로 깊이 있게 모아서 설명하세요.
+7. 복권 당첨이나 확정적 수익은 단정하지 말고 기회의 성격과 활용할 방향, 함께 챙길 주의점을 균형 있게 짚어주세요.
 
-마크다운이나 부가 설명 없이 아래 JSON 객체 하나만 출력하세요.
+마크다운이나 부가 설명 없이 아래 구조의 JSON 객체 하나만 출력하세요.
 {
   "summary": {
     "element": "${featureSnapshot.displayIdentity.element}",
-    "sentence": "나를 대표하는 한 문장",
-    "keywords": ["키워드1", "키워드2", "키워드3"],
-    "evidenceFactIds": ["실제 factId"]
+    "sentence": "<이 사주만의 핵심 본질을 담은 한 문장>",
+    "keywords": ["<키워드1>", "<키워드2>", "<키워드3>"],
+    "evidenceFactIds": ["<실제 factId>"]
   },
   "peakFortune": {
-    "bestPeriodFactId": "DAEUN_05",
-    "bestTitle": "재물과 명예가 함께 열리는 황금기",
-    "bestReason": "왜 이 시기가 인생에서 가장 크게 열리는 대박운인지 쉬운 일상어로 2문장 설명",
-    "secondPeriodFactId": "DAEUN_04",
-    "secondTitle": "기반을 다지며 기회가 올라오는 상승기",
-    "secondReason": "두 번째 상승기에 열리는 흐름을 쉬운 일상어로 1~2문장 설명",
-    "basis": "이 두 시기를 대박운과 상승기로 본 원국·대운의 정통 명리·한자 근거 2~3문장"
-  }
+    "bestPeriodFactId": "<목록 내 1순위 대운 factId>",
+    "bestTitle": "<1순위 최고 대박운의 구체적 한 줄 제목>",
+    "bestReason": "<왜 이 10년이 인생 최고 전성기인지, 어떤 기회가 열리고 무엇을 챙기면 좋은지 구체적 2~3문장>",
+    "upcomingPeriodFactId": "<현재 이후 다가올 핵심 전환기/도약기 대운 factId>",
+    "upcomingTitle": "<다가올 핵심 대운의 구체적 한 줄 제목>",
+    "upcomingReason": "<앞으로 이 10년에 어떤 큰 변화·자산·환경 전환이 열리고 어떻게 준비하면 좋은지 구체적 2~3문장>",
+    "thirdPeriodFactId": "<또 하나의 주요 상승기/결실기 대운 factId>",
+    "thirdTitle": "<세 번째 핵심 대운의 구체적 한 줄 제목>",
+    "thirdReason": "<이 10년의 핵심 의미와 흐름을 구체적 1~2문장>",
+    "basis": "<위 시기들을 최고 대박운·전환기·결실기로 선정한 원국과 대운의 정통 명리·한자 근거 3~4문장>"
+  },
+  "daeunHighlights": [
+    {
+      "factId": "<목록 내 대운 factId>",
+      "tag": "<4~7자 단계 태그>",
+      "summary": "<그 10년 대운의 핵심 흐름을 구체적으로 담은 한 줄 요약>"
+    }
+  ]
 }`;
 }
 
-function normalizePeakFortune(rawPeak, periods) {
+function normalizePeakFortune(rawPeak, rawHighlights, periods) {
   const list = Array.isArray(periods) ? periods : [];
   if (!isPlainObject(rawPeak) || list.length === 0) return null;
 
@@ -851,12 +899,25 @@ function normalizePeakFortune(rawPeak, periods) {
   const fallbackPool = adultPeriods.length > 0 ? adultPeriods : list;
 
   const bestPeriod = findById(rawPeak.bestPeriodFactId) || fallbackPool[0] || list[0];
-  let secondPeriod = findById(rawPeak.secondPeriodFactId);
-  if (!secondPeriod || secondPeriod.factId === bestPeriod.factId) {
-    secondPeriod =
+  let upcomingPeriod = findById(rawPeak.upcomingPeriodFactId || rawPeak.secondPeriodFactId);
+  if (!upcomingPeriod || upcomingPeriod.factId === bestPeriod.factId) {
+    upcomingPeriod =
       fallbackPool.find((p) => p.factId !== bestPeriod.factId) ||
       list.find((p) => p.factId !== bestPeriod.factId) ||
       null;
+  }
+  let thirdPeriod = findById(rawPeak.thirdPeriodFactId);
+  if (
+    !thirdPeriod ||
+    thirdPeriod.factId === bestPeriod.factId ||
+    (upcomingPeriod && thirdPeriod.factId === upcomingPeriod.factId)
+  ) {
+    thirdPeriod =
+      fallbackPool.find(
+        (p) =>
+          p.factId !== bestPeriod.factId &&
+          (!upcomingPeriod || p.factId !== upcomingPeriod.factId),
+      ) || null;
   }
 
   const pickPeriodInfo = (period) =>
@@ -872,22 +933,58 @@ function normalizePeakFortune(rawPeak, periods) {
         }
       : null;
 
+  const highlightById = new Map();
+  if (Array.isArray(rawHighlights)) {
+    rawHighlights.forEach((h) => {
+      if (isPlainObject(h) && isNonEmptyString(h.factId)) {
+        highlightById.set(h.factId.trim(), {
+          tag: isNonEmptyString(h.tag) ? h.tag.trim() : "",
+          summary: isNonEmptyString(h.summary) ? h.summary.trim() : "",
+        });
+      }
+    });
+  }
+
+  const daeunTimeline = list.slice(0, 9).map((period) => {
+    const hl = highlightById.get(period.factId) || { tag: "", summary: "" };
+    return {
+      ...pickPeriodInfo(period),
+      tag: hl.tag,
+      summary: hl.summary,
+    };
+  });
+
   return {
     bestPeriod: pickPeriodInfo(bestPeriod),
     bestTitle: isNonEmptyString(rawPeak.bestTitle)
       ? rawPeak.bestTitle.trim()
-      : "가장 크게 도약하는 인생 전성기",
+      : "커리어와 성취가 크게 드러나는 인생 전성기",
     bestReason: isNonEmptyString(rawPeak.bestReason)
       ? rawPeak.bestReason.trim()
-      : "그동안 쌓아 온 역량과 주변의 기회가 자연스럽게 맞물리며 큰 결실로 이어지는 흐름입니다.",
-    secondPeriod: pickPeriodInfo(secondPeriod),
-    secondTitle: isNonEmptyString(rawPeak.secondTitle)
-      ? rawPeak.secondTitle.trim()
-      : "기반이 단단해지는 상승기",
-    secondReason: isNonEmptyString(rawPeak.secondReason)
-      ? rawPeak.secondReason.trim()
-      : "새로운 기회와 변화가 들어오며 다음 도약을 준비하기 좋은 시기입니다.",
+      : "그동안 쌓아 온 실력과 경험이 실질적인 성과와 자리로 이어지는 핵심 시기입니다.",
+    upcomingPeriod: pickPeriodInfo(upcomingPeriod),
+    upcomingTitle: isNonEmptyString(rawPeak.upcomingTitle || rawPeak.secondTitle)
+      ? String(rawPeak.upcomingTitle || rawPeak.secondTitle).trim()
+      : "새로운 기회와 환경이 열리는 전환기",
+    upcomingReason: isNonEmptyString(rawPeak.upcomingReason || rawPeak.secondReason)
+      ? String(rawPeak.upcomingReason || rawPeak.secondReason).trim()
+      : "삶의 무대와 자산·역할의 판이 새롭게 재편되며 도약을 준비하는 시기입니다.",
+    thirdPeriod: pickPeriodInfo(thirdPeriod),
+    thirdTitle: isNonEmptyString(rawPeak.thirdTitle)
+      ? rawPeak.thirdTitle.trim()
+      : "결실이 단단히 모이는 안정기",
+    thirdReason: isNonEmptyString(rawPeak.thirdReason)
+      ? rawPeak.thirdReason.trim()
+      : "쌓아 온 기반이 흔들리지 않고 주도권과 여유를 누리기 좋은 시기입니다.",
+    secondPeriod: pickPeriodInfo(upcomingPeriod),
+    secondTitle: isNonEmptyString(rawPeak.upcomingTitle || rawPeak.secondTitle)
+      ? String(rawPeak.upcomingTitle || rawPeak.secondTitle).trim()
+      : "새로운 기회와 환경이 열리는 전환기",
+    secondReason: isNonEmptyString(rawPeak.upcomingReason || rawPeak.secondReason)
+      ? String(rawPeak.upcomingReason || rawPeak.secondReason).trim()
+      : "삶의 무대와 자산·역할의 판이 새롭게 재편되며 도약을 준비하는 시기입니다.",
     basis: isNonEmptyString(rawPeak.basis) ? rawPeak.basis.trim() : "",
+    daeunTimeline,
   };
 }
 
@@ -1001,6 +1098,7 @@ function parseGeminiJson(text, featureSnapshot, section) {
   if (section.summaryOnly) {
     const peakFortune = normalizePeakFortune(
       result.peakFortune,
+      result.daeunHighlights,
       featureSnapshot.enrichedDaeunPeriods,
     );
     return {
@@ -1589,6 +1687,11 @@ export async function POST(request) {
     featureSnapshot.enrichedDaeunPeriods = enrichDaeunPeriodsWithYears(
       buildDaeunPeriods(featureSnapshot),
       saju,
+    );
+    featureSnapshot.daeunMeta = buildDaeunMeta(
+      featureSnapshot,
+      saju,
+      featureSnapshot.enrichedDaeunPeriods,
     );
 
     let observationContext = null;

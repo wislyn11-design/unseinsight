@@ -4810,3 +4810,270 @@
     word-break: break-word;
   }
 }
+/* =========================================================
+   v2.6 평생 10년 대운 흐름표 & 10년 구간 명확 표기
+   ========================================================= */
+.daeunGuideNote {
+  margin: 8px 0 0;
+  color: #5b6d8a;
+  font-size: 13.5px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.daeunGuideNote strong {
+  color: #173d82;
+  font-weight: 800;
+}
+
+.peakGanjiTag {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(180, 83, 9, 0.1);
+  color: #92400e;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.peakSubCardUpcoming {
+  cursor: pointer;
+  border-color: #93c5fd;
+  background: linear-gradient(135deg, #f3f8ff 0%, #ffffff 100%);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.peakSubCardUpcoming:hover {
+  border-color: #2158dc;
+  background: #eaf2ff;
+}
+
+.peakSubPillNeutral {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 800;
+}
+
+.daeunTableBox {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e4ebf7;
+}
+
+.daeunTableHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.daeunTableHead strong {
+  color: #102b59;
+  font-size: 15.5px;
+  font-weight: 850;
+}
+
+.daeunToggleAllBtn {
+  padding: 5px 11px;
+  border: 1px solid #cddcf4;
+  border-radius: 999px;
+  background: #ffffff;
+  color: #2158dc !important;
+  font-size: 12.5px;
+  font-weight: 750;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.daeunToggleAllBtn:hover {
+  background: #eef4ff;
+}
+
+.daeunFlowList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.daeunFlowRow {
+  display: grid;
+  grid-template-columns: 185px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 12px 15px;
+  border: 1px solid #e2eaf6;
+  border-radius: 12px;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.daeunFlowRow:hover {
+  border-color: #2158dc;
+  background: #f6f9ff;
+}
+
+.daeunFlowRowCurrent {
+  border-color: #93b4f0;
+  background: #f5f9ff;
+}
+
+.daeunFlowRowBest {
+  border-color: #f0b965;
+  background: #fffcf3;
+}
+
+.daeunFlowRowUpcoming {
+  border-color: #9ec5fe;
+  background: #f4f8ff;
+}
+
+.daeunFlowLeft {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.daeunFlowAgeLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.daeunFlowAgeLine b {
+  color: #102b59;
+  font-size: 15.5px;
+  font-weight: 850;
+  white-space: nowrap;
+}
+
+.daeunFlowGanji {
+  color: #475569;
+  font-size: 13.5px;
+  font-weight: 750;
+}
+
+.daeunFlowYears {
+  color: #64748b;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.flowBadgeCurrent,
+.flowBadgeBest,
+.flowBadgeUpcoming {
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-style: normal;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.flowBadgeCurrent {
+  background: #2158dc;
+  color: #ffffff;
+}
+
+.flowBadgeBest {
+  background: #b45309;
+  color: #ffffff;
+}
+
+.flowBadgeUpcoming {
+  background: #0e7c53;
+  color: #ffffff;
+}
+
+.daeunFlowRight {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.daeunFlowTag {
+  color: #1d55bd;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.daeunFlowRowBest .daeunFlowTag {
+  color: #b45309;
+}
+
+.daeunFlowRowUpcoming .daeunFlowTag {
+  color: #0e7c53;
+}
+
+.daeunFlowSummary {
+  margin: 0;
+  color: #334155;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+@media (max-width: 800px) {
+  .daeunGuideNote {
+    font-size: 12px;
+  }
+
+  .peakGanjiTag {
+    font-size: 11.5px;
+    padding: 2px 7px;
+  }
+
+  .daeunTableHead strong {
+    font-size: 14px;
+  }
+
+  .daeunToggleAllBtn {
+    padding: 4px 9px;
+    font-size: 11.5px;
+  }
+
+  .daeunFlowRow {
+    grid-template-columns: 1fr;
+    gap: 6px;
+    padding: 11px 12px;
+    border-radius: 10px;
+  }
+
+  .daeunFlowLeft {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .daeunFlowAgeLine b {
+    font-size: 14.5px;
+  }
+
+  .daeunFlowGanji {
+    font-size: 12.5px;
+  }
+
+  .daeunFlowYears {
+    font-size: 11.5px;
+  }
+
+  .daeunFlowTag {
+    font-size: 11.5px;
+  }
+
+  .daeunFlowSummary {
+    font-size: 13.5px;
+    line-height: 1.55;
+    word-break: break-word;
+  }
+}
