@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatBirthTime, getDayMasterIdentity } from "@/app/lib/saju/display-profile";
 import styles from "./SajuOverviewSection.module.css";
 
@@ -201,8 +201,9 @@ function buildSectionStatusServices(
         },
       ],
       tip: failed
-        ? "잠시 후 페이지를 새로고침해 다시 확인해 주세요."
+        ? "잠시 후 다시 시도해 주세요."
         : "원국과 대운을 충분히 살펴본 뒤 상세한 사주풀이를 보여드립니다.",
+      basis: "",
       loading: !failed,
       error: failed,
       loadingMessage: message,
@@ -210,13 +211,37 @@ function buildSectionStatusServices(
   });
 }
 
-function DetailContent({ service }) {
+const RETRY_BTN_STYLE = {
+  marginTop: "14px",
+  padding: "8px 16px",
+  borderRadius: "999px",
+  border: "1px solid #2866ce",
+  background: "#2866ce",
+  color: "#fff",
+  fontSize: "13.5px",
+  fontWeight: 700,
+  cursor: "pointer",
+};
+
+function DetailContent({ service, onRetry }) {
   if (service.loading) {
     return <div className={styles.loadingState} role="status" aria-live="polite">
       <span className={styles.loadingSpinner} aria-hidden="true" />
-      <b>사주총평을 분석하고 있습니다</b>
+      <b>사주총평을 차례대로 불러오고 있습니다</b>
       <p>{service.loadingMessage || "사주 원국과 전체 대운을 꼼꼼히 살펴보고 있습니다."}</p>
       <small>잠시만 기다려 주세요.</small>
+    </div>;
+  }
+
+  if (service.error) {
+    return <div className={styles.loadingState} role="alert">
+      <b>풀이를 불러오지 못했습니다</b>
+      <p>일시적인 연결 지연으로 내용을 가져오지 못했습니다.</p>
+      {onRetry && (
+        <button type="button" onClick={onRetry} style={RETRY_BTN_STYLE}>
+          다시 불러오기
+        </button>
+      )}
     </div>;
   }
 
@@ -239,18 +264,20 @@ function DetailContent({ service }) {
   </div>;
 }
 
-function SajuLifeMap({ stories, daeunPeriods, currentAge, loading, error }) {
+function SajuLifeMap({
+  selectedDecade,
+  onSelectDecade,
+  storiesByDecade,
+  daeunPeriods,
+  currentAge,
+  loadingDecade,
+  decadeError,
+  onRetryDecade,
+}) {
   const currentDecade = decadeForAge(currentAge);
-  const [selectedDecade, setSelectedDecade] = useState(currentDecade);
   const [expanded, setExpanded] = useState(true);
 
-  useEffect(() => {
-    setSelectedDecade(currentDecade);
-  }, [currentDecade]);
-
-  const selectedStory = (Array.isArray(stories) ? stories : []).find(
-    (story) => Number(story?.id) === selectedDecade,
-  );
+  const selectedStory = storiesByDecade?.[selectedDecade] || null;
   const periods = Array.isArray(daeunPeriods) ? daeunPeriods : [];
   const currentPeriod = Number.isFinite(currentAge)
     ? periods.find(
@@ -267,6 +294,9 @@ function SajuLifeMap({ stories, daeunPeriods, currentAge, loading, error }) {
   const nextTransitionAge = Number.isFinite(currentPeriod?.endAge)
     ? currentPeriod.endAge + 1
     : null;
+  const hasTimelineMeta = periods.length > 0 || Number.isFinite(currentAge) || Boolean(selectedStory);
+  const isStoryLoading = loadingDecade === selectedDecade || (!selectedStory && !decadeError);
+  const decadeTitle = selectedDecade === 100 ? "100세 이후" : `${selectedDecade}대`;
 
   return <section id="saju-life-map" className={styles.lifeMap} aria-labelledby="saju-life-map-title" style={{ scrollMarginTop: "100px" }}>
     <div className={styles.lifeMapHeading}>
@@ -287,20 +317,14 @@ function SajuLifeMap({ stories, daeunPeriods, currentAge, loading, error }) {
       </button>
     </div>
 
-    {expanded && loading && <div className={styles.lifeMapLoading} role="status" aria-live="polite">
+    {expanded && !hasTimelineMeta && isStoryLoading && <div className={styles.lifeMapLoading} role="status" aria-live="polite">
       <span className={styles.loadingSpinner} aria-hidden="true" />
-      <b>인생의 큰 흐름을 분석하고 있습니다</b>
-      <p>원국과 전체 대운을 연결해 10대부터 100세까지 차근차근 살펴보고 있습니다.</p>
+      <b>나의 인생 지도를 준비하고 있습니다</b>
+      <p>먼저 대표 문장을 보여드린 뒤, 현재 시기({decadeTitle})부터 차례대로 불러옵니다.</p>
       <small>잠시만 기다려 주세요.</small>
     </div>}
 
-    {expanded && !loading && error && <div className={styles.lifeMapError} role="alert">
-      <b>나의 인생 지도를 불러오지 못했습니다</b>
-      <p>{error}</p>
-      <small>잠시 후 페이지를 새로고침해 다시 확인해 주세요.</small>
-    </div>}
-
-    {expanded && !loading && !error && selectedStory && <div id="saju-life-map-content">
+    {expanded && hasTimelineMeta && <div id="saju-life-map-content">
       <div className={styles.lifeMapSummary}>
         <div><small>현재 나이</small><b>{Number.isFinite(currentAge) ? `${currentAge}세` : "확인 중"}</b></div>
         <div><small>현재 대운</small><b>{daeunLabel(currentPeriod)}</b></div>
@@ -314,7 +338,7 @@ function SajuLifeMap({ stories, daeunPeriods, currentAge, loading, error }) {
             type="button"
             key={decade}
             className={`${styles.lifeMapTimelineItem} ${selectedDecade === decade ? styles.lifeMapTimelineItemActive : ""} ${currentDecade === decade ? styles.lifeMapTimelineItemCurrent : ""}`}
-            onClick={() => setSelectedDecade(decade)}
+            onClick={() => onSelectDecade(decade)}
             aria-label={`${decade === 100 ? "100세 이후" : `${decade}대`} 사주총평 보기`}
             aria-pressed={selectedDecade === decade}
           >
@@ -326,36 +350,57 @@ function SajuLifeMap({ stories, daeunPeriods, currentAge, loading, error }) {
         </div>
       </div>
 
-      <article className={styles.lifeMapStory}>
-        <aside className={styles.lifeMapAge}>
-          <small>선택한 시기</small>
-          <strong>{selectedDecade === 100 ? "100+" : `${selectedDecade}대`}</strong>
-        </aside>
-        <div className={styles.lifeMapCopy}>
-          <small>{selectedStory.eyebrow}</small>
-          <h3>{selectedStory.headline}</h3>
-          {Array.isArray(selectedStory.keywords) && selectedStory.keywords.length > 0 && <div className={styles.lifeMapTags}>{selectedStory.keywords.map((keyword) => <span key={keyword}>{keyword}</span>)}</div>}
-          <div className={styles.lifeMapParagraphs}>{selectedStory.paragraphs.map((paragraph) => <section key={paragraph.title}><h4>{paragraph.title}</h4><p>{paragraph.body}</p></section>)}</div>
-
-          <div className={styles.lifeMapDaeun}>
-            <div><b>이 연령대와 연결되는 대운</b><small>DB 만세력의 실제 시작 나이를 기준으로 표시합니다.</small></div>
-            {selectedPeriods.length > 0
-              ? <div>{selectedPeriods.map((period) => <span key={period.factId}><b>{daeunLabel(period)}</b>{Number.isFinite(period.startYear) && Number.isFinite(period.endYear) ? <small>{period.startYear}~{period.endYear}년</small> : null}</span>)}</div>
-              : <p>저장된 대운에서 정확한 시작 나이를 확인하고 있습니다.</p>}
-          </div>
-
-          <div className={styles.lifeMapInsight}><span>✦</span><div><b>이 시기를 위한 인사이트</b><p>{selectedStory.tip}</p></div></div>
-          {selectedStory.basis && (
-            <details key={`lifemap-basis-${selectedDecade}`} className={styles.basisDetails}>
-              <summary className={styles.basisSummary}>
-                <span>이렇게 풀이했어요</span>
-                <small>이 시기의 명리·한자 근거</small>
-              </summary>
-              <p className={styles.basisBody}>{selectedStory.basis}</p>
-            </details>
-          )}
+      {isStoryLoading && (
+        <div className={styles.lifeMapLoading} role="status" aria-live="polite" style={{ borderTop: "1px solid #e4e9f0", borderRadius: "12px", marginTop: "16px" }}>
+          <span className={styles.loadingSpinner} aria-hidden="true" />
+          <b>{decadeTitle} 흐름을 분석하고 있습니다</b>
+          <p>선택하신 {decadeTitle}의 사주 흐름만 빠르게 먼저 불러오고 있습니다.</p>
+          <small>다른 연령대도 클릭하면 바로 이어서 풀이해 드려요.</small>
         </div>
-      </article>
+      )}
+
+      {!isStoryLoading && decadeError && !selectedStory && (
+        <div className={styles.lifeMapError} role="alert" style={{ borderTop: "1px solid #e4e9f0", borderRadius: "12px", marginTop: "16px" }}>
+          <b>{decadeTitle} 풀이를 불러오지 못했습니다</b>
+          <p>{decadeError}</p>
+          <button type="button" onClick={() => onRetryDecade(selectedDecade)} style={RETRY_BTN_STYLE}>
+            다시 불러오기
+          </button>
+        </div>
+      )}
+
+      {!isStoryLoading && selectedStory && (
+        <article className={styles.lifeMapStory}>
+          <aside className={styles.lifeMapAge}>
+            <small>선택한 시기</small>
+            <strong>{selectedDecade === 100 ? "100+" : `${selectedDecade}대`}</strong>
+          </aside>
+          <div className={styles.lifeMapCopy}>
+            <small>{selectedStory.eyebrow}</small>
+            <h3>{selectedStory.headline}</h3>
+            {Array.isArray(selectedStory.keywords) && selectedStory.keywords.length > 0 && <div className={styles.lifeMapTags}>{selectedStory.keywords.map((keyword) => <span key={keyword}>{keyword}</span>)}</div>}
+            <div className={styles.lifeMapParagraphs}>{selectedStory.paragraphs.map((paragraph) => <section key={paragraph.title}><h4>{paragraph.title}</h4><p>{paragraph.body}</p></section>)}</div>
+
+            <div className={styles.lifeMapDaeun}>
+              <div><b>이 연령대와 연결되는 대운</b><small>DB 만세력의 실제 시작 나이를 기준으로 표시합니다.</small></div>
+              {selectedPeriods.length > 0
+                ? <div>{selectedPeriods.map((period) => <span key={period.factId}><b>{daeunLabel(period)}</b>{Number.isFinite(period.startYear) && Number.isFinite(period.endYear) ? <small>{period.startYear}~{period.endYear}년</small> : null}</span>)}</div>
+                : <p>저장된 대운에서 정확한 시작 나이를 확인하고 있습니다.</p>}
+            </div>
+
+            <div className={styles.lifeMapInsight}><span>✦</span><div><b>이 시기를 위한 인사이트</b><p>{selectedStory.tip}</p></div></div>
+            {selectedStory.basis && (
+              <details key={`lifemap-basis-${selectedDecade}`} className={styles.basisDetails}>
+                <summary className={styles.basisSummary}>
+                  <span>이렇게 풀이했어요</span>
+                  <small>이 시기의 명리·한자 근거</small>
+                </summary>
+                <p className={styles.basisBody}>{selectedStory.basis}</p>
+              </details>
+            )}
+          </div>
+        </article>
+      )}
     </div>}
   </section>;
 }
@@ -371,35 +416,89 @@ export default function SajuOverviewSection({
   const [introProfile, setIntroProfile] = useState(providedProfile);
   const [chartId, setChartId] = useState("");
   const [dayMasterElement, setDayMasterElement] = useState("");
+
+  // 단계별 로딩 상태: 1단계(summary) -> 2단계(현재 연령대 인생 지도) -> 3단계(현재 열린 대분류)
+  const [stage1Done, setStage1Done] = useState(Boolean(providedSummary));
+  const [stage2Done, setStage2Done] = useState(false);
+
   const [overviewSummary, setOverviewSummary] = useState(providedSummary);
+  const [summaryLoading, setSummaryLoading] = useState(!providedSummary);
+  const [summaryError, setSummaryError] = useState("");
+  const [summaryReloadTick, setSummaryReloadTick] = useState(0);
+
   const [overviewServices, setOverviewServices] = useState(() =>
     providedEssence
       ? mergeEssenceServices(services, providedEssence)
       : buildSectionStatusServices(
           services,
           overviewSections[0],
-          "사주 원국과 전체 대운을 바탕으로 사주총평을 분석하고 있습니다.",
+          "대표 문장과 인생 지도를 먼저 보여드린 뒤 나의 본질을 이어서 불러옵니다.",
         ),
   );
-  const [summaryLoading, setSummaryLoading] = useState(!providedSummary);
-  const [summaryError, setSummaryError] = useState("");
-  const [lifeMapStories, setLifeMapStories] = useState([]);
-  const [lifeMapDaeunPeriods, setLifeMapDaeunPeriods] = useState([]);
-  const [lifeMapLoading, setLifeMapLoading] = useState(true);
-  const [lifeMapError, setLifeMapError] = useState("");
-  const accordionCardRefs = useRef(new Map());
-  const pendingScrollIdRef = useRef(null);
-  const groups = useMemo(() => Array.from(new Set(overviewServices.map((item) => item.group))), [overviewServices]);
+  const loadedSectionsRef = useRef(new Set());
+  const inFlightSectionsRef = useRef(new Set());
+  const [sectionReloadTick, setSectionReloadTick] = useState(0);
+
   const currentAge = useMemo(
     () => calculateCurrentAge(introProfile?.birthDate),
     [introProfile?.birthDate],
   );
+  const currentDecade = useMemo(() => decadeForAge(currentAge), [currentAge]);
+  const [selectedDecade, setSelectedDecade] = useState(currentDecade);
+  const [lifeMapStoriesByDecade, setLifeMapStoriesByDecade] = useState({});
+  const [lifeMapDaeunPeriods, setLifeMapDaeunPeriods] = useState([]);
+  const [loadingDecade, setLoadingDecade] = useState(null);
+  const [decadeErrors, setDecadeErrors] = useState({});
+  const [decadeReloadTick, setDecadeReloadTick] = useState(0);
+  const inFlightDecadesRef = useRef(new Set());
+
+  const accordionCardRefs = useRef(new Map());
+  const pendingScrollIdRef = useRef(null);
+  const groups = useMemo(() => Array.from(new Set(overviewServices.map((item) => item.group))), [overviewServices]);
+
+  useEffect(() => {
+    setSelectedDecade(currentDecade);
+  }, [currentDecade]);
+
+  // activeId가 속한 대분류 찾기
+  const activeSection = useMemo(
+    () =>
+      overviewSections.find((sec) => sec.ids.includes(activeId)) ||
+      overviewSections[0],
+    [activeId],
+  );
+
+  // chartId가 바뀌면 모든 단계·캐시 초기화
+  useEffect(() => {
+    loadedSectionsRef.current = new Set();
+    inFlightSectionsRef.current = new Set();
+    inFlightDecadesRef.current = new Set();
+    if (!providedSummary) {
+      setOverviewSummary(null);
+      setSummaryLoading(true);
+      setSummaryError("");
+      setStage1Done(false);
+    }
+    setStage2Done(false);
+    setLifeMapStoriesByDecade({});
+    setLifeMapDaeunPeriods([]);
+    setLoadingDecade(null);
+    setDecadeErrors({});
+    if (!providedEssence) {
+      setOverviewServices(
+        buildSectionStatusServices(
+          services,
+          overviewSections[0],
+          "대표 문장과 인생 지도를 먼저 보여드린 뒤 나의 본질을 이어서 불러옵니다.",
+        ),
+      );
+    }
+  }, [chartId, providedSummary, providedEssence, services]);
 
   useEffect(() => {
     const targetId = pendingScrollIdRef.current;
     if (!targetId || activeId !== targetId) return undefined;
 
-    // 이전 아코디언이 닫히고 선택한 아코디언이 열린 뒤의 위치를 기준으로 이동합니다.
     const frameId = window.requestAnimationFrame(() => {
       const targetGroup = document.getElementById("saju-insights");
       if (!targetGroup) return;
@@ -426,7 +525,6 @@ export default function SajuOverviewSection({
         previous.includes(insightId) ? previous : [...previous, insightId],
       );
 
-      // 이미 열려 있는 메뉴를 다시 눌러도 해당 위치로 이동하도록 두 프레임 뒤에 확인합니다.
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
           const target = document.getElementById("saju-insights");
@@ -518,6 +616,7 @@ export default function SajuOverviewSection({
     };
   }, []);
 
+  // 0단계: 저장된 만세력(chartId) 및 프로필 조회
   useEffect(() => {
     if (providedProfile) setIntroProfile(providedProfile);
 
@@ -536,130 +635,250 @@ export default function SajuOverviewSection({
       }
 
       const cachedChartId = getChartId(activeEntry);
+      const chartEndpoint = cachedChartId
+        ? `/api/saju-charts?chartId=${encodeURIComponent(cachedChartId)}`
+        : "/api/saju-charts";
+      const chartResponse = await fetch(chartEndpoint, {
+        method: "GET",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      const chartData = await chartResponse.json().catch(() => null);
 
-      // 브라우저의 이전 계정 데이터로 먼저 풀이를 시작하지 않습니다.
-      {
-        const chartEndpoint = cachedChartId ? `/api/saju-charts?chartId=${encodeURIComponent(cachedChartId)}` : "/api/saju-charts";
-        const chartResponse = await fetch(chartEndpoint, {
-          method: "GET", cache: "no-store", signal: controller.signal,
-        });
-        const chartData = await chartResponse.json().catch(() => null);
-
-        if (
-          !chartResponse.ok ||
-          !chartData?.success ||
-          !getChartId(chartData?.entry)
-        ) {
-          throw new Error(
-            chartResponse.status === 401
-              ? "로그인 후 사주총평을 확인해 주세요."
-              : "DB에 저장된 만세력 정보가 없습니다. 만세력을 먼저 계산해 주세요.",
-          );
-        }
-
-        activeEntry = chartData.entry;
-        sessionStorage.setItem(
-          "unseinsight:lastSaju",
-          JSON.stringify(activeEntry),
+      if (
+        !chartResponse.ok ||
+        !chartData?.success ||
+        !getChartId(chartData?.entry)
+      ) {
+        throw new Error(
+          chartResponse.status === 401
+            ? "로그인 후 사주총평을 확인해 주세요."
+            : "DB에 저장된 만세력 정보가 없습니다. 만세력을 먼저 계산해 주세요.",
         );
-        setChartId(getChartId(activeEntry));
-        setDayMasterElement(getDayMasterIdentity(activeEntry?.chart || activeEntry)?.element || "");
+      }
 
-        if (!providedProfile) {
-          setIntroProfile(buildIntroProfile(activeEntry));
-        }
+      activeEntry = chartData.entry;
+      sessionStorage.setItem(
+        "unseinsight:lastSaju",
+        JSON.stringify(activeEntry),
+      );
+      setChartId(getChartId(activeEntry));
+      setDayMasterElement(getDayMasterIdentity(activeEntry?.chart || activeEntry)?.element || "");
+
+      if (!providedProfile) {
+        setIntroProfile(buildIntroProfile(activeEntry));
       }
     }
 
     void loadProfileAndChartId().catch((reason) => {
       if (reason instanceof DOMException && reason.name === "AbortError") return;
-      if (!providedProfile) setIntroProfile(null);
-      if (!providedSummary) {
-        setSummaryError(
-          reason instanceof Error
-            ? reason.message
-            : "저장된 만세력 정보를 불러오지 못했습니다.",
-        );
-        setSummaryLoading(false);
-      }
-      setLifeMapError(
+      const message =
         reason instanceof Error
           ? reason.message
-          : "저장된 만세력 정보를 불러오지 못했습니다.",
-      );
-      setLifeMapLoading(false);
+          : "저장된 만세력 정보를 불러오지 못했습니다.";
+      if (!providedProfile) setIntroProfile(null);
+      if (!providedSummary) {
+        setSummaryError(message);
+        setSummaryLoading(false);
+      }
+      setDecadeErrors((prev) => ({ ...prev, [currentDecade]: message }));
     });
 
     return () => controller.abort();
-  }, [providedProfile, providedSummary]);
+  }, [providedProfile, providedSummary, currentDecade]);
 
+  // 1단계: 나를 대표하는 한 문장 + 대운 타임라인 정보 초고속 로드 (~1~2초)
+  useEffect(() => {
+    if (providedSummary) {
+      setOverviewSummary(providedSummary);
+      setSummaryLoading(false);
+      setStage1Done(true);
+      return undefined;
+    }
+    if (!chartId) return undefined;
+
+    const controller = new AbortController();
+    setSummaryLoading(true);
+    setSummaryError("");
+
+    async function loadSummaryFirst() {
+      try {
+        const res = await fetch("/api/fortune/overview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chartId, section: "summary" }),
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.success || !data?.summary) {
+          throw new Error(data?.error || "대표 문장을 불러오지 못했습니다.");
+        }
+        setOverviewSummary(data.summary);
+        if (data.dayMaster?.element) setDayMasterElement(data.dayMaster.element);
+        if (Array.isArray(data.daeunPeriods) && data.daeunPeriods.length > 0) {
+          setLifeMapDaeunPeriods(data.daeunPeriods);
+        }
+      } catch (reason) {
+        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        setOverviewSummary(null);
+        setSummaryError(
+          reason instanceof Error ? reason.message : "대표 문장을 불러오지 못했습니다.",
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setSummaryLoading(false);
+          setStage1Done(true);
+        }
+      }
+    }
+
+    void loadSummaryFirst();
+    return () => controller.abort();
+  }, [chartId, providedSummary, summaryReloadTick]);
+
+  // 2단계 & 온디맨드: 선택한 10년 연령대 1개만 빠르게 로드 (초기엔 1단계 직후 현재 나이대부터!)
+  useEffect(() => {
+    if (!chartId || !stage1Done) return undefined;
+    if (lifeMapStoriesByDecade[selectedDecade]) {
+      setStage2Done(true);
+      return undefined;
+    }
+    const reqKey = `${chartId}:${selectedDecade}`;
+    if (inFlightDecadesRef.current.has(reqKey)) return undefined;
+
+    const controller = new AbortController();
+    inFlightDecadesRef.current.add(reqKey);
+    setLoadingDecade(selectedDecade);
+    setDecadeErrors((prev) => {
+      if (!prev[selectedDecade]) return prev;
+      const next = { ...prev };
+      delete next[selectedDecade];
+      return next;
+    });
+
+    async function loadSingleDecade() {
+      try {
+        const res = await fetch("/api/fortune/overview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chartId,
+            section: "lifeMapDecade",
+            decade: selectedDecade,
+          }),
+          signal: controller.signal,
+        });
+        const data = await res.json().catch(() => null);
+        const list = Array.isArray(data?.timeline) ? data.timeline : data?.stories;
+        const found = Array.isArray(list)
+          ? list.find((item) => Number(item?.id) === selectedDecade) || list[0]
+          : null;
+
+        if (!res.ok || !data?.success || !found) {
+          throw new Error(data?.error || "선택한 시기의 풀이를 불러오지 못했습니다.");
+        }
+
+        setLifeMapStoriesByDecade((prev) => ({
+          ...prev,
+          [selectedDecade]: found,
+        }));
+        if (Array.isArray(data?.daeunPeriods) && data.daeunPeriods.length > 0) {
+          setLifeMapDaeunPeriods(data.daeunPeriods);
+        }
+      } catch (reason) {
+        if (reason instanceof DOMException && reason.name === "AbortError") return;
+        setDecadeErrors((prev) => ({
+          ...prev,
+          [selectedDecade]:
+            reason instanceof Error
+              ? reason.message
+              : "선택한 시기의 풀이를 불러오지 못했습니다.",
+        }));
+      } finally {
+        inFlightDecadesRef.current.delete(reqKey);
+        if (!controller.signal.aborted) {
+          setLoadingDecade((curr) => (curr === selectedDecade ? null : curr));
+          setStage2Done(true);
+        }
+      }
+    }
+
+    void loadSingleDecade();
+    return () => {
+      inFlightDecadesRef.current.delete(reqKey);
+      controller.abort();
+    };
+  }, [chartId, stage1Done, selectedDecade, lifeMapStoriesByDecade, decadeReloadTick]);
+
+  // 3단계 & 온디맨드: 현재 보고 있는 대분류 1개만 로드 (나머지 대분류는 메뉴 클릭 시 즉시 로드!)
   useEffect(() => {
     const providedIds = new Set(
       (Array.isArray(providedEssence) ? providedEssence : []).map((item) =>
         Number(item?.id),
       ),
     );
-
-    if (providedEssence) {
-      setOverviewSummary(providedSummary);
-      setOverviewServices((previous) =>
-        mergeEssenceServices(previous, providedEssence),
-      );
-      if (providedSummary) setSummaryLoading(false);
+    if (providedEssence && activeSection.key === "essence" && activeSection.ids.every((id) => providedIds.has(id))) {
+      setOverviewServices((previous) => mergeEssenceServices(previous, providedEssence));
+      loadedSectionsRef.current.add("essence");
+      return undefined;
     }
-    if (!chartId) return undefined;
+
+    // 사용자가 다른 대분류를 직접 선택한 경우엔 1단계만 끝나면 바로 로드, 초기 나의 본질은 2단계 직후 차례대로 로드
+    const readyToLoad =
+      activeSection.key === "essence" ? stage1Done && stage2Done : stage1Done;
+    if (!chartId || !readyToLoad) return undefined;
+
+    if (
+      loadedSectionsRef.current.has(activeSection.key) ||
+      inFlightSectionsRef.current.has(activeSection.key)
+    ) {
+      return undefined;
+    }
 
     const controller = new AbortController();
-    const sectionsToLoad = overviewSections.filter(
-      (section) =>
-        (section.key === "essence" && !providedSummary) ||
-        section.ids.some((id) => !providedIds.has(id)),
+    inFlightSectionsRef.current.add(activeSection.key);
+
+    setOverviewServices((previous) =>
+      buildSectionStatusServices(
+        previous,
+        activeSection,
+        `사주 원국과 대운을 바탕으로 ${activeSection.label} 풀이를 작성하고 있습니다.`,
+      ),
     );
 
-    async function loadOverviewSection(section) {
-      if (section.key === "essence") {
-        setSummaryLoading(true);
-        setSummaryError("");
-      }
-      setOverviewServices((previous) =>
-        buildSectionStatusServices(
-          previous,
-          section,
-          `사주 원국과 전체 대운을 바탕으로 ${section.label} 풀이를 작성하고 있습니다.`,
-        ),
-      );
-
+    async function loadActiveOverviewSection() {
       try {
-        const overviewResponse = await fetch("/api/fortune/overview", {
+        const res = await fetch("/api/fortune/overview", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chartId, section: section.key }),
+          body: JSON.stringify({ chartId, section: activeSection.key }),
           signal: controller.signal,
         });
-        const overviewData = await overviewResponse.json().catch(() => null);
+        const data = await res.json().catch(() => null);
 
-        if (!overviewResponse.ok || !overviewData?.success) {
+        if (!res.ok || !data?.success) {
           throw new Error(
-            overviewData?.error || `${section.label} 풀이를 불러오지 못했습니다.`,
+            data?.error || `${activeSection.label} 풀이를 불러오지 못했습니다.`,
           );
         }
 
-        const generatedStories = Array.isArray(overviewData.stories)
-          ? overviewData.stories
-          : overviewData.essence;
+        const generatedStories = Array.isArray(data.stories)
+          ? data.stories
+          : data.essence;
         if (
           !Array.isArray(generatedStories) ||
-          !section.ids.every((id) =>
+          !activeSection.ids.every((id) =>
             generatedStories.some((item) => Number(item?.id) === id),
           )
         ) {
-          throw new Error(`${section.label} 풀이 결과가 누락되었습니다.`);
+          throw new Error(`${activeSection.label} 풀이 결과가 누락되었습니다.`);
         }
 
-        if (section.key === "essence") {
-          setOverviewSummary(overviewData.summary);
-          if (overviewData.dayMaster?.element) setDayMasterElement(overviewData.dayMaster.element);
+        if (activeSection.key === "essence" && data.summary) {
+          setOverviewSummary((prev) => prev || data.summary);
+          if (data.dayMaster?.element) setDayMasterElement(data.dayMaster.element);
         }
+        loadedSectionsRef.current.add(activeSection.key);
         setOverviewServices((previous) =>
           mergeEssenceServices(previous, generatedStories),
         );
@@ -668,87 +887,42 @@ export default function SajuOverviewSection({
         const message =
           reason instanceof Error
             ? reason.message
-            : `${section.label} 풀이를 불러오지 못했습니다.`;
-        if (section.key === "essence") {
-          setOverviewSummary(null);
-          setSummaryError(message);
-        }
+            : `${activeSection.label} 풀이를 불러오지 못했습니다.`;
         setOverviewServices((previous) =>
-          buildSectionStatusServices(previous, section, message, true),
+          buildSectionStatusServices(previous, activeSection, message, true),
         );
       } finally {
-        if (!controller.signal.aborted && section.key === "essence") {
-          setSummaryLoading(false);
-        }
+        inFlightSectionsRef.current.delete(activeSection.key);
       }
     }
 
-    void Promise.allSettled(
-      sectionsToLoad.map((section) => loadOverviewSection(section)),
-    );
+    void loadActiveOverviewSection();
+    return () => {
+      inFlightSectionsRef.current.delete(activeSection.key);
+      controller.abort();
+    };
+  }, [chartId, stage1Done, stage2Done, activeSection, providedEssence, sectionReloadTick]);
 
-    return () => controller.abort();
-  }, [chartId, providedEssence, providedSummary, services]);
+  const handleRetryDecade = useCallback((decade) => {
+    setDecadeErrors((prev) => {
+      const next = { ...prev };
+      delete next[decade];
+      return next;
+    });
+    setDecadeReloadTick((n) => n + 1);
+  }, []);
 
-  useEffect(() => {
-    if (!chartId) return undefined;
-
-    const controller = new AbortController();
-    setLifeMapLoading(true);
-    setLifeMapError("");
-
-    async function loadLifeMap() {
-      try {
-        const response = await fetch("/api/fortune/overview", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chartId, section: "lifeMap" }),
-          signal: controller.signal,
-        });
-        const data = await response.json().catch(() => null);
-        const timeline = Array.isArray(data?.timeline)
-          ? data.timeline
-          : data?.stories;
-
-        if (!response.ok || !data?.success) {
-          throw new Error(data?.error || "나의 인생 지도를 불러오지 못했습니다.");
-        }
-        if (
-          !Array.isArray(timeline) ||
-          !LIFE_MAP_DECADES.every((decade) =>
-            timeline.some((item) => Number(item?.id) === decade),
-          )
-        ) {
-          throw new Error("나의 인생 지도 결과가 일부 누락되었습니다.");
-        }
-
-        setLifeMapStories(timeline);
-        setLifeMapDaeunPeriods(
-          Array.isArray(data?.daeunPeriods) ? data.daeunPeriods : [],
-        );
-      } catch (reason) {
-        if (reason instanceof DOMException && reason.name === "AbortError") return;
-        setLifeMapStories([]);
-        setLifeMapDaeunPeriods([]);
-        setLifeMapError(
-          reason instanceof Error
-            ? reason.message
-            : "나의 인생 지도를 불러오지 못했습니다.",
-        );
-      } finally {
-        if (!controller.signal.aborted) setLifeMapLoading(false);
-      }
-    }
-
-    void loadLifeMap();
-    return () => controller.abort();
-  }, [chartId]);
+  const handleRetryActiveSection = useCallback(() => {
+    loadedSectionsRef.current.delete(activeSection.key);
+    inFlightSectionsRef.current.delete(activeSection.key);
+    setSectionReloadTick((n) => n + 1);
+  }, [activeSection.key]);
 
   const displaySummary = overviewSummary || {
     element: summaryLoading ? "…" : "!",
     sentence: summaryLoading
-      ? "만세력의 원국과 대운을 바탕으로 사주총평을 풀이하고 있습니다."
-      : summaryError || "사주총평 대표 풀이를 불러오지 못했습니다.",
+      ? "만세력을 바탕으로 나를 대표하는 한 문장을 먼저 찾고 있습니다."
+      : "사주총평 대표 문장을 불러오지 못했습니다.",
     keywords: [],
   };
 
@@ -802,25 +976,54 @@ export default function SajuOverviewSection({
         </div>
         <div className={styles.summaryCopy}>
           <small>나를 대표하는 한 문장</small>
-          <strong>
-            “{displaySummary.sentence.replace(
-              "지혜를 바탕으로,",
-              "지혜를 바탕으로,\n",
-            )}”
-          </strong>
-          <div>
-            {displaySummary.keywords.map((keyword) => <span key={keyword}>{keyword}</span>)}
-          </div>
+          {!summaryLoading && summaryError ? (
+            <>
+              <strong>사주총평을 불러오는 중 일시적인 오류가 발생했습니다.</strong>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setSummaryReloadTick((n) => n + 1)}
+                  style={{
+                    padding: "6px 14px",
+                    borderRadius: "999px",
+                    border: "1px solid #2866ce",
+                    background: "#2866ce",
+                    color: "#fff",
+                    fontSize: "13px",
+                    fontWeight: 700,
+                    cursor: "pointer",
+                  }}
+                >
+                  다시 불러오기
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <strong>
+                “{displaySummary.sentence.replace(
+                  "지혜를 바탕으로,",
+                  "지혜를 바탕으로,\n",
+                )}”
+              </strong>
+              <div>
+                {displaySummary.keywords.map((keyword) => <span key={keyword}>{keyword}</span>)}
+              </div>
+            </>
+          )}
         </div>
       </div>
     </div>
 
     <SajuLifeMap
-      stories={lifeMapStories}
+      selectedDecade={selectedDecade}
+      onSelectDecade={setSelectedDecade}
+      storiesByDecade={lifeMapStoriesByDecade}
       daeunPeriods={lifeMapDaeunPeriods}
       currentAge={currentAge}
-      loading={lifeMapLoading}
-      error={lifeMapError}
+      loadingDecade={loadingDecade}
+      decadeError={decadeErrors[selectedDecade] || ""}
+      onRetryDecade={handleRetryDecade}
     />
 
     <div id="saju-insights" className={styles.accordionExperience}>
@@ -858,7 +1061,10 @@ export default function SajuOverviewSection({
           style={{ scrollMarginTop: "112px" }}
         >
           <div className={styles.accordionBody} aria-live="polite">
-            <DetailContent service={selectedService} />
+            <DetailContent
+              service={selectedService}
+              onRetry={handleRetryActiveSection}
+            />
           </div>
         </article>}
       </section>
