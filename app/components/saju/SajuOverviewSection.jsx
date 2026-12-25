@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatBirthTime, getDayMasterIdentity } from "@/app/lib/saju/display-profile";
 import styles from "./SajuOverviewSection.module.css";
@@ -476,11 +477,11 @@ function TopDaeunEntryBanner({
 
   return (
     <div className={styles.daeunBannerWrap}>
-      <section className={styles.daeunBanner} aria-label="대박운이 들어오는 시기 및 평생 10년 대운 흐름표">
+      <section className={styles.daeunBanner} aria-label="인생 대박운이 들어오는 시기 및 평생 10년 대운 흐름표">
         <div className={styles.daeunBannerHead}>
           <div className={styles.daeunBannerTitle}>
-            <span className={styles.daeunBannerEyebrow}>인생 전성기</span>
-            <strong>대박운이 들어오는 시기</strong>
+            <span className={styles.daeunBannerEyebrow}>평생 대운</span>
+            <strong>인생 대박운이 들어오는 시기</strong>
           </div>
           {daeunSu !== null && (
             <span className={styles.daeunSuBadge}>
@@ -687,6 +688,16 @@ function TopDaeunEntryBanner({
             </table>
           </div>
         )}
+
+        <div className={styles.wealthBridge}>
+          <div className={styles.wealthBridgeCopy}>
+            <strong>돈과 자산이 크게 열리는 시기가 더 궁금하다면?</strong>
+            <span>수입·지출·문서·자산 흐름만 따로 깊이 짚어드려요.</span>
+          </div>
+          <Link href="/fortune/wealth" className={styles.wealthBridgeBtn}>
+            재물운에서 자세히 보기 →
+          </Link>
+        </div>
       </section>
     </div>
   );

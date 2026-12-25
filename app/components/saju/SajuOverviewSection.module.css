@@ -5437,3 +5437,327 @@
     word-break: break-word;
   }
 }
+/* =========================================================
+   v2.8 재물운 연결 배너 + PC(801px 이상) 사주풀이 동일 글씨체·크기 보정
+   (모바일 기존 스타일은 100% 그대로 유지)
+   ========================================================= */
+.wealthBridge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 18px;
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: 12px;
+  background: #f4f8ff;
+}
+
+.wealthBridgeCopy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.wealthBridgeCopy strong {
+  color: #102b59;
+  font-size: 14.5px;
+  font-weight: 800;
+  line-height: 1.45;
+  word-break: keep-all;
+}
+
+.wealthBridgeCopy span {
+  color: #526584;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+
+.wealthBridgeBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 9px 15px;
+  border-radius: 10px;
+  background: #2158dc;
+  color: #ffffff !important;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.wealthBridgeBtn:hover {
+  background: #1746b5;
+}
+
+@media (min-width: 801px) {
+  /* PC 홈페이지: 사주풀이 본문(25px, line-height 1.9, Pretendard)과 동일한 글씨체·스케일로 통일 */
+  .daeunBanner,
+  .daeunBanner * {
+    font-family: "Pretendard Variable", Pretendard, "Noto Sans KR", "Apple SD Gothic Neo", Arial, sans-serif;
+  }
+
+  .daeunBanner {
+    padding: 36px 0 18px !important;
+  }
+
+  .daeunBannerTitle {
+    gap: 14px;
+  }
+
+  .daeunBannerEyebrow {
+    padding: 6px 14px;
+    font-size: 17px;
+  }
+
+  .daeunBannerTitle strong {
+    font-size: clamp(32px, 2.7vw, 42px);
+    line-height: 1.25;
+    letter-spacing: -0.04em;
+  }
+
+  .daeunSuBadge {
+    padding: 8px 16px;
+    font-size: 17px;
+  }
+
+  .daeunGuideNote {
+    margin-top: 12px;
+    font-size: 20px;
+    line-height: 1.65;
+  }
+
+  .peakLoadingBox {
+    margin-top: 20px;
+    padding: 20px 22px;
+    font-size: 20px;
+  }
+
+  .peakHeroCard {
+    margin-top: 26px;
+    padding: 10px 0 12px 24px !important;
+    border-left-width: 5px !important;
+  }
+
+  .peakRankBadge {
+    padding: 6px 15px;
+    font-size: 17px;
+  }
+
+  .peakTimingBadge {
+    padding: 6px 15px;
+    font-size: 16.5px;
+  }
+
+  .peakHeroMain {
+    margin-top: 16px;
+  }
+
+  .peakHeroPeriod {
+    gap: 12px;
+  }
+
+  .peakHeroPeriod b {
+    font-size: 38px;
+  }
+
+  .peakHeroYears {
+    font-size: 24px;
+  }
+
+  .peakGanjiTag {
+    padding: 5px 14px;
+    font-size: 19px;
+  }
+
+  .peakHeroTitle {
+    margin-top: 12px;
+    font-size: 27px;
+    line-height: 1.5;
+  }
+
+  .peakHeroDesc {
+    margin-top: 10px;
+    color: #43536d;
+    font-size: 25px;
+    line-height: 1.9;
+    letter-spacing: -0.012em;
+  }
+
+  .peakJumpBtn {
+    margin-top: 18px;
+    padding: 11px 20px;
+    border-radius: 12px;
+    font-size: 18px;
+  }
+
+  .peakSubGrid {
+    gap: 36px;
+    margin-top: 30px;
+    padding-top: 28px;
+  }
+
+  .peakSubCard,
+  .peakSubCardClickable,
+  .peakSubCardUpcoming {
+    gap: 8px;
+    padding: 6px 0 6px 20px !important;
+    border-left-width: 4px !important;
+  }
+
+  .peakSubHead small {
+    font-size: 18px;
+  }
+
+  .peakSubPill,
+  .peakSubPillNeutral {
+    padding: 4px 12px;
+    font-size: 15.5px;
+  }
+
+  .peakSubCard b {
+    font-size: 26px;
+    line-height: 1.4;
+  }
+
+  .peakSubTitle {
+    font-size: 22px;
+    line-height: 1.5;
+  }
+
+  .peakSubDesc {
+    margin-top: 4px;
+    color: #43536d;
+    font-size: 24px;
+    line-height: 1.85;
+    letter-spacing: -0.012em;
+  }
+
+  .peakBasisDetails {
+    margin-top: 24px;
+  }
+
+  .peakBasisSummary {
+    padding: 16px 4px !important;
+    font-size: 20px;
+  }
+
+  .peakBasisSummary small {
+    font-size: 17px;
+  }
+
+  .peakBasisSummary::after {
+    padding: 5px 13px;
+    font-size: 15.5px;
+  }
+
+  .peakBasisBody {
+    padding: 14px 4px 18px !important;
+    color: #43536d;
+    font-size: 23px;
+    line-height: 1.85;
+    letter-spacing: -0.012em;
+  }
+
+  /* 평생 10년 대운 흐름표 PC 가독성 확대 */
+  .daeunTableBox {
+    margin-top: 36px;
+    padding-top: 28px;
+  }
+
+  .daeunTableHead {
+    margin-bottom: 18px;
+  }
+
+  .daeunTableHead strong {
+    font-size: 30px;
+  }
+
+  .daeunTableHint {
+    font-size: 17px;
+  }
+
+  .daeunFlowTable thead th {
+    padding: 15px 14px;
+    font-size: 18px;
+  }
+
+  .daeunFlowTable tbody td {
+    padding: 19px 14px;
+    line-height: 1.65;
+  }
+
+  .daeunAgeText {
+    font-size: 21px;
+  }
+
+  .flowBadgeCurrent,
+  .flowBadgeBest,
+  .flowBadgeUpcoming {
+    padding: 3px 9px;
+    font-size: 14px;
+  }
+
+  .daeunColYear {
+    font-size: 20px;
+  }
+
+  .daeunColGanji {
+    font-size: 21px;
+  }
+
+  .daeunColFlow {
+    color: #364761;
+    font-size: 23px;
+    line-height: 1.7;
+    letter-spacing: -0.012em;
+  }
+
+  /* 사주풀이 본문 아래 '이렇게 풀이했어요'도 PC 글씨 균형 보정 */
+  .basisSummary {
+    font-size: 20px;
+    padding: 16px 20px;
+  }
+
+  .basisSummary small {
+    font-size: 16.5px;
+  }
+
+  .basisSummary::after {
+    font-size: 15px;
+    padding: 5px 12px;
+  }
+
+  .basisBody {
+    font-size: 23px;
+    line-height: 1.85;
+    color: #43536d;
+  }
+
+  /* 재물운 이동 버튼 PC 스케일 */
+  .wealthBridge {
+    margin-top: 28px;
+    padding: 22px 26px;
+    border-radius: 16px;
+  }
+
+  .wealthBridgeCopy strong {
+    font-size: 22px;
+  }
+
+  .wealthBridgeCopy span {
+    font-size: 18px;
+  }
+
+  .wealthBridgeBtn {
+    padding: 13px 24px;
+    border-radius: 12px;
+    font-size: 19px;
+  }
+}
