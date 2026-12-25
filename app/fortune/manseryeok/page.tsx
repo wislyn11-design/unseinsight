@@ -7,6 +7,7 @@ import Daeun from "@/app/components/saju/Daeun";
 import SajuTable from "@/app/components/saju/SajuTable";
 import SeunSinsalView from "@/app/components/saju/SeunSinsalView";
 import WolunSinsalView from "@/app/components/saju/WolunSinsalView";
+import SajuBirthForm, { type SajuBirthEntry, type SajuBirthInitialValue } from "@/app/components/saju/SajuBirthForm";
 import {
   clearActiveSajuChart,
   createStoredSajuChart,
@@ -22,17 +23,6 @@ import {
 import { enrichDaeunSinsal } from "@/app/lib/saju/transit-sinsal-adapter";
 
 type PageStatus = "loading" | "ready" | "error";
-
-const RELATION_OPTIONS = [
-  "본인",
-  "배우자",
-  "연인",
-  "자녀",
-  "부모",
-  "형제·자매",
-  "친구",
-  "기타",
-] as const;
 
 function normalizeGender(value: string) {
   const normalized = value.trim().toLowerCase();
@@ -79,302 +69,6 @@ function formatBirthSummary(entry: StoredSajuChart) {
     ? entry.birthProfile.birthTime.slice(0, 5)
     : "출생시간 모름";
   return `${entry.birthProfile.birthDate} (${calendar}${entry.birthProfile.isLeapMonth ? " 윤달" : ""}) · ${time} · ${gender}성`;
-}
-
-function SajuVaultForm({
-  editing,
-  selfExists,
-  busy,
-  onSave,
-  onCancel,
-}: {
-  editing: SavedSajuSummary | null;
-  selfExists: boolean;
-  busy: boolean;
-  onSave: (payload: {
-    birthProfileId?: string;
-    profileName: string;
-    relationLabel: string;
-    gender: "여" | "남";
-    calType: "양력" | "음력";
-    birthDate: string;
-    time: string;
-    unknownTime: boolean;
-    isLeap: boolean;
-    yajasi: boolean;
-  }) => Promise<void>;
-  onCancel?: () => void;
-}) {
-  const [name, setName] = useState(editing?.profileName ?? "");
-  const [relation, setRelation] = useState(
-    editing?.relationLabel ?? (selfExists ? "" : "본인"),
-  );
-  const [gender, setGender] = useState<"여" | "남">(
-    editing?.gender === "male" ? "남" : "여",
-  );
-  const [calType, setCalType] = useState<"양력" | "음력">(
-    editing?.calendarType === "lunar" ? "음력" : "양력",
-  );
-  const [birthDate, setBirthDate] = useState(editing?.birthDate ?? "");
-  const [unknownTime, setUnknownTime] = useState(
-    editing ? !editing.birthTime : false,
-  );
-  const [time, setTime] = useState(editing?.birthTime?.slice(0, 5) ?? "");
-  const [isLeap, setIsLeap] = useState(Boolean(editing?.isLeapMonth));
-  const [yajasi, setYajasi] = useState(Boolean(editing?.usesEarlyRatHour));
-  const [error, setError] = useState("");
-
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (busy) return;
-    setError("");
-
-    const trimmedName = name.trim();
-    if (!trimmedName) {
-      setError("이름 또는 별명을 입력해 주세요.");
-      return;
-    }
-    if (!relation) {
-      setError("나와의 관계를 선택해 주세요.");
-      return;
-    }
-    if (relation === "본인" && selfExists && !editing?.isPrimary) {
-      setError("본인 사주는 이미 등록되어 있어요. 본인 카드의 수정 버튼을 눌러주세요.");
-      return;
-    }
-
-    const [y, m, d] = birthDate.split("-").map(Number);
-    if (
-      !Number.isInteger(y) ||
-      y < 1900 ||
-      y > 2099 ||
-      !Number.isInteger(m) ||
-      m < 1 ||
-      m > 12 ||
-      !Number.isInteger(d) ||
-      d < 1 ||
-      d > 31
-    ) {
-      setError("생년월일을 YYYY-MM-DD 형식으로 정확히 입력해 주세요.");
-      return;
-    }
-
-    if (calType === "양력") {
-      const check = new Date(Date.UTC(y, m - 1, d));
-      if (
-        check.getUTCFullYear() !== y ||
-        check.getUTCMonth() + 1 !== m ||
-        check.getUTCDate() !== d
-      ) {
-        setError("달력에 실제로 존재하는 생년월일을 입력해 주세요.");
-        return;
-      }
-    } else if (d > 30) {
-      setError("음력 날짜는 30일까지 입력할 수 있어요.");
-      return;
-    }
-
-    if (!unknownTime && !/^\d{2}:\d{2}$/.test(time)) {
-      setError("태어난 시간을 입력하거나 '태어난 시간 모름'에 체크해 주세요.");
-      return;
-    }
-
-    try {
-      await onSave({
-        birthProfileId: editing?.birthProfileId,
-        profileName: trimmedName,
-        relationLabel: relation,
-        gender,
-        calType,
-        birthDate,
-        time: unknownTime ? "" : time,
-        unknownTime,
-        isLeap: calType === "음력" && isLeap,
-        yajasi: !unknownTime && yajasi,
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "사주 저장 중 오류가 발생했습니다.");
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} autoComplete="off" className="mt-4">
-      <fieldset disabled={busy} className="space-y-5">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <label className="grid gap-2">
-            <span className="text-[16px] font-bold text-[#25344d]">이름 또는 별명</span>
-            <input
-              type="text"
-              maxLength={24}
-              required
-              placeholder="예: 지우"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="h-[50px] w-full rounded-xl border border-[#cbd6e6] bg-white px-4 text-[16px] font-medium text-[#10203e] outline-none transition focus:border-[#2158dc] focus:ring-2 focus:ring-[#2158dc]/15"
-            />
-          </label>
-
-          <label className="grid gap-2">
-            <span className="text-[16px] font-bold text-[#25344d]">나와의 관계</span>
-            <select
-              required
-              value={relation}
-              onChange={(e) => setRelation(e.target.value)}
-              className="h-[50px] w-full rounded-xl border border-[#cbd6e6] bg-white px-4 text-[16px] font-medium text-[#10203e] outline-none transition focus:border-[#2158dc] focus:ring-2 focus:ring-[#2158dc]/15"
-            >
-              <option value="" disabled>
-                관계 선택
-              </option>
-              {RELATION_OPTIONS.map((opt) => (
-                <option
-                  key={opt}
-                  value={opt}
-                  disabled={opt === "본인" && selfExists && !editing?.isPrimary}
-                >
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="grid gap-2">
-            <span className="text-[16px] font-bold text-[#25344d]">성별</span>
-            <select
-              value={gender}
-              onChange={(e) => setGender(e.target.value as "여" | "남")}
-              className="h-[50px] w-full rounded-xl border border-[#cbd6e6] bg-white px-4 text-[16px] font-medium text-[#10203e] outline-none transition focus:border-[#2158dc] focus:ring-2 focus:ring-[#2158dc]/15"
-            >
-              <option value="여">여성</option>
-              <option value="남">남성</option>
-            </select>
-          </label>
-
-          <label className="grid gap-2">
-            <span className="text-[16px] font-bold text-[#25344d]">양력 · 음력</span>
-            <select
-              value={calType}
-              onChange={(e) => {
-                const next = e.target.value as "양력" | "음력";
-                setCalType(next);
-                if (next === "양력") setIsLeap(false);
-              }}
-              className="h-[50px] w-full rounded-xl border border-[#cbd6e6] bg-white px-4 text-[16px] font-medium text-[#10203e] outline-none transition focus:border-[#2158dc] focus:ring-2 focus:ring-[#2158dc]/15"
-            >
-              <option value="양력">양력</option>
-              <option value="음력">음력</option>
-            </select>
-          </label>
-
-          <label className="grid gap-2">
-            <span className="text-[16px] font-bold text-[#25344d]">생년월일</span>
-            {calType === "양력" ? (
-              <input
-                type="date"
-                min="1900-01-01"
-                max="2099-12-31"
-                required
-                value={birthDate}
-                onChange={(e) => setBirthDate(e.target.value)}
-                className="h-[50px] w-full rounded-xl border border-[#cbd6e6] bg-white px-4 text-[16px] font-medium text-[#10203e] outline-none transition focus:border-[#2158dc] focus:ring-2 focus:ring-[#2158dc]/15"
-              />
-            ) : (
-              <input
-                type="text"
-                pattern="[0-9]{4}-[0-9]{2}-[0-9]{2}"
-                title="YYYY-MM-DD"
-                placeholder="예: 1977-12-10"
-                required
-                value={birthDate}
-                onChange={(e) => setBirthDate(e.target.value)}
-                className="h-[50px] w-full rounded-xl border border-[#cbd6e6] bg-white px-4 text-[16px] font-medium text-[#10203e] outline-none transition focus:border-[#2158dc] focus:ring-2 focus:ring-[#2158dc]/15"
-              />
-            )}
-          </label>
-
-          <label className="grid gap-2">
-            <span className="text-[16px] font-bold text-[#25344d]">태어난 시간</span>
-            <input
-              type="time"
-              disabled={unknownTime}
-              required={!unknownTime}
-              value={time}
-              onChange={(e) => setTime(e.target.value)}
-              className="h-[50px] w-full rounded-xl border border-[#cbd6e6] bg-white px-4 text-[16px] font-medium text-[#10203e] outline-none transition focus:border-[#2158dc] focus:ring-2 focus:ring-[#2158dc]/15 disabled:cursor-not-allowed disabled:bg-[#eef2f7] disabled:text-[#8b9ab0]"
-            />
-          </label>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#e5edf7] pt-4">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[#d5dfee] bg-white px-4 text-[15px] font-semibold text-[#25344d] has-[:checked]:border-[#2158dc] has-[:checked]:bg-[#edf3ff] has-[:checked]:text-[#1843ad]">
-              <input
-                type="checkbox"
-                checked={unknownTime}
-                onChange={(e) => {
-                  setUnknownTime(e.target.checked);
-                  if (e.target.checked) setYajasi(false);
-                }}
-                className="h-4 w-4 accent-[#2158dc]"
-              />
-              <span>태어난 시간 모름</span>
-            </label>
-
-            {calType === "음력" && (
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[#d5dfee] bg-white px-4 text-[15px] font-semibold text-[#25344d] has-[:checked]:border-[#2158dc] has-[:checked]:bg-[#edf3ff] has-[:checked]:text-[#1843ad]">
-                <input
-                  type="checkbox"
-                  checked={isLeap}
-                  onChange={(e) => setIsLeap(e.target.checked)}
-                  className="h-4 w-4 accent-[#2158dc]"
-                />
-                <span>윤달</span>
-              </label>
-            )}
-
-            {!unknownTime && (
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl border border-[#d5dfee] bg-white px-4 text-[15px] font-semibold text-[#25344d] has-[:checked]:border-[#2158dc] has-[:checked]:bg-[#edf3ff] has-[:checked]:text-[#1843ad]">
-                <input
-                  type="checkbox"
-                  checked={yajasi}
-                  onChange={(e) => setYajasi(e.target.checked)}
-                  className="h-4 w-4 accent-[#2158dc]"
-                />
-                <span>야자시 적용</span>
-              </label>
-            )}
-          </div>
-
-          <div className="ml-auto flex items-center gap-2.5">
-            {onCancel && (
-              <button
-                type="button"
-                onClick={onCancel}
-                className="min-h-[48px] rounded-xl border border-[#cbd6e6] bg-white px-5 text-[15px] font-bold text-[#334461] transition hover:bg-[#f4f7fc]"
-              >
-                수정 취소
-              </button>
-            )}
-            <button
-              type="submit"
-              disabled={busy}
-              className="min-h-[50px] rounded-xl bg-[#2158dc] px-7 text-[17px] font-extrabold text-white shadow-md shadow-[#2158dc]/25 transition hover:bg-[#1843ad] disabled:opacity-50"
-            >
-              {busy ? "만세력 계산 중…" : editing ? "수정 내용 저장" : "+ 사주 추가"}
-            </button>
-          </div>
-        </div>
-      </fieldset>
-
-      {error && (
-        <p
-          role="alert"
-          className="mt-3 rounded-xl border border-[#f0c2cf] bg-[#fff3f6] px-4 py-3 text-[15px] font-semibold text-[#8f1d38]"
-        >
-          {error}
-        </p>
-      )}
-    </form>
-  );
 }
 
 export default function ManseryeokPage() {
@@ -457,91 +151,78 @@ export default function ManseryeokPage() {
     }
   };
 
-  const handleSavePerson = async (payload: {
-    birthProfileId?: string;
-    profileName: string;
-    relationLabel: string;
-    gender: "여" | "남";
-    calType: "양력" | "음력";
-    birthDate: string;
-    time: string;
-    unknownTime: boolean;
-    isLeap: boolean;
-    yajasi: boolean;
-  }) => {
-    setBusy(true);
+  const editingCurrent = useMemo<SajuBirthInitialValue | null>(() => {
+    if (!editing) return null;
+    return {
+      id: editing.birthProfileId,
+      name: editing.profileName,
+      relation: editing.relationLabel,
+      gender: editing.gender === "male" ? "남" : "여",
+      birth: {
+        date: editing.birthDate || "",
+        calType: editing.calendarType === "lunar" ? "음력" : "양력",
+        time: editing.birthTime ? editing.birthTime.slice(0, 5) : "",
+        unknownTime: !editing.birthTime,
+        isLeap: Boolean(editing.isLeapMonth),
+        yajasi: Boolean(editing.usesEarlyRatHour),
+      },
+    };
+  }, [editing]);
+
+  const handleSavePerson = async (savedEntry: SajuBirthEntry) => {
     setNotice("");
-    try {
-      const [year, month, day] = payload.birthDate.split("-");
-      const hourInput = payload.unknownTime ? "" : payload.time.replace(":", "");
+    const [year, month, day] = savedEntry.birth.date.split("-");
+    const hourInput = savedEntry.birth.unknownTime
+      ? ""
+      : savedEntry.birth.time.replace(":", "");
 
-      const calcRes = await fetch("/api/saju", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          year: Number(year),
-          month: Number(month),
-          day: Number(day),
-          gender: payload.gender,
-          calType: payload.calType,
-          isLeap: payload.isLeap,
-          isLeapMonth: payload.isLeap,
-          hourInput,
-          ...(payload.unknownTime ? { hour: 12 } : { hour: Number(hourInput.slice(0, 2)) }),
-          yajasi: payload.yajasi,
-        }),
-      });
+    const enrichedChart = enrichDaeunSinsal(
+      savedEntry.rawSaju,
+      savedEntry.gender,
+    ) as SajuChart;
+    const isSelf =
+      savedEntry.relation === "본인" || Boolean(editing?.isPrimary);
+    const isChild = !isSelf && savedEntry.relation === "자녀";
+    const editingProfileId = editing?.birthProfileId;
 
-      const calcData = await calcRes.json().catch(() => null);
-      if (!calcRes.ok || calcData?.success !== true || !calcData?.saju) {
-        throw new Error(calcData?.error || "만세력을 계산하지 못했습니다. 입력 정보를 확인해 주세요.");
-      }
+    const stored = createStoredSajuChart(enrichedChart, {
+      birthProfileId: editingProfileId,
+      profileName: savedEntry.name,
+      relationship: isSelf ? "self" : "other",
+      relationLabel: savedEntry.relation,
+      profileKind: isChild ? "child" : "person",
+      isSelf,
+      gender: savedEntry.gender,
+      calType: savedEntry.birth.calType,
+      year,
+      month,
+      day,
+      hourInput,
+      isLeap: savedEntry.birth.isLeap,
+      yajasi: savedEntry.birth.yajasi,
+    });
 
-      const enrichedChart = enrichDaeunSinsal(calcData.saju, payload.gender) as SajuChart;
-      const isSelf = payload.relationLabel === "본인" || Boolean(editing?.isPrimary);
-      const isChild = !isSelf && payload.relationLabel === "자녀";
-
-      const stored = createStoredSajuChart(enrichedChart, {
-        birthProfileId: payload.birthProfileId,
-        profileName: payload.profileName,
-        relationship: isSelf ? "self" : "other",
-        relationLabel: payload.relationLabel,
-        profileKind: isChild ? "child" : "person",
-        isSelf,
-        gender: payload.gender,
-        calType: payload.calType,
-        year,
-        month,
-        day,
-        hourInput,
-        isLeap: payload.isLeap,
-        yajasi: payload.yajasi,
-      });
-
-      const saved = await persistActiveSajuChart(stored, { makeActive: true });
-      if (!saved.saved || !saved.chartId) {
-        throw new Error("로그인 상태를 확인하지 못했습니다. 다시 로그인해 주세요.");
-      }
-
-      const [updatedList, loadedEntry] = await Promise.all([
-        loadSajuChartList(),
-        loadSajuChartById(saved.chartId, { makeActive: true }),
-      ]);
-
-      setList(updatedList.items);
-      setEntry(loadedEntry);
-      setEditing(null);
-      setFormKey((k) => k + 1);
-      setNotice(
-        payload.birthProfileId
-          ? saved.birthChanged
-            ? `${payload.profileName}님의 출생정보와 만세력을 수정했어요. 새 만세력 기준으로 운세 풀이가 다시 제공돼요.`
-            : `${payload.profileName}님의 이름·관계 정보를 수정했어요.`
-          : `${payload.profileName}님의 사주를 보관함에 추가했어요. 이제 모든 운세 서비스에서 바로 선택해 볼 수 있어요.`,
-      );
-    } finally {
-      setBusy(false);
+    const saved = await persistActiveSajuChart(stored, { makeActive: true });
+    if (!saved.saved || !saved.chartId) {
+      throw new Error("로그인 상태를 확인하지 못했습니다. 다시 로그인해 주세요.");
     }
+
+    const [updatedList, loadedEntry] = await Promise.all([
+      loadSajuChartList(),
+      loadSajuChartById(saved.chartId, { makeActive: true }),
+    ]);
+
+    setList(updatedList.items);
+    setEntry(loadedEntry);
+    setEditing(null);
+    setFormKey((k) => k + 1);
+    setNotice(
+      editingProfileId
+        ? saved.birthChanged
+          ? `${savedEntry.name}님의 출생정보와 만세력을 수정했어요. 새 만세력 기준으로 운세 풀이가 다시 제공돼요.`
+          : `${savedEntry.name}님의 이름·관계 정보를 수정했어요.`
+        : `${savedEntry.name}님의 사주를 보관함에 추가했어요. 이제 모든 운세 서비스에서 바로 선택해 볼 수 있어요.`,
+    );
   };
 
   const handleConfirmDelete = async () => {
@@ -744,17 +425,18 @@ export default function ManseryeokPage() {
               </span>
             )}
           </div>
-          <p className="mt-2 text-[15px] text-[#52627a]">
+          <p className="mt-3 mb-4 rounded-xl bg-[#f6f8fc] px-[18px] py-[14px] text-[16px] font-semibold text-[#52627a]">
             {editing
               ? "이름·관계만 바꾸면 기존 AI 풀이가 유지되며, 생년월일·시간을 바꾸면 새 만세력 기준으로 다시 풀이해 드려요."
-              : "관계를 '자녀'로 등록하면 우리 아이 사주(자녀운) 메뉴에서도 바로 확인하실 수 있어요."}
+              : "여기서 추가·수정·삭제한 사주는 모든 운세 서비스(사주총평·오늘의 운세·궁합·자녀운)와 함께 공유됩니다. 관계를 '자녀'로 등록하면 자녀운에서도 바로 확인할 수 있어요."}
           </p>
 
-          <SajuVaultForm
+          <SajuBirthForm
             key={editing ? `edit-${editing.birthProfileId}` : `new-${formKey}`}
-            editing={editing}
-            selfExists={selfExists}
+            current={editingCurrent}
+            selfExists={selfExists && !editing?.isPrimary}
             busy={busy}
+            setBusy={setBusy}
             onSave={handleSavePerson}
             onCancel={editing ? () => setEditing(null) : undefined}
           />
