@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import OperationsShell, { useOperator } from "../OperationsShell";
 
@@ -101,6 +102,21 @@ export default function AdminServiceStatsPage() {
               </button>
             );
           })}
+          <Link
+            href="/admin/operations/logs"
+            style={{
+              padding: "11px 20px",
+              borderRadius: "10px",
+              border: "1px solid #245bc3",
+              backgroundColor: "#edf3ff",
+              color: "#1843ad",
+              fontWeight: 800,
+              fontSize: "17px",
+              textDecoration: "none",
+            }}
+          >
+            로그 · 동선 · 보안 / 파일 보관함 →
+          </Link>
           <button
             type="button"
             onClick={() => void loadStats(days)}

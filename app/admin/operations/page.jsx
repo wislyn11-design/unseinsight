@@ -188,23 +188,40 @@ export default function OperationsPage() {
           <p style={{ margin: 0, fontSize: "18px", color: "#475467", fontWeight: 500 }}>
             오늘({data?.todayKst || "KST 기준"}) 방문자 · 입금 결제 · 처리 대기 항목을 한눈에 확인합니다.
           </p>
-          <button
-            type="button"
-            onClick={() => void loadOverview(days)}
-            disabled={loading}
-            style={{
-              padding: "11px 20px",
-              borderRadius: "10px",
-              border: "1px solid #cdd8ec",
-              backgroundColor: "#ffffff",
-              color: "#132240",
-              fontSize: "16px",
-              fontWeight: 700,
-              cursor: "pointer",
-            }}
-          >
-            {loading ? "불러오는 중..." : "새로고침"}
-          </button>
+          <div style={{ display: "flex", gap: "10px", flexWrap: "wrap", alignItems: "center" }}>
+            <Link
+              href="/admin/operations/logs"
+              style={{
+                padding: "11px 20px",
+                borderRadius: "10px",
+                border: "1px solid #245bc3",
+                backgroundColor: "#edf3ff",
+                color: "#1843ad",
+                fontSize: "16px",
+                fontWeight: 800,
+                textDecoration: "none",
+              }}
+            >
+              접속 로그 · 동선 · 보안 감사 →
+            </Link>
+            <button
+              type="button"
+              onClick={() => void loadOverview(days)}
+              disabled={loading}
+              style={{
+                padding: "11px 20px",
+                borderRadius: "10px",
+                border: "1px solid #cdd8ec",
+                backgroundColor: "#ffffff",
+                color: "#132240",
+                fontSize: "16px",
+                fontWeight: 700,
+                cursor: "pointer",
+              }}
+            >
+              {loading ? "불러오는 중..." : "새로고침"}
+            </button>
+          </div>
         </div>
 
         {data && !data.usedServiceRole && (
