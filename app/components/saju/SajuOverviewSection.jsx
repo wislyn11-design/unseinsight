@@ -405,6 +405,27 @@ const JI_HAN_MAP = {
   오: "午", 미: "未", 신: "申", 유: "酉", 술: "戌", 해: "亥",
 };
 
+function resetAllFortuneScrollTop() {
+  if (typeof window === "undefined") return;
+  const overview = document.getElementById("saju-overview-top");
+  if (overview) {
+    overview.scrollTop = 0;
+    let parent = overview.parentElement;
+    while (parent) {
+      if (parent.scrollTop > 0) parent.scrollTop = 0;
+      parent = parent.parentElement;
+    }
+  }
+  const fortuneContent = document.getElementById("fortune-content");
+  if (fortuneContent) fortuneContent.scrollTop = 0;
+  const mainEl = document.querySelector("main");
+  if (mainEl) mainEl.scrollTop = 0;
+  if (document.scrollingElement) document.scrollingElement.scrollTop = 0;
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+  window.scrollTo({ top: 0, behavior: "auto" });
+}
+
 function formatGanjiWithHanja(ganji) {
   const raw = String(ganji || "").trim();
   if (!raw) return "-";
@@ -694,7 +715,17 @@ function TopDaeunEntryBanner({
             <strong>돈과 자산이 크게 열리는 시기가 더 궁금하다면?</strong>
             <span>수입·지출·문서·자산 흐름만 따로 깊이 짚어드려요.</span>
           </div>
-          <Link href="/fortune/wealth" className={styles.wealthBridgeBtn}>
+          <Link
+            href="/fortune/wealth"
+            scroll={true}
+            onClick={() => {
+              resetAllFortuneScrollTop();
+              window.setTimeout(resetAllFortuneScrollTop, 60);
+              window.setTimeout(resetAllFortuneScrollTop, 220);
+              window.setTimeout(resetAllFortuneScrollTop, 450);
+            }}
+            className={styles.wealthBridgeBtn}
+          >
             재물운에서 자세히 보기 →
           </Link>
         </div>
@@ -1720,12 +1751,6 @@ export default function SajuOverviewSection({
           );
         })}
       </nav>
-
-      <div className={styles.accordionHeading}>
-        <div>
-          <b>{activeGroupTitle}</b>
-        </div>
-      </div>
 
       <section
         id={`saju-group-${activeGroupIndex + 1}`}

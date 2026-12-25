@@ -24,7 +24,7 @@ const OVERVIEW_SECTIONS = {
     key: "summary",
     label: "나를 대표하는 한 문장",
     periodKey: "lifetime:summary",
-    promptVersion: "saju-overview-summary-v3.0-precision-engine",
+    promptVersion: "saju-overview-summary-v3.1-lifetime-identity",
     resultKey: "summaryOnly",
     includeSummary: true,
     summaryOnly: true,
@@ -865,7 +865,10 @@ ${JSON.stringify(featureSnapshot.displayIdentity)}
 
 [작성 원칙 — 정확도 최우선]
 1. summary.element는 저장된 일간 표시 정보의 element(${featureSnapshot.displayIdentity.element})를 그대로 사용하세요.
-2. summary.sentence(35~70자)와 summary.keywords(3개)는 한자·명리 용어 없이 이 사주만의 고유한 결을 살려 작성하고, summary.evidenceFactIds에 실제 factId 1~12개를 넣으세요.
+2. summary.sentence(35~70자)와 summary.keywords(3개) 작성 규칙 (매우 중요):
+   - summary.sentence는 특정 시기나 현재 운을 설명하는 문장이 아닙니다. "~하는 시기입니다", "지금은 ~할 때입니다", "~흐름입니다" 같은 시기·시점 표현을 절대 쓰지 마세요!
+   - 대신 타고난 중심 기운(나무·불·흙·쇠·물 중 해당 기운의 성질)과 원국 전체의 기질을 자연스럽게 녹여, 평생 인생을 통틀어 '나는 어떤 사람인가'를 한눈에 보여주는 정체성·본질 문장(예: "~기운을 품고, ~해 나가는 사람입니다")으로 작성하세요. 한자·명리 전문 용어는 쓰지 마세요.
+   - summary.keywords는 평생 나를 상징하는 쉬운 일상어 키워드 3개, summary.evidenceFactIds는 실제 factId 1~12개를 넣으세요.
 3. 대박운 3대 시기(peakFortune) 선정 고정 규칙:
    - 반드시 위 [서버 정밀 명리 엔진 분석 결과]의 recommendedRoles에 제시된 3개 factId를 그대로 채택해 설명하세요:
      * bestPeriodFactId = "${recBestId}" (활동기 최고 대박운 · 인생 전성기)
@@ -885,7 +888,7 @@ ${JSON.stringify(featureSnapshot.displayIdentity)}
 {
   "summary": {
     "element": "${featureSnapshot.displayIdentity.element}",
-    "sentence": "<이 사주만의 핵심 본질을 담은 한 문장>",
+    "sentence": "<특정 시기 표현 금지! 타고난 기운을 담아 평생 인생 전체에서 나를 대표하는 정체성 한 문장 (~하는 사람입니다)>",
     "keywords": ["<키워드1>", "<키워드2>", "<키워드3>"],
     "evidenceFactIds": ["<실제 factId>"]
   },
@@ -1311,6 +1314,10 @@ async function generateOverview(ai, featureSnapshot, section, signal) {
       if (SAJU_OVERVIEW_SECTION_KEYS.has(section.key)) {
         const candidate = JSON.parse(extractFirstJsonObject(previousText));
         validateOverviewResult(candidate, featureSnapshot, section);
+        const summaryPeriodEnding = /(시기입니다|때입니다|구간입니다|흐름입니다)\.?$/;
+        if (section.summaryOnly && attempt === 0 && summaryPeriodEnding.test(String(candidate?.summary?.sentence || "").trim())) {
+          throw new Error("summary.sentence에 특정 시기 표현('~시기입니다')이 들어갔습니다. 특정 시점이 아니라 타고난 기운과 평생 인생 전체에서 나를 대표하는 정체성 문장('~하는 사람입니다')으로 다시 작성하세요.");
+        }
         const violations = collectSajuOverviewPlainViolations(candidate, section);
         if (violations.length) {
           const repaired = await repairSajuOverviewPlainText(ai, candidate, violations, signal);

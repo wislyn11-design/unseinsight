@@ -5761,3 +5761,196 @@
     font-size: 19px;
   }
 }
+/* =========================================================
+   v2.9 사주총평 4대 대분류 · 세부 이야기 A안 (상단 밑줄 대분류 + 하위 알약 칩)
+   - 중복 큰 제목 제거, 세로 스크롤바 제거, 위계 명확화
+   ========================================================= */
+.groupTabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: flex-end !important;
+  justify-content: flex-start !important;
+  gap: 36px !important;
+  margin-bottom: 22px !important;
+  padding: 0 !important;
+  border-bottom: 1.5px solid #e4eaf3 !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scrollbar-width: none;
+}
+
+.groupTabs::-webkit-scrollbar {
+  display: none;
+}
+
+.groupTab {
+  position: relative;
+  display: inline-flex !important;
+  flex: 0 0 auto !important;
+  align-items: baseline !important;
+  justify-content: flex-start !important;
+  gap: 7px !important;
+  padding: 6px 4px 16px !important;
+  margin-bottom: -1.5px !important;
+  border: 0 !important;
+  border-bottom: 3px solid transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #7c8ba3 !important;
+  font-size: 24px !important;
+  font-weight: 700 !important;
+  line-height: 1.3 !important;
+  white-space: nowrap !important;
+  transition: color 0.16s ease, border-color 0.16s ease !important;
+}
+
+.groupTab:hover {
+  border-color: transparent !important;
+  border-bottom-color: #b7ccf2 !important;
+  background: transparent !important;
+  color: #174fba !important;
+}
+
+.groupTab.groupTabActive,
+.groupTab.groupTabActive:hover,
+.groupTab.groupTabActive:focus,
+.groupTab.groupTabActive:active {
+  border: 0 !important;
+  border-bottom: 3px solid #2158dc !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #102b59 !important;
+  font-weight: 850 !important;
+}
+
+.groupTabNum {
+  font-size: 15px !important;
+  font-weight: 800 !important;
+  color: #9aa8bf !important;
+  opacity: 1 !important;
+}
+
+.groupTab.groupTabActive .groupTabNum {
+  color: #2158dc !important;
+  opacity: 1 !important;
+}
+
+.groupTab.groupTabActive .groupTabLabel {
+  color: #102b59 !important;
+}
+
+.groupTabState {
+  min-width: 14px;
+  margin-left: 1px;
+  font-size: 13px !important;
+}
+
+.groupTabStateDone,
+.groupTab.groupTabActive .groupTabStateDone {
+  color: #16a34a !important;
+}
+
+/* 하위 3개 세부 이야기: 깔끔한 알약 칩(Pill) — 세로 스크롤바 완전 제거 */
+.insightTabs {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 11px !important;
+  width: 100% !important;
+  margin: 0 0 8px !important;
+  padding: 0 !important;
+  border-top: 0 !important;
+  border-bottom: 0 !important;
+  overflow: visible !important;
+}
+
+.insightTab {
+  position: relative;
+  flex: 0 0 auto !important;
+  min-width: 0 !important;
+  padding: 11px 22px !important;
+  border: 1px solid #dce5f4 !important;
+  border-radius: 999px !important;
+  background: #f5f8fd !important;
+  color: #475a78 !important;
+  font-size: 19px !important;
+  font-weight: 700 !important;
+  line-height: 1.35 !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+  transition: all 0.15s ease !important;
+}
+
+.insightTab::after {
+  display: none !important;
+}
+
+.insightTab:hover {
+  border-color: #9bb8ee !important;
+  background: #eaf1ff !important;
+  color: #174fba !important;
+}
+
+.insightTabActive,
+.insightTabActive:hover,
+.insightTabActive:focus {
+  border-color: #143269 !important;
+  background: #143269 !important;
+  color: #ffffff !important;
+  font-weight: 800 !important;
+  box-shadow: 0 4px 12px rgba(20, 50, 105, 0.16) !important;
+}
+
+.accordionBody .detailContent {
+  padding-top: 28px !important;
+}
+
+@media (max-width: 800px) {
+  .groupTabs {
+    display: flex !important;
+    grid-template-columns: none !important;
+    gap: 18px !important;
+    margin: 0 -16px 14px !important;
+    padding: 0 16px !important;
+  }
+
+  .groupTab {
+    padding: 6px 2px 11px !important;
+    gap: 4px !important;
+    border-bottom-width: 2.5px !important;
+    font-size: 15px !important;
+  }
+
+  .groupTab.groupTabActive,
+  .groupTab.groupTabActive:hover,
+  .groupTab.groupTabActive:focus,
+  .groupTab.groupTabActive:active {
+    border-bottom-width: 2.5px !important;
+  }
+
+  .groupTabNum {
+    font-size: 11.5px !important;
+  }
+
+  .groupTabState {
+    margin-left: 2px !important;
+    font-size: 11px !important;
+  }
+
+  .insightTabs {
+    gap: 7px !important;
+    margin: 0 0 4px !important;
+    width: 100% !important;
+  }
+
+  .insightTab {
+    padding: 7px 13px !important;
+    font-size: 13.5px !important;
+  }
+
+  .accordionBody .detailContent {
+    padding-top: 16px !important;
+  }
+}
