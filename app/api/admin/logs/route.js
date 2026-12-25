@@ -45,7 +45,7 @@ export async function GET(request) {
     let aggQuery = db
       .from("service_logs")
       .select(
-        "id, created_at, category, severity, event, session_id, user_id, user_name, user_email, ip_address, device_type, path, prev_path, dwell_ms, meta",
+        "id, created_at, category, severity, event, session_id, user_id, user_name, user_email, ip_address, device_type, path, prev_path, dwell_ms, user_agent, meta",
       )
       .gte("created_at", sinceIso)
       .order("created_at", { ascending: false })
@@ -106,6 +106,7 @@ export async function GET(request) {
           count: 0,
           warnCount: 0,
           users: new Set(),
+          emails: new Set(),
           lastSeen: row.created_at,
         });
       }
@@ -113,6 +114,7 @@ export async function GET(request) {
       ipStat.count += 1;
       if (row.severity !== "info") ipStat.warnCount += 1;
       if (row.user_name) ipStat.users.add(row.user_name);
+      if (row.user_email) ipStat.emails.add(row.user_email);
 
       if (row.category === "security" || row.category === "error" || row.severity !== "info") {
         if (securityAlerts.length < 100) {
@@ -240,6 +242,7 @@ export async function GET(request) {
         count: item.count,
         warnCount: item.warnCount,
         userNames: Array.from(item.users).slice(0, 5),
+        userEmails: Array.from(item.emails).slice(0, 5),
         lastSeen: item.lastSeen,
       }))
       .sort((a, b) => b.warnCount - a.warnCount || b.count - a.count)
@@ -255,6 +258,7 @@ export async function GET(request) {
         return (
           String(row.user_name || "").toLowerCase().includes(lowerQ) ||
           String(row.user_email || "").toLowerCase().includes(lowerQ) ||
+          String(row.user_id || "").toLowerCase().includes(lowerQ) ||
           String(row.ip_address || "").toLowerCase().includes(lowerQ) ||
           String(row.path || "").toLowerCase().includes(lowerQ) ||
           labelForPath(row.path).toLowerCase().includes(lowerQ) ||
