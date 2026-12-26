@@ -38,6 +38,7 @@ const ALLOWED_EVENTS = new Set([
   "service_click",
   "cta_click",
   "auth_event",
+  "auth.session_timeout",
 ]);
 
 export async function POST(request) {
@@ -93,12 +94,13 @@ export async function POST(request) {
     const dwellMs =
       body?.dwellMs !== undefined && body?.dwellMs !== null ? Number(body.dwellMs) : null;
 
-    // 관리자 화면 이동은 고객 통계와 섞이지 않게 admin 카테고리로 분리
-    const category = path.startsWith("/admin")
-      ? "admin"
-      : body?.category === "security"
+    // 보안 이벤트는 우선 security로 기록, 그 외 관리자 화면 이동은 admin으로 분리
+    const category =
+      body?.category === "security"
         ? "security"
-        : "activity";
+        : path.startsWith("/admin")
+          ? "admin"
+          : "activity";
     const severity = body?.severity === "warn" ? "warn" : "info";
 
     await recordServiceLog(request, {

@@ -442,22 +442,26 @@ export async function GET(request) {
         totalVisitorApiCostKrw += estimatedApiCostKrw;
         totalVisitorApiGenerations += apiGenerationCount;
 
-        const idleCutoffMs = 30 * 60 * 1000;
+        const idleCutoffMs = 10 * 60 * 1000;
         const lastSeenMs = new Date(u.lastSeen).getTime();
         const isIdleExpired = Number.isFinite(lastSeenMs) && Date.now() - lastSeenMs >= idleCutoffMs;
         let sessionStatus = "active";
         let leftAt = null;
         let leaveReason = "현재 접속 중";
 
-        if (u.lastEvent === "page_leave") {
+        if (u.lastEvent === "page_leave" || u.lastEvent === "auth.session_timeout") {
           sessionStatus = "ended";
           leftAt = u.lastSeen;
           leaveReason =
-            u.lastLeaveReason === "idle_timeout" ? "30분 미활동 종료" : "이탈 종료";
+            u.lastEvent === "auth.session_timeout"
+              ? "관리자 30분 미활동 로그아웃"
+              : u.lastLeaveReason === "idle_timeout"
+                ? "10분 미활동 세션 종료"
+                : "이탈 종료";
         } else if (isIdleExpired) {
           sessionStatus = "ended";
           leftAt = u.lastLeaveAt || u.lastSeen;
-          leaveReason = "30분 미활동 종료";
+          leaveReason = "10분 미활동 세션 종료";
         }
 
         return {

@@ -105,6 +105,7 @@ function eventLabel(ev) {
     "auth.unauthorized": "비인가 접근 차단",
     "auth.login_success": "로그인 성공",
     "auth.login_fail": "로그인 실패",
+    "auth.session_timeout": "관리자 30분 미활동 자동 로그아웃",
   };
   return map[ev] || ev;
 }
@@ -367,7 +368,7 @@ export default function AdminServiceLogsPage() {
                   ? `${appliedStartDate} (당일)`
                   : `${appliedStartDate} ~ ${appliedEndDate}`}
               </strong>{" "}
-              · 30분 미활동 시 활동 세션이 자동 종료되어 나간 시간이 기록됩니다.
+              · 일반 방문자는 로그아웃 없이 10분 미활동 시 활동 세션만 종료되며, 관리자(/admin)는 30분 미활동 시 자동 로그아웃됩니다.
             </p>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               <button
@@ -751,7 +752,7 @@ export default function AdminServiceLogsPage() {
                 })}
               </div>
               <span style={{ fontSize: "15.5px", color: "#52607a", fontWeight: 600 }}>
-                ※ 30분 이상 움직임이 없으면 활동 세션이 자동 종료되어 나간 시간으로 표시됩니다.
+                ※ 일반 방문자는 로그아웃 없이 10분 미활동 시 활동 세션만 종료되어 나간 시간으로 표시됩니다. (관리자 30분 자동 로그아웃)
               </span>
             </div>
 
@@ -885,7 +886,7 @@ export default function AdminServiceLogsPage() {
                             </div>
                           </td>
 
-                          <td style={{ padding: "15px 10px", whiteSpace: "nowrap", minWidth: "225px" }}>
+                          <td style={{ padding: "15px 10px", whiteSpace: "nowrap", minWidth: "235px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "15.5px" }}>
                               <span
                                 style={{
@@ -897,7 +898,7 @@ export default function AdminServiceLogsPage() {
                                   fontWeight: 800,
                                 }}
                               >
-                                접속
+                                최초
                               </span>
                               <span style={{ fontFamily: "monospace", fontWeight: 700, color: "#132240" }}>
                                 {formatDateTimeFull(v.enteredAt || v.firstSeen)}
@@ -915,22 +916,29 @@ export default function AdminServiceLogsPage() {
                                   fontWeight: 800,
                                 }}
                               >
-                                {isActive ? "상태" : "나감"}
+                                {isActive ? "최근" : "나감"}
                               </span>
-                              {isActive ? (
-                                <span style={{ fontWeight: 800, color: "#067647" }}>현재 접속 중</span>
-                              ) : (
-                                <span style={{ fontFamily: "monospace", fontWeight: 700, color: "#475467" }}>
-                                  {formatDateTimeFull(v.leftAt || v.lastSeen)}
-                                </span>
-                              )}
+                              <span
+                                style={{
+                                  fontFamily: "monospace",
+                                  fontWeight: 700,
+                                  color: isActive ? "#067647" : "#475467",
+                                }}
+                              >
+                                {formatDateTimeFull(isActive ? v.lastSeen : v.leftAt || v.lastSeen)}
+                              </span>
                             </div>
 
-                            {!isActive && v.leaveReason && (
-                              <div style={{ marginTop: "3px", fontSize: "13.5px", color: "#667085", fontWeight: 600 }}>
-                                ({v.leaveReason})
-                              </div>
-                            )}
+                            <div
+                              style={{
+                                marginTop: "4px",
+                                fontSize: "13.5px",
+                                color: isActive ? "#067647" : "#667085",
+                                fontWeight: isActive ? 800 : 600,
+                              }}
+                            >
+                              {isActive ? "● 현재 접속 중 (10분 내 활동)" : `(${v.leaveReason || "종료"})`}
+                            </div>
                           </td>
 
                           <td style={{ padding: "15px 10px", minWidth: "250px" }}>
