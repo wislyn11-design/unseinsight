@@ -515,8 +515,14 @@ export default function AdminServiceLogsPage() {
     if (visitorTypeFilter === "blocked") return Boolean(v.blockStatus?.isBlocked);
     return true;
   });
-  const totalApiCost = data?.summary?.totalVisitorApiCostKrw || 0;
-  const totalApiGens = data?.summary?.totalVisitorApiGenerations || 0;
+  const totalApiCost = data?.summary?.periodTotalApiCostKrw ?? data?.summary?.totalVisitorApiCostKrw ?? 0;
+  const totalApiGens = data?.summary?.periodTotalApiGenerations ?? data?.summary?.totalVisitorApiGenerations ?? 0;
+  const todayApiCostTotal = data?.summary?.todayTotalApiCostKrw ?? totalApiCost;
+  const todayApiGensTotal = data?.summary?.todayTotalApiGenerations ?? totalApiGens;
+  const filteredTotalViews = filteredVisitors.reduce((acc, v) => acc + (Number(v.pageViews) || 0), 0);
+  const filteredTotalDwellSec = filteredVisitors.reduce((acc, v) => acc + (Number(v.totalDwellSec) || 0), 0);
+  const filteredTotalApiCost = filteredVisitors.reduce((acc, v) => acc + (Number(v.estimatedApiCostKrw) || 0), 0);
+  const filteredTotalApiGens = filteredVisitors.reduce((acc, v) => acc + (Number(v.apiGenerationCount) || 0), 0);
 
   const allLogs = data?.recentLogs || [];
   const totalLivePages = Math.max(1, Math.ceil(allLogs.length / LIVE_PAGE_SIZE));
@@ -945,8 +951,25 @@ export default function AdminServiceLogsPage() {
               <div style={{ marginTop: "7px", fontSize: "15.5px", color: "#344054", fontWeight: 600 }}>
                 회원 {data.summary.loggedInVisitors}명 · 비회원 {data.summary.guestVisitors}명
               </div>
-              <div style={{ marginTop: "5px", fontSize: "14px", color: "#1843ad", fontWeight: 700 }}>
-                클릭하여 IP·체류·API 비용 보기
+              <div
+                style={{
+                  marginTop: "8px",
+                  padding: "6px 10px",
+                  borderRadius: "10px",
+                  backgroundColor: "#ffffff",
+                  border: "1px solid #c7dafc",
+                  fontSize: "14.5px",
+                  fontWeight: 800,
+                  color: "#8c2d45",
+                  lineHeight: 1.45,
+                }}
+              >
+                오늘 총 API 비용: 약 {todayApiCostTotal.toLocaleString("ko-KR")}원 ({todayApiGensTotal}건)
+                {appliedStartDate !== appliedEndDate && (
+                  <div style={{ fontSize: "13px", color: "#475467", fontWeight: 700, marginTop: "2px" }}>
+                    조회 기간 합계: 약 {totalApiCost.toLocaleString("ko-KR")}원 ({totalApiGens}건)
+                  </div>
+                )}
               </div>
             </button>
 
@@ -1728,6 +1751,43 @@ export default function AdminServiceLogsPage() {
                       );
                     })}
                   </tbody>
+                  <tfoot>
+                    <tr
+                      style={{
+                        borderTop: "2.5px solid #bdd1f4",
+                        backgroundColor: "#f4f8ff",
+                        fontWeight: 800,
+                        color: "#132240",
+                      }}
+                    >
+                      <td style={{ padding: "15px 8px", textAlign: "center", fontSize: "16px", color: "#1843ad" }}>
+                        합계
+                      </td>
+                      <td style={{ padding: "15px 10px", fontSize: "17px" }}>
+                        총 {filteredVisitors.length}명
+                      </td>
+                      <td style={{ padding: "15px 10px", fontSize: "15.5px", color: "#475467" }}>
+                        총 조회 {filteredTotalViews.toLocaleString("ko-KR")}회
+                      </td>
+                      <td style={{ padding: "15px 10px", fontSize: "15px", color: "#475467" }}>
+                        오늘 전체 API: 약 {todayApiCostTotal.toLocaleString("ko-KR")}원 ({todayApiGensTotal}건)
+                      </td>
+                      <td style={{ padding: "15px 10px", fontSize: "15.5px", color: "#0f766e" }}>
+                        총 체류: {filteredTotalDwellSec > 0 ? formatDuration(filteredTotalDwellSec) : "-"}
+                      </td>
+                      <td style={{ padding: "15px 10px", textAlign: "right" }}>
+                        <div style={{ fontSize: "20px", fontWeight: 800, color: "#8c2d45", whiteSpace: "nowrap" }}>
+                          약 {Math.max(filteredTotalApiCost, visitorTypeFilter === "all" ? totalApiCost : 0).toLocaleString("ko-KR")}원
+                        </div>
+                        <div style={{ fontSize: "14px", color: "#52607a", fontWeight: 700 }}>
+                          신규 {Math.max(filteredTotalApiGens, visitorTypeFilter === "all" ? totalApiGens : 0)}건 합계
+                        </div>
+                      </td>
+                      <td style={{ padding: "15px 10px", textAlign: "center", fontSize: "14px", color: "#667085" }}>
+                        차단 {blockedVisitors.length}명
+                      </td>
+                    </tr>
+                  </tfoot>
                 </table>
               )}
             </div>

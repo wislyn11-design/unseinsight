@@ -277,13 +277,65 @@ export async function GET(request) {
       stat.byService.set(serviceLabel, curSvc);
     };
 
+    let periodTotalApiCostKrw = 0;
+    let periodTotalApiGenerations = 0;
+    let todayTotalApiCostKrw = 0;
+    let todayTotalApiGenerations = 0;
+    const todayKstNow = toKstDateString(new Date());
+
     for (const r of Array.isArray(aiReadingsRows) ? aiReadingsRows : []) {
       const svc = classifyAiService(r.period_key, r.interpretation_type);
       const cost = estimateReadingCostKrw(r.period_key, r.model_name);
+      periodTotalApiCostKrw += cost;
+      periodTotalApiGenerations += 1;
+      if (toKstDateString(r.created_at) === todayKstNow) {
+        todayTotalApiCostKrw += cost;
+        todayTotalApiGenerations += 1;
+      }
       addApiCost(r.user_id, svc, cost);
     }
     for (const c of Array.isArray(compatReadingsRows) ? compatReadingsRows : []) {
+      periodTotalApiCostKrw += 13;
+      periodTotalApiGenerations += 1;
+      if (toKstDateString(c.created_at) === todayKstNow) {
+        todayTotalApiCostKrw += 13;
+        todayTotalApiGenerations += 1;
+      }
       addApiCost(c.user_id, "궁합", 13);
+    }
+
+    // 선택한 기간에 오늘이 포함되지 않은 경우에도 오늘 총 API 비용을 별도로 집계
+    if (range.startDate > todayKstNow || range.endDate < todayKstNow) {
+      const todaySinceIso = new Date(`${todayKstNow}T00:00:00+09:00`).toISOString();
+      const [todayAiRows, todayCompatRows] = await Promise.all([
+        safeQuery(
+          () =>
+            db
+              .from("saju_interpretations")
+              .select("period_key, model_name")
+              .eq("generation_status", "completed")
+              .gte("created_at", todaySinceIso)
+              .limit(3000),
+          [],
+        ),
+        safeQuery(
+          () =>
+            db
+              .from("fortune_compatibility_readings")
+              .select("id")
+              .gte("created_at", todaySinceIso)
+              .limit(1000),
+          [],
+        ),
+      ]);
+      for (const r of Array.isArray(todayAiRows) ? todayAiRows : []) {
+        todayTotalApiCostKrw += estimateReadingCostKrw(r.period_key, r.model_name);
+        todayTotalApiGenerations += 1;
+      }
+      for (const _c of Array.isArray(todayCompatRows) ? todayCompatRows : []) {
+        todayTotalApiCostKrw += 13;
+        todayTotalApiGenerations += 1;
+      }
     }
 
     const serviceMap = new Map();
@@ -838,6 +890,10 @@ export async function GET(request) {
         securityAlertCount: securityAlerts.length,
         totalVisitorApiCostKrw,
         totalVisitorApiGenerations,
+        periodTotalApiCostKrw: Math.max(periodTotalApiCostKrw, totalVisitorApiCostKrw),
+        periodTotalApiGenerations: Math.max(periodTotalApiGenerations, totalVisitorApiGenerations),
+        todayTotalApiCostKrw,
+        todayTotalApiGenerations,
         suspiciousCount: visitorDetails.filter((v) => v.risk?.level === "danger" || v.risk?.level === "watch").length,
         suspiciousIpCount: suspiciousIps.length,
         dangerIpCount: suspiciousIps.filter((i) => i.risk.level === "danger").length,

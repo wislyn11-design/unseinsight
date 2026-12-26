@@ -10,7 +10,9 @@ const RANGES = [7, 30, 90];
 const CHART_TABS = [
   { key: "visitors", label: "방문자 수", unit: "명", color: "#245bc3", fill: "rgba(36, 91, 195, 0.12)" },
   { key: "fortune_views", label: "운세 풀이", unit: "건", color: "#0f9d78", fill: "rgba(15, 157, 120, 0.12)" },
-  { key: "revenue", label: "결제·입금", unit: "원", color: "#8c2d45", fill: "rgba(140, 45, 69, 0.12)" },
+  { key: "revenue", label: "입금액(수익)", unit: "원", color: "#8c2d45", fill: "rgba(140, 45, 69, 0.12)" },
+  { key: "api_cost", label: "API 비용", unit: "원", color: "#c2410c", fill: "rgba(194, 65, 12, 0.12)" },
+  { key: "net_profit", label: "순수익", unit: "원", color: "#067647", fill: "rgba(6, 118, 71, 0.12)" },
 ];
 
 const PAYMENT_FILTERS = [
@@ -23,7 +25,14 @@ const PAYMENT_FILTERS = [
 const numberFormat = new Intl.NumberFormat("ko-KR");
 
 function formatWon(n) {
-  return numberFormat.format(Number(n) || 0) + "원";
+  return numberFormat.format(Math.round(Number(n) || 0)) + "원";
+}
+
+function formatSignedWon(n) {
+  const v = Math.round(Number(n) || 0);
+  if (v > 0) return "+" + numberFormat.format(v) + "원";
+  if (v < 0) return "-" + numberFormat.format(Math.abs(v)) + "원";
+  return "0원";
 }
 
 function formatDateTime(iso) {
@@ -51,17 +60,21 @@ function statusBadgeStyle(status) {
 
 function TrendChart({ rows, metricKey, unit, color, fill }) {
   const values = rows.map((row) => Number(row[metricKey]) || 0);
-  const maxVal = Math.max(0, ...values);
-  const rawStep = maxVal === 0 ? 1 : maxVal / 4;
-  const step =
-    metricKey === "revenue"
-      ? Math.max(1000, Math.ceil(rawStep / 1000) * 1000)
-      : Math.max(1, Math.ceil(rawStep));
-  const maxAxis = step * 4;
+  const rawMin = Math.min(0, ...values);
+  const rawMax = Math.max(0, ...values);
+  const span = Math.max(1, rawMax - rawMin);
+  const isMoney = ["revenue", "api_cost", "net_profit"].includes(metricKey);
+  const unitSnap = isMoney ? (span >= 10000 ? 1000 : 10) : 1;
+  const step = Math.max(unitSnap, Math.ceil((span / 4) / unitSnap) * unitSnap);
+
+  const minAxis = rawMin < 0 ? -Math.ceil(Math.abs(rawMin) / step) * step : 0;
+  const maxAxis = Math.max(minAxis + step * 4, Math.ceil(rawMax / step) * step);
+  const axisRange = Math.max(1, maxAxis - minAxis);
+  const zeroY = 160 - ((0 - minAxis) / axisRange) * 160;
 
   const points = rows.map((row, index) => ({
     x: (index / Math.max(1, rows.length - 1)) * 800,
-    y: 160 - ((Number(row[metricKey]) || 0) / maxAxis) * 160,
+    y: 160 - (((Number(row[metricKey]) || 0) - minAxis) / axisRange) * 160,
   }));
 
   const labelCount = Math.min(7, rows.length);
@@ -71,19 +84,20 @@ function TrendChart({ rows, metricKey, unit, color, fill }) {
   });
 
   const line = points.map(({ x, y }) => x + "," + y).join(" ");
+  const tickValues = [4, 3, 2, 1, 0].map((idx) => Math.round(minAxis + (axisRange * idx) / 4));
 
   return (
     <div className={styles.chart} aria-label="일별 운영 추이 그래프">
       <div
         className={styles.axis}
         aria-hidden="true"
-        style={{ fontSize: "16px", minWidth: metricKey === "revenue" ? "82px" : "46px" }}
+        style={{ fontSize: "16px", minWidth: isMoney ? "88px" : "46px" }}
       >
-        {[4, 3, 2, 1, 0].map((idx) => (
+        {tickValues.map((val, idx) => (
           <span key={idx}>
-            {metricKey === "revenue" && step * idx >= 10000
-              ? Math.round((step * idx) / 10000) + "만"
-              : numberFormat.format(step * idx)}
+            {isMoney && Math.abs(val) >= 10000
+              ? (val < 0 ? "-" : "") + Math.round(Math.abs(val) / 10000) + "만"
+              : numberFormat.format(val)}
           </span>
         ))}
       </div>
@@ -99,7 +113,19 @@ function TrendChart({ rows, metricKey, unit, color, fill }) {
           {[0, 40, 80, 120, 160].map((y) => (
             <line key={y} x1="0" x2="800" y1={y} y2={y} stroke="#dbe3f0" vectorEffect="non-scaling-stroke" />
           ))}
-          <polygon points={"0,160 " + line + " 800,160"} fill={fill} />
+          {minAxis < 0 && (
+            <line
+              x1="0"
+              x2="800"
+              y1={zeroY}
+              y2={zeroY}
+              stroke="#64748b"
+              strokeDasharray="6 4"
+              strokeWidth="1.5"
+              vectorEffect="non-scaling-stroke"
+            />
+          )}
+          <polygon points={`0,${zeroY} ${line} 800,${zeroY}`} fill={fill} />
           <polyline
             points={line}
             fill="none"
@@ -132,6 +158,7 @@ export default function OperationsPage() {
 
   // 마우스 드래그 없이 한 화면에 요약만 보고 필요한 리스트만 펼쳐 보는 접이식 상태
   const [openSections, setOpenSections] = useState({
+    monthly: false,
     trend: false,
     payments: false,
     visitors: false,
@@ -142,7 +169,12 @@ export default function OperationsPage() {
   };
 
   const setAllSections = (nextOpen) => {
-    setOpenSections({ trend: nextOpen, payments: nextOpen, visitors: nextOpen });
+    setOpenSections({
+      monthly: nextOpen,
+      trend: nextOpen,
+      payments: nextOpen,
+      visitors: nextOpen,
+    });
   };
 
   const loadOverview = useCallback(async (selectedDays) => {
@@ -172,6 +204,7 @@ export default function OperationsPage() {
   const activeTabMeta = CHART_TABS.find((t) => t.key === chartTab) || CHART_TABS[0];
   const summary = data?.summary || null;
   const series = data?.series || [];
+  const monthlyFinance = data?.monthlyFinance || [];
 
   const filteredPayments = useMemo(() => {
     const list = data?.recentPayments || [];
@@ -196,6 +229,9 @@ export default function OperationsPage() {
 
   const todayVisitedMembers = (data?.recentVisitors || []).filter((v) => v.visitedToday).length;
   const securityAlertsToday = summary?.securityAlertsToday || 0;
+
+  const todayNetProfit = summary?.todayNetProfit ?? 0;
+  const monthNetProfit = summary?.monthNetProfit ?? 0;
 
   return (
     <OperationsShell section="overview" title="운영 현황" access={access}>
@@ -222,9 +258,24 @@ export default function OperationsPage() {
           }}
         >
           <p style={{ margin: 0, fontSize: "19px", color: "#475467", fontWeight: 600 }}>
-            오늘({data?.todayKst || "KST 기준"}) 실측 방문자 · 결제 · 처리 대기 업무를 한눈에 점검합니다.
+            오늘({data?.todayKst || "KST 기준"}) 실측 방문자 · 입금·API 비용·순수익 · 처리 대기 업무를 한눈에 점검합니다.
           </p>
           <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+            <Link
+              href="/admin/operations/billing"
+              style={{
+                padding: "11px 18px",
+                borderRadius: "10px",
+                border: "1px solid #8c2d45",
+                backgroundColor: "#fdf2f5",
+                color: "#8c2d45",
+                fontSize: "16.5px",
+                fontWeight: 800,
+                textDecoration: "none",
+              }}
+            >
+              결제 · 매출 관리 →
+            </Link>
             <button
               type="button"
               onClick={() => setAllSections(true)}
@@ -290,7 +341,7 @@ export default function OperationsPage() {
             }}
           >
             <strong>전체 회원 조회 안내:</strong> Vercel 환경변수에 <code>SUPABASE_SERVICE_ROLE_KEY</code>가
-            없어 결제·풀이 내역 일부가 관리자 계정 범위로 보일 수 있습니다. (방문자 수는{" "}
+            없어 결제·AI API 비용 내역 일부가 관리자 계정 범위로 보일 수 있습니다. (방문자 수는{" "}
             <code>service_logs</code> 실측 기준이 적용됩니다.)
           </div>
         )}
@@ -332,12 +383,12 @@ export default function OperationsPage() {
           </div>
         )}
 
-        {/* 1. 상단 핵심 요약 카드 (6개 — 항상 표시) */}
+        {/* 1. 오늘 운영 현황 핵심 카드 (6개 — 항상 표시) */}
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(235px, 1fr))",
-            gap: "16px",
+            gridTemplateColumns: "repeat(auto-fit, minmax(225px, 1fr))",
+            gap: "14px",
           }}
         >
           {[
@@ -374,13 +425,14 @@ export default function OperationsPage() {
             },
             {
               key: "revenue",
-              icon: "overview",
+              icon: "coin",
               label: "오늘 결제·입금",
               value: summary ? formatWon(summary.todayRevenue) : "—",
               sub: summary
                 ? "완료 " + summary.todayPaidCount + "건 · 입금 대기 " + summary.pendingDepositCount + "건"
                 : "결제 집계 중",
               accent: "#8c2d45",
+              href: "/admin/operations/billing",
             },
             {
               key: "todo",
@@ -404,7 +456,7 @@ export default function OperationsPage() {
               <>
                 <div
                   className={styles.metricLabel}
-                  style={{ fontSize: "18px", fontWeight: 700, color: "#475467", gap: "8px" }}
+                  style={{ fontSize: "17.5px", fontWeight: 700, color: "#475467", gap: "8px" }}
                 >
                   <OperationsIcon name={card.icon} />
                   <span>{card.label}</span>
@@ -413,7 +465,7 @@ export default function OperationsPage() {
                   style={{
                     display: "block",
                     marginTop: "10px",
-                    fontSize: "36px",
+                    fontSize: "34px",
                     fontWeight: 800,
                     color: card.accent || "#132240",
                     lineHeight: 1.2,
@@ -421,14 +473,14 @@ export default function OperationsPage() {
                 >
                   {card.value}
                 </strong>
-                <div style={{ marginTop: "8px", fontSize: "16px", color: "#52607a", fontWeight: 500 }}>
+                <div style={{ marginTop: "8px", fontSize: "15.5px", color: "#52607a", fontWeight: 500 }}>
                   {card.sub}
                 </div>
               </>
             );
             const cardStyle = {
               display: "block",
-              padding: "22px 24px",
+              padding: "20px 22px",
               borderRadius: "16px",
               backgroundColor: "#ffffff",
               border: "1px solid #dce5f3",
@@ -447,7 +499,178 @@ export default function OperationsPage() {
           })}
         </div>
 
-        {/* 2. 지금 바로 처리할 일 (항상 표시) */}
+        {/* 2. 수익 · API 비용 손익 요약 (오늘 / 이번 달 — 항상 표시) */}
+        <section
+          className={styles.panel}
+          style={{
+            padding: "22px 24px",
+            borderRadius: "18px",
+            backgroundColor: "#ffffff",
+            border: "1.5px solid #cfdcf2",
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "10px",
+              marginBottom: "16px",
+            }}
+          >
+            <div>
+              <h2 style={{ margin: 0, fontSize: "22px", fontWeight: 800, color: "#132240" }}>
+                수익 · AI API 비용 요약 ({data?.currentMonthKst || "이번 달"} 기준)
+              </h2>
+              <p style={{ margin: "4px 0 0", fontSize: "16px", color: "#52607a", fontWeight: 500 }}>
+                순수익 = 결제 완료 입금액(수익) − AI API 추정 총비용
+              </p>
+            </div>
+            <Link
+              href="/admin/operations/billing"
+              style={{
+                padding: "9px 16px",
+                borderRadius: "10px",
+                border: "1px solid #cdd8ec",
+                backgroundColor: "#f7f9fd",
+                color: "#1843ad",
+                fontSize: "16px",
+                fontWeight: 800,
+                textDecoration: "none",
+              }}
+            >
+              결제·매출 상세 및 엑셀 정산 ›
+            </Link>
+          </div>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+              gap: "14px",
+            }}
+          >
+            {/* 오늘 API 총비용 */}
+            <Link
+              href="/admin/operations/logs"
+              style={{
+                display: "block",
+                padding: "20px 22px",
+                borderRadius: "16px",
+                border: "1px solid #fed7aa",
+                backgroundColor: "#fffaf5",
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <div style={{ fontSize: "17px", fontWeight: 800, color: "#9a3412" }}>오늘 API 총비용</div>
+              <div style={{ marginTop: "8px", fontSize: "34px", fontWeight: 800, color: "#c2410c", lineHeight: 1.2 }}>
+                {summary ? "약 " + formatWon(summary.todayApiCost) : "—"}
+              </div>
+              <div style={{ marginTop: "7px", fontSize: "15.5px", color: "#52607a", fontWeight: 600 }}>
+                {summary ? `오늘 AI 신규 생성 ${numberFormat.format(summary.todayApiGenCount)}건` : "집계 중"}
+              </div>
+            </Link>
+
+            {/* 이번 달 누적 API 총비용 */}
+            <Link
+              href="/admin/operations/billing"
+              style={{
+                display: "block",
+                padding: "20px 22px",
+                borderRadius: "16px",
+                border: "1px solid #fed7aa",
+                backgroundColor: "#fffaf5",
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <div style={{ fontSize: "17px", fontWeight: 800, color: "#9a3412" }}>
+                월별 누적 API 총비용 ({data?.currentMonthKst || "이번 달"})
+              </div>
+              <div style={{ marginTop: "8px", fontSize: "34px", fontWeight: 800, color: "#c2410c", lineHeight: 1.2 }}>
+                {summary ? "약 " + formatWon(summary.monthApiCost) : "—"}
+              </div>
+              <div style={{ marginTop: "7px", fontSize: "15.5px", color: "#52607a", fontWeight: 600 }}>
+                {summary ? `이번 달 AI 신규 생성 ${numberFormat.format(summary.monthApiGenCount)}건` : "집계 중"}
+              </div>
+            </Link>
+
+            {/* 오늘 수익 (입금 - API 비용) */}
+            <Link
+              href="/admin/operations/billing"
+              style={{
+                display: "block",
+                padding: "20px 22px",
+                borderRadius: "16px",
+                border: todayNetProfit >= 0 ? "1.5px solid #abefc6" : "1.5px solid #fecaca",
+                backgroundColor: todayNetProfit >= 0 ? "#f4fbf7" : "#fef2f2",
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <div style={{ fontSize: "17px", fontWeight: 800, color: todayNetProfit >= 0 ? "#067647" : "#b42318" }}>
+                오늘 수익 (입금 − API 비용)
+              </div>
+              <div
+                style={{
+                  marginTop: "8px",
+                  fontSize: "34px",
+                  fontWeight: 800,
+                  color: todayNetProfit >= 0 ? "#067647" : "#b42318",
+                  lineHeight: 1.2,
+                }}
+              >
+                {summary ? formatSignedWon(todayNetProfit) : "—"}
+              </div>
+              <div style={{ marginTop: "7px", fontSize: "15px", color: "#475467", fontWeight: 600 }}>
+                {summary
+                  ? `입금 ${formatWon(summary.todayRevenue)} − API ${formatWon(summary.todayApiCost)}`
+                  : "집계 중"}
+              </div>
+            </Link>
+
+            {/* 이번 달 수익 (월별 입금 - 월별 API 비용) */}
+            <Link
+              href="/admin/operations/billing"
+              style={{
+                display: "block",
+                padding: "20px 22px",
+                borderRadius: "16px",
+                border: monthNetProfit >= 0 ? "2px solid #067647" : "2px solid #b42318",
+                backgroundColor: monthNetProfit >= 0 ? "#ecfdf3" : "#fef2f2",
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <div style={{ fontSize: "17px", fontWeight: 800, color: monthNetProfit >= 0 ? "#067647" : "#b42318" }}>
+                월별 수익 ({data?.currentMonthKst || "이번 달"} 순수익)
+              </div>
+              <div
+                style={{
+                  marginTop: "8px",
+                  fontSize: "34px",
+                  fontWeight: 800,
+                  color: monthNetProfit >= 0 ? "#067647" : "#b42318",
+                  lineHeight: 1.2,
+                }}
+              >
+                {summary ? formatSignedWon(monthNetProfit) : "—"}
+              </div>
+              <div style={{ marginTop: "7px", fontSize: "15px", color: "#344054", fontWeight: 600 }}>
+                {summary
+                  ? `입금 ${formatWon(summary.monthRevenue)} − API ${formatWon(summary.monthApiCost)}` +
+                    (summary.monthMarginPercent !== null && summary.monthMarginPercent !== undefined
+                      ? ` · 수익률 ${summary.monthMarginPercent}%`
+                      : "")
+                  : "집계 중"}
+              </div>
+            </Link>
+          </div>
+        </section>
+
+        {/* 3. 지금 바로 처리할 일 (항상 표시) */}
         <section
           className={styles.panel}
           style={{
@@ -471,8 +694,8 @@ export default function OperationsPage() {
               {
                 label: "입금 확인 대기",
                 count: pendingCounts.deposit,
-                href: "#recent-payments",
-                cta: "결제 펼치기",
+                href: "/admin/operations/billing?status=pending",
+                cta: "입금 승인 이동",
                 highlight: pendingCounts.deposit > 0,
               },
               {
@@ -507,16 +730,6 @@ export default function OperationsPage() {
               <Link
                 key={item.label}
                 href={item.href}
-                onClick={(e) => {
-                  if (item.href === "#recent-payments") {
-                    e.preventDefault();
-                    setPaymentFilter("pending");
-                    setOpenSections((prev) => ({ ...prev, payments: true }));
-                    window.setTimeout(() => {
-                      document.getElementById("recent-payments")?.scrollIntoView({ behavior: "smooth" });
-                    }, 60);
-                  }
-                }}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -550,11 +763,127 @@ export default function OperationsPage() {
           </div>
         </section>
 
-        {/* 3. 접이식 리스트 1: 일별 운영 추이 그래프 */}
+        {/* 4. 접이식 리스트 1: 월별 수익 · API 비용 손익표 (최근 12개월) */}
+        <CollapsibleSection
+          id="monthly-profit"
+          title="월별 수익 · API 비용 손익표 (최근 12개월)"
+          description="매월 입금액(수익)에서 AI API 누적 총비용을 뺀 월별 순수익을 한눈에 비교합니다."
+          badges={[
+            {
+              text: `이번 달 순수익 ${formatSignedWon(monthNetProfit)}`,
+              tone: monthNetProfit >= 0 ? "green" : "danger",
+            },
+            { text: `이번 달 API 약 ${formatWon(summary?.monthApiCost || 0)}`, tone: "warn" },
+          ]}
+          open={openSections.monthly}
+          onToggle={() => toggleSection("monthly")}
+        >
+          <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px", marginBottom: "14px", flexWrap: "wrap" }}>
+            <a
+              href="/api/admin/billing?download=monthly_csv"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                padding: "10px 18px",
+                borderRadius: "10px",
+                backgroundColor: "#067647",
+                color: "#ffffff",
+                fontSize: "16.5px",
+                fontWeight: 800,
+                textDecoration: "none",
+              }}
+            >
+              월별 손익 엑셀 (.csv)
+            </a>
+            <Link
+              href="/admin/operations/billing"
+              className={styles.button}
+              style={{ fontSize: "16.5px", padding: "10px 18px" }}
+            >
+              결제 · 매출 관리로 이동 ›
+            </Link>
+          </div>
+
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "18px" }}>
+              <thead>
+                <tr style={{ borderBottom: "2px solid #e2e8f4", textAlign: "left", color: "#52607a" }}>
+                  <th style={{ padding: "13px 10px" }}>월 (YYYY-MM)</th>
+                  <th style={{ padding: "13px 10px", textAlign: "right" }}>결제 완료</th>
+                  <th style={{ padding: "13px 10px", textAlign: "right" }}>월별 입금액(수익)</th>
+                  <th style={{ padding: "13px 10px", textAlign: "right" }}>AI 생성</th>
+                  <th style={{ padding: "13px 10px", textAlign: "right" }}>월별 API 비용</th>
+                  <th style={{ padding: "13px 10px", textAlign: "right" }}>월별 순수익 (입금−비용)</th>
+                  <th style={{ padding: "13px 10px", textAlign: "right" }}>수익률</th>
+                </tr>
+              </thead>
+              <tbody>
+                {monthlyFinance.map((m) => {
+                  const isCurrent = m.month === data?.currentMonthKst;
+                  return (
+                    <tr
+                      key={m.month}
+                      style={{
+                        borderBottom: "1px solid #f0f3f8",
+                        backgroundColor: isCurrent ? "#f4f8ff" : "transparent",
+                      }}
+                    >
+                      <td style={{ padding: "14px 10px", fontWeight: 800, whiteSpace: "nowrap" }}>
+                        {m.month}
+                        {isCurrent && (
+                          <span
+                            style={{
+                              marginLeft: "8px",
+                              padding: "2px 8px",
+                              borderRadius: "999px",
+                              backgroundColor: "#2158dc",
+                              color: "#ffffff",
+                              fontSize: "13px",
+                              fontWeight: 800,
+                            }}
+                          >
+                            이번 달
+                          </span>
+                        )}
+                      </td>
+                      <td style={{ padding: "14px 10px", textAlign: "right", color: "#475467" }}>
+                        {numberFormat.format(m.paidCount)}건
+                      </td>
+                      <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 800, color: "#132240" }}>
+                        {formatWon(m.revenue)}
+                      </td>
+                      <td style={{ padding: "14px 10px", textAlign: "right", color: "#475467" }}>
+                        {numberFormat.format(m.apiGenCount)}건
+                      </td>
+                      <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 800, color: "#c2410c" }}>
+                        약 {formatWon(m.apiCost)}
+                      </td>
+                      <td
+                        style={{
+                          padding: "14px 10px",
+                          textAlign: "right",
+                          fontWeight: 800,
+                          color: m.netProfit >= 0 ? "#067647" : "#b42318",
+                        }}
+                      >
+                        {formatSignedWon(m.netProfit)}
+                      </td>
+                      <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 700, color: "#475467" }}>
+                        {m.marginPercent !== null && m.marginPercent !== undefined ? `${m.marginPercent}%` : "-"}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </CollapsibleSection>
+
+        {/* 5. 접이식 리스트 2: 일별 운영 추이 그래프 */}
         <CollapsibleSection
           id="daily-trend"
           title="일별 운영 추이 그래프"
-          description="최근 7일 · 30일 · 90일 방문자 수(실측 로그 통일) · 운세 풀이 · 결제 금액 변화"
+          description="최근 7일 · 30일 · 90일 방문자 수 · 운세 풀이 · 입금액 · API 비용 · 순수익 변화"
           badges={[{ text: `최근 ${days}일`, tone: "blue" }]}
           open={openSections.trend}
           onToggle={() => toggleSection("trend")}
@@ -628,11 +957,11 @@ export default function OperationsPage() {
           )}
         </CollapsibleSection>
 
-        {/* 4. 접이식 리스트 2: 최근 입금·결제 내역 */}
+        {/* 6. 접이식 리스트 3: 최근 입금·결제 내역 */}
         <CollapsibleSection
           id="recent-payments"
-          title="최근 입금 · 결제 내역"
-          description="부적 주문과 쿠폰 충전 내역을 최신순으로 확인합니다."
+          title="최근 입금 · 결제 내역 (요약)"
+          description="부적 주문과 쿠폰 충전 내역을 최신순으로 확인합니다. 입금 승인·취소는 결제·매출 관리에서 처리합니다."
           badges={[
             { text: `전체 ${(data?.recentPayments || []).length}건`, tone: "muted" },
             ...(pendingCounts.deposit > 0
@@ -642,29 +971,38 @@ export default function OperationsPage() {
           open={openSections.payments}
           onToggle={() => toggleSection("payments")}
         >
-          <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "18px" }}>
-            {PAYMENT_FILTERS.map((f) => {
-              const active = paymentFilter === f.key;
-              return (
-                <button
-                  key={f.key}
-                  type="button"
-                  onClick={() => setPaymentFilter(f.key)}
-                  style={{
-                    padding: "10px 18px",
-                    borderRadius: "10px",
-                    border: active ? "1px solid #245bc3" : "1px solid #d5dfef",
-                    backgroundColor: active ? "#245bc3" : "#ffffff",
-                    color: active ? "#ffffff" : "#344054",
-                    fontSize: "17px",
-                    fontWeight: 700,
-                    cursor: "pointer",
-                  }}
-                >
-                  {f.label}
-                </button>
-              );
-            })}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "10px", flexWrap: "wrap", marginBottom: "18px" }}>
+            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
+              {PAYMENT_FILTERS.map((f) => {
+                const active = paymentFilter === f.key;
+                return (
+                  <button
+                    key={f.key}
+                    type="button"
+                    onClick={() => setPaymentFilter(f.key)}
+                    style={{
+                      padding: "10px 18px",
+                      borderRadius: "10px",
+                      border: active ? "1px solid #245bc3" : "1px solid #d5dfef",
+                      backgroundColor: active ? "#245bc3" : "#ffffff",
+                      color: active ? "#ffffff" : "#344054",
+                      fontSize: "17px",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                );
+              })}
+            </div>
+            <Link
+              href="/admin/operations/billing"
+              className={styles.button}
+              style={{ fontSize: "16.5px", padding: "10px 18px" }}
+            >
+              입금 승인·취소 관리로 이동 ›
+            </Link>
           </div>
 
           {filteredPayments.length > 0 ? (
@@ -761,7 +1099,7 @@ export default function OperationsPage() {
           )}
         </CollapsibleSection>
 
-        {/* 5. 접이식 리스트 3: 최근 접속·활동 회원 */}
+        {/* 7. 접이식 리스트 4: 최근 접속·활동 회원 */}
         <CollapsibleSection
           id="recent-visitors"
           title="최근 접속 · 활동 회원"

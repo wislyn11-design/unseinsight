@@ -1,11 +1,17 @@
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/app/lib/supabase/server";
+import {
+  classifyAiService,
+  computeFinanceLedger,
+  formatPaymentMethod,
+  getTodayKst,
+  normalizeOrderStatus,
+  toKstDate,
+} from "@/app/lib/logging/finance-metrics";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
-
-const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 async function requireAdmin() {
   const supabase = await createClient();
@@ -36,66 +42,6 @@ async function requireAdmin() {
   return { supabase, user, error: null };
 }
 
-function toKstDate(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (!Number.isFinite(d.getTime())) return "";
-  return new Date(d.getTime() + KST_OFFSET_MS).toISOString().slice(0, 10);
-}
-
-function getTodayKst() {
-  return toKstDate(new Date().toISOString());
-}
-
-function classifyService(periodKey, interpretationType) {
-  const pk = String(periodKey || "").trim();
-  const type = String(interpretationType || "").trim();
-  if (pk.startsWith("wealth")) return "재물운";
-  if (pk.startsWith("career")) return "직업운";
-  if (pk.startsWith("yearly:tojeong")) return "토정비결";
-  if (pk.includes("children")) return "자녀운";
-  if (pk.startsWith("today") || pk.startsWith("daily") || type === "daily") return "오늘의 운세";
-  if (pk.includes("compat")) return "궁합";
-  return "사주총평";
-}
-
-function normalizeOrderStatus(rawStatus) {
-  const s = String(rawStatus || "").trim().toLowerCase();
-  if (["paid", "completed", "confirmed", "done", "success", "active", "issued", "delivered"].includes(s)) {
-    return "paid";
-  }
-  if (["pending", "waiting", "unpaid", "ready", "requested", "deposit_waiting"].includes(s)) {
-    return "pending";
-  }
-  if (["cancelled", "canceled", "refunded", "failed", "expired"].includes(s)) {
-    return "cancelled";
-  }
-  return s || "pending";
-}
-
-function formatPaymentMethod(method, provider) {
-  const m = String(method || "").trim().toLowerCase();
-  const p = String(provider || "").trim();
-  const map = {
-    bank: "무통장 입금",
-    bank_transfer: "무통장 입금",
-    transfer: "계좌이체",
-    virtual_account: "가상계좌",
-    vbank: "가상계좌",
-    card: "신용/체크카드",
-    kakaopay: "카카오페이",
-    naverpay: "네이버페이",
-    tosspay: "토스페이",
-    coupon: "쿠폰 결제",
-    mixed: "쿠폰+현금",
-  };
-  const label = map[m] || (method ? String(method) : "");
-  if (label && p && !label.toLowerCase().includes(p.toLowerCase())) {
-    return label + " (" + p + ")";
-  }
-  return label || p || "일반 결제";
-}
-
 async function safeQuery(fn, fallback = []) {
   try {
     const res = await fn();
@@ -123,14 +69,15 @@ export async function GET(request) {
       : supabase;
 
     const todayKst = getTodayKst();
-    const sinceIso = new Date(Date.now() - Math.max(days, 30) * 24 * 60 * 60 * 1000).toISOString();
+    const logSinceIso = new Date(Date.now() - Math.max(days, 30) * 24 * 60 * 60 * 1000).toISOString();
+    const yearSinceIso = new Date(Date.now() - 370 * 24 * 60 * 60 * 1000).toISOString();
 
     const fetchServiceLogs = async () => {
       const run = (client) =>
         client
           .from("service_logs")
           .select("created_at, category, severity, user_id, ip_address, session_id")
-          .gte("created_at", sinceIso)
+          .gte("created_at", logSinceIso)
           .order("created_at", { ascending: false })
           .limit(10000);
 
@@ -147,6 +94,7 @@ export async function GET(request) {
       memberRows,
       memberSummaryRows,
       readingsRows,
+      compatRows,
       profileRows,
       talismanOrders,
       couponTxs,
@@ -162,9 +110,19 @@ export async function GET(request) {
         () =>
           db
             .from("saju_interpretations")
-            .select("id, user_id, interpretation_type, period_key, created_at")
+            .select("id, user_id, interpretation_type, period_key, model_name, created_at")
             .eq("generation_status", "completed")
-            .gte("created_at", sinceIso)
+            .gte("created_at", yearSinceIso)
+            .order("created_at", { ascending: false })
+            .limit(12000),
+        [],
+      ),
+      safeQuery(
+        () =>
+          db
+            .from("fortune_compatibility_readings")
+            .select("id, user_id, created_at")
+            .gte("created_at", yearSinceIso)
             .order("created_at", { ascending: false })
             .limit(4000),
         [],
@@ -177,8 +135,9 @@ export async function GET(request) {
             .select(
               "id, user_id, product_code, product_name, total_amount, coupon_used, cash_amount, payment_method, status, pg_provider, created_at, paid_at",
             )
+            .gte("created_at", yearSinceIso)
             .order("created_at", { ascending: false })
-            .limit(150),
+            .limit(2000),
         [],
       ),
       safeQuery(
@@ -188,8 +147,9 @@ export async function GET(request) {
             .select(
               "id, user_id, tx_type, paid_delta, bonus_delta, service_code, description, pg_provider, created_at",
             )
+            .gte("created_at", yearSinceIso)
             .order("created_at", { ascending: false })
-            .limit(150),
+            .limit(2000),
         [],
       ),
       safeQuery(
@@ -228,8 +188,17 @@ export async function GET(request) {
       : memberSummaryRows;
     const pendingWithdrawals = Number(memberSummaryRow?.pending_withdrawal_count || 0);
 
+    // 오늘·월별 입금·API 비용·순수익 통합 집계
+    const ledger = computeFinanceLedger({
+      talismanOrders,
+      couponTxs,
+      aiReadings: readingsRows,
+      compatReadings: compatRows,
+      monthsCount: 12,
+    });
+
     // service_logs 실측 집계 (로그 정보 화면과 100% 동일한 방문자 계산 기준)
-    const dailyLogVisitors = new Map(); // day -> Set(userKey)
+    const dailyLogVisitors = new Map();
     const todayMemberSet = new Set();
     const todayGuestSet = new Set();
     let todaySecurityAlerts = 0;
@@ -337,7 +306,7 @@ export async function GET(request) {
       }
       const uid = r.user_id;
       if (!uid) continue;
-      const svc = classifyService(r.period_key, r.interpretation_type);
+      const svc = classifyAiService(r.period_key, r.interpretation_type);
       const cur = userActivityMap.get(uid) || {
         lastActiveAt: "",
         todayServices: new Set(),
@@ -359,36 +328,15 @@ export async function GET(request) {
     }
 
     const payments = [];
-    const dailyRevenueMap = new Map();
-    let pendingDepositCount = 0;
-    let todayRevenue = 0;
-    let todayPaidCount = 0;
-
     for (const o of Array.isArray(talismanOrders) ? talismanOrders : []) {
       const normStatus = normalizeOrderStatus(o.status);
       const amount = Number(o.total_amount ?? o.cash_amount ?? 0) || 0;
       const cashAmount = Number(o.cash_amount ?? amount) || 0;
       const couponUsed = Number(o.coupon_used ?? 0) || 0;
-      const eventAt = o.paid_at || o.created_at || "";
-      const eventDay = toKstDate(eventAt);
-
-      if (normStatus === "pending") {
-        pendingDepositCount += 1;
-      }
-      if (normStatus === "paid") {
-        const revAmount = cashAmount > 0 ? cashAmount : amount;
-        if (eventDay) {
-          dailyRevenueMap.set(eventDay, (dailyRevenueMap.get(eventDay) || 0) + revAmount);
-        }
-        if (eventDay === todayKst) {
-          todayRevenue += revAmount;
-          todayPaidCount += 1;
-        }
-      }
-
       const { displayName, email } = resolveUserLabel(o.user_id);
       payments.push({
         id: "order-" + o.id,
+        rawId: String(o.id),
         source: "부적·상품",
         userId: o.user_id || "",
         customerName: displayName,
@@ -409,23 +357,13 @@ export async function GET(request) {
       const paidDelta = Number(tx.paid_delta ?? 0) || 0;
       const txType = String(tx.tx_type || "").toLowerCase();
       const isCharge =
-        paidDelta > 0 &&
-        !txType.includes("refund") &&
-        !txType.includes("cancel");
+        paidDelta > 0 && !txType.includes("refund") && !txType.includes("cancel");
       if (!isCharge) continue;
-
-      const eventDay = toKstDate(tx.created_at);
-      if (eventDay) {
-        dailyRevenueMap.set(eventDay, (dailyRevenueMap.get(eventDay) || 0) + paidDelta);
-      }
-      if (eventDay === todayKst) {
-        todayRevenue += paidDelta;
-        todayPaidCount += 1;
-      }
 
       const { displayName, email } = resolveUserLabel(tx.user_id);
       payments.push({
         id: "tx-" + tx.id,
+        rawId: String(tx.id),
         source: "쿠폰 충전",
         userId: tx.user_id || "",
         customerName: displayName,
@@ -508,13 +446,17 @@ export async function GET(request) {
       const rpcViews = Number(row.fortune_views) || 0;
       const dbViews = dailyReadingsMap.get(day) || 0;
       const useLogForDay = hasServiceLogs && earliestLogDay && day >= earliestLogDay;
+      const dayRev = ledger.dailyRevenueMap.get(day) || 0;
+      const dayApiCost = ledger.dailyApiCostMap.get(day) || 0;
       return {
         day,
         visitors: useLogForDay ? dailyLogVisitors.get(day)?.size || 0 : Number(row.visitors) || 0,
         signups: Number(row.signups) || 0,
         fortune_views: Math.max(rpcViews, dbViews),
         pending: Number(row.pending) || 0,
-        revenue: dailyRevenueMap.get(day) || 0,
+        revenue: dayRev,
+        api_cost: dayApiCost,
+        net_profit: dayRev - dayApiCost,
       };
     });
 
@@ -544,6 +486,7 @@ export async function GET(request) {
         usedServiceRole,
         visitorSource: hasServiceLogs ? "service_logs" : "legacy",
         todayKst,
+        currentMonthKst: ledger.currentMonthKst,
         days,
         summary: {
           visitors: todayVisitors,
@@ -552,15 +495,26 @@ export async function GET(request) {
           signups: todaySignups,
           fortuneViews: todayFortuneViews,
           consultPending,
-          todayRevenue,
-          todayPaidCount,
-          pendingDepositCount,
+          todayRevenue: ledger.todayRevenue,
+          todayPaidCount: ledger.todayPaidCount,
+          todayApiCost: ledger.todayApiCost,
+          todayApiGenCount: ledger.todayApiGenCount,
+          todayNetProfit: ledger.todayNetProfit,
+          monthRevenue: ledger.monthRevenue,
+          monthPaidCount: ledger.monthPaidCount,
+          monthApiCost: ledger.monthApiCost,
+          monthApiGenCount: ledger.monthApiGenCount,
+          monthNetProfit: ledger.monthNetProfit,
+          monthMarginPercent: ledger.monthMarginPercent,
+          pendingDepositCount: ledger.pendingDepositCount,
+          pendingDepositAmount: ledger.pendingDepositAmount,
           pendingTalismanWork,
           pendingPrescriptions,
           pendingWithdrawals,
           securityAlertsToday: todaySecurityAlerts,
         },
         series,
+        monthlyFinance: ledger.monthlyFinance,
         recentPayments: payments.slice(0, 30),
         recentVisitors: recentVisitors.slice(0, 20),
       },
