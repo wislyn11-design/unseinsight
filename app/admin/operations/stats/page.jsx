@@ -129,9 +129,12 @@ export default function AdminServiceStatsPage() {
     <OperationsShell section="stats" subSection="ai" title="서비스 통계 · AI 풀이" access={access}>
       <div
         style={{
+          width: "100%",
           maxWidth: "1460px",
-          margin: "0 auto",
-          padding: "4px 6px 64px",
+          minWidth: 0,
+          margin: 0,
+          padding: "4px 0 64px",
+          boxSizing: "border-box",
           color: "#132240",
           fontFamily: "'Pretendard Variable', Pretendard, 'Noto Sans KR', sans-serif",
           display: "flex",

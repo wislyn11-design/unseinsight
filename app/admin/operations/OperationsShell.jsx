@@ -550,10 +550,23 @@ export default function OperationsShell({ section, subSection = "", title, acces
         <span className={styles.resizerGrip} aria-hidden="true" />
       </div>
 
-      <main className={styles.main}>
-        <header className={styles.heading}><h1>{title}</h1></header>
+      <main
+        className={styles.main}
+        style={{ minWidth: 0, scrollbarGutter: "stable" }}
+      >
+        <header
+          className={styles.heading}
+          style={{ width: "100%", maxWidth: "1460px", boxSizing: "border-box" }}
+        >
+          <h1>{title}</h1>
+        </header>
         {access.status === "ready" ? (
-          children
+          <div
+            data-admin-width-lock="1460"
+            style={{ width: "100%", maxWidth: "1460px", minWidth: 0, boxSizing: "border-box" }}
+          >
+            {children}
+          </div>
         ) : (
           <p role="status" className={styles.panel}>{accessMessages[access.status]}</p>
         )}

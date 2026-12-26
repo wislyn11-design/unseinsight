@@ -356,6 +356,10 @@ export async function GET(request) {
           serviceBreakdown: new Map(),
           firstSeen: row.created_at,
           lastSeen: row.created_at,
+          lastEvent: row.event || "",
+          lastEventMeta: row.meta || {},
+          lastLeaveAt: row.event === "page_leave" ? row.created_at : null,
+          lastLeaveReason: row.event === "page_leave" ? String(row.meta?.reason || "") : "",
         });
       }
       const u = userMap.get(userKey);
@@ -365,7 +369,15 @@ export async function GET(request) {
       }
       if (row.user_email && !u.userEmail) u.userEmail = row.user_email;
       if (row.created_at && row.created_at < u.firstSeen) u.firstSeen = row.created_at;
-      if (row.created_at && row.created_at > u.lastSeen) u.lastSeen = row.created_at;
+      if (row.created_at && row.created_at > u.lastSeen) {
+        u.lastSeen = row.created_at;
+        u.lastEvent = row.event || "";
+        u.lastEventMeta = row.meta || {};
+      }
+      if (row.event === "page_leave" && row.created_at && (!u.lastLeaveAt || row.created_at > u.lastLeaveAt)) {
+        u.lastLeaveAt = row.created_at;
+        u.lastLeaveReason = String(row.meta?.reason || "");
+      }
 
       if (!u.serviceBreakdown.has(svcName)) {
         u.serviceBreakdown.set(svcName, { service: svcName, views: 0, dwellMs: 0 });
@@ -430,6 +442,24 @@ export async function GET(request) {
         totalVisitorApiCostKrw += estimatedApiCostKrw;
         totalVisitorApiGenerations += apiGenerationCount;
 
+        const idleCutoffMs = 30 * 60 * 1000;
+        const lastSeenMs = new Date(u.lastSeen).getTime();
+        const isIdleExpired = Number.isFinite(lastSeenMs) && Date.now() - lastSeenMs >= idleCutoffMs;
+        let sessionStatus = "active";
+        let leftAt = null;
+        let leaveReason = "현재 접속 중";
+
+        if (u.lastEvent === "page_leave") {
+          sessionStatus = "ended";
+          leftAt = u.lastSeen;
+          leaveReason =
+            u.lastLeaveReason === "idle_timeout" ? "30분 미활동 종료" : "이탈 종료";
+        } else if (isIdleExpired) {
+          sessionStatus = "ended";
+          leftAt = u.lastLeaveAt || u.lastSeen;
+          leaveReason = "30분 미활동 종료";
+        }
+
         return {
           userKey: u.userKey,
           userId: u.userId,
@@ -448,6 +478,10 @@ export async function GET(request) {
           apiBreakdown,
           firstSeen: u.firstSeen,
           lastSeen: u.lastSeen,
+          enteredAt: u.firstSeen,
+          leftAt,
+          sessionStatus,
+          leaveReason,
         };
       })
       .sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0))

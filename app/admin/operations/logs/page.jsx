@@ -124,6 +124,7 @@ export default function AdminServiceLogsPage() {
   const [searchInput, setSearchInput] = useState("");
   const [queryText, setQueryText] = useState("");
   const [livePage, setLivePage] = useState(0);
+  const [visitorTypeFilter, setVisitorTypeFilter] = useState("all");
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -134,16 +135,12 @@ export default function AdminServiceLogsPage() {
   const [archiveRetentionDays, setArchiveRetentionDays] = useState("90");
   const [archiveNotice, setArchiveNotice] = useState("");
 
-  // 모든 리스트 기본 접힘 — 한 화면에서 요약·건수 확인 후 필요한 항목만 펼침
-  // 순 방문자 수 박스 클릭 시 펼쳐지는 방문자별 상세 패널
-  const [visitorDetailOpen, setVisitorDetailOpen] = useState(false);
-  const [visitorTypeFilter, setVisitorTypeFilter] = useState("all"); // all | member | guest
-
+  // 1번 순 방문자 상세 내역 포함 6개 섹션 모두 접기/펼치기 가능 (기본 접힘)
   const [openSections, setOpenSections] = useState({
+    visitors: false,
     live: false,
     services: false,
     transitions: false,
-    users: false,
     security: false,
     archives: false,
   });
@@ -154,12 +151,24 @@ export default function AdminServiceLogsPage() {
 
   const setAllSections = (nextOpen) => {
     setOpenSections({
+      visitors: nextOpen,
       live: nextOpen,
       services: nextOpen,
       transitions: nextOpen,
-      users: nextOpen,
       security: nextOpen,
       archives: nextOpen,
+    });
+  };
+
+  const handleToggleVisitorsCard = () => {
+    setOpenSections((prev) => {
+      const next = !prev.visitors;
+      if (next) {
+        window.setTimeout(() => {
+          document.getElementById("section-visitors")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }, 60);
+      }
+      return { ...prev, visitors: next };
     });
   };
 
@@ -289,9 +298,18 @@ export default function AdminServiceLogsPage() {
     setLivePage(0);
     setOpenSections((prev) => ({ ...prev, live: true }));
     window.setTimeout(() => {
-      document.getElementById("section-live-logs")?.scrollIntoView({ behavior: "smooth" });
+      document.getElementById("section-live-logs")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 80);
   };
+
+  const allVisitors = data?.visitorDetails || [];
+  const filteredVisitors = allVisitors.filter((v) => {
+    if (visitorTypeFilter === "member") return v.isMember;
+    if (visitorTypeFilter === "guest") return !v.isMember;
+    return true;
+  });
+  const totalApiCost = data?.summary?.totalVisitorApiCostKrw || 0;
+  const totalApiGens = data?.summary?.totalVisitorApiGenerations || 0;
 
   const allLogs = data?.recentLogs || [];
   const totalLivePages = Math.max(1, Math.ceil(allLogs.length / LIVE_PAGE_SIZE));
@@ -306,9 +324,12 @@ export default function AdminServiceLogsPage() {
     <OperationsShell section="stats" subSection="logs" title="서비스 통계 · 로그 정보" access={access}>
       <div
         style={{
+          width: "100%",
           maxWidth: "1460px",
-          margin: "0 auto",
-          padding: "4px 6px 64px",
+          minWidth: 0,
+          margin: 0,
+          padding: "4px 0 64px",
+          boxSizing: "border-box",
           color: "#132240",
           fontFamily: "'Pretendard Variable', Pretendard, 'Noto Sans KR', sans-serif",
           display: "flex",
@@ -319,6 +340,8 @@ export default function AdminServiceLogsPage() {
         {/* 상단 안내 + 기간 직접 검색 바 */}
         <section
           style={{
+            width: "100%",
+            boxSizing: "border-box",
             padding: "20px 24px",
             borderRadius: "18px",
             border: "1px solid #dce5f3",
@@ -344,7 +367,7 @@ export default function AdminServiceLogsPage() {
                   ? `${appliedStartDate} (당일)`
                   : `${appliedStartDate} ~ ${appliedEndDate}`}
               </strong>{" "}
-              · 운영 현황 방문자 수와 동일한 실측 로그 기준입니다.
+              · 30분 미활동 시 활동 세션이 자동 종료되어 나간 시간이 기록됩니다.
             </p>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               <button
@@ -399,7 +422,6 @@ export default function AdminServiceLogsPage() {
             </div>
           </div>
 
-          {/* 기간 단축 버튼 + 시작일~종료일 직접 지정 */}
           <div
             style={{
               display: "flex",
@@ -567,29 +589,29 @@ export default function AdminServiceLogsPage() {
           </div>
         )}
 
-        {/* 핵심 요약 카드 4개 — 1번 순 방문자 수 박스 클릭 시 방문자별 상세 패널 열림 */}
+        {/* 핵심 요약 카드 4개 — 1번 순 방문자 수 박스 클릭 시 바로 아래 1번 리스트 접기/펼치기 */}
         {data?.summary && (
           <div
             style={{
               display: "grid",
               gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
               gap: "16px",
+              width: "100%",
             }}
           >
-            {/* 1번 카드: 클릭 가능한 순 방문자 수 박스 */}
             <button
               type="button"
-              aria-expanded={visitorDetailOpen}
-              onClick={() => setVisitorDetailOpen((prev) => !prev)}
+              aria-expanded={openSections.visitors}
+              onClick={handleToggleVisitorsCard}
               style={{
                 textAlign: "left",
                 padding: "22px 24px",
                 borderRadius: "18px",
-                border: visitorDetailOpen ? "2.5px solid #1843ad" : "2px solid #2158dc",
-                backgroundColor: visitorDetailOpen ? "#e8f0ff" : "#f4f8ff",
-                boxShadow: visitorDetailOpen
-                  ? "0 10px 24px rgba(33, 88, 220, 0.18)"
-                  : "0 4px 12px rgba(33, 88, 220, 0.10)",
+                border: openSections.visitors ? "2.5px solid #1843ad" : "2px solid #2158dc",
+                backgroundColor: openSections.visitors ? "#e8f0ff" : "#f4f8ff",
+                boxShadow: openSections.visitors
+                  ? "0 10px 24px rgba(33, 88, 220, 0.16)"
+                  : "0 4px 12px rgba(33, 88, 220, 0.08)",
                 cursor: "pointer",
                 transition: "all 0.16s ease",
               }}
@@ -617,7 +639,7 @@ export default function AdminServiceLogsPage() {
                     whiteSpace: "nowrap",
                   }}
                 >
-                  {visitorDetailOpen ? "상세 닫기 ▴" : "상세 보기 ▾"}
+                  {openSections.visitors ? "1번 접기 ▴" : "1번 펼치기 ▾"}
                 </span>
               </div>
               <div style={{ marginTop: "8px", fontSize: "38px", fontWeight: 800, color: "#2158dc", lineHeight: 1.15 }}>
@@ -627,7 +649,7 @@ export default function AdminServiceLogsPage() {
                 로그인 회원 {data.summary.loggedInVisitors}명 · 비회원 {data.summary.guestVisitors}명
               </div>
               <div style={{ marginTop: "6px", fontSize: "14.5px", color: "#1843ad", fontWeight: 700 }}>
-                클릭하여 IP · 서비스별 체류 · API 비용 확인
+                클릭하여 IP · 접속/나간 시간 · API 비용 보기
               </div>
             </button>
 
@@ -674,147 +696,126 @@ export default function AdminServiceLogsPage() {
           </div>
         )}
 
-        {/* ==================== 순 방문자 상세 패널 (박스 클릭 시 열림) ==================== */}
-        {data && visitorDetailOpen && (() => {
-          const allVisitors = data.visitorDetails || [];
-          const filteredVisitors = allVisitors.filter((v) => {
-            if (visitorTypeFilter === "member") return v.isMember;
-            if (visitorTypeFilter === "guest") return !v.isMember;
-            return true;
-          });
-          const totalApiCost = data.summary?.totalVisitorApiCostKrw || 0;
-          const totalApiGens = data.summary?.totalVisitorApiGenerations || 0;
-
-          return (
-            <section
-              id="visitor-detail-panel"
-              aria-label="순 방문자별 상세 내역"
+        {/* ==================== 1번 접이식 섹션: 순 방문자 상세 내역 ==================== */}
+        {data && (
+          <CollapsibleSection
+            id="section-visitors"
+            title="1. 순 방문자 상세 내역 (접속 IP · 접속/나간 시간 · 서비스별 체류 · API 비용)"
+            description="방문자 순번별 접속 IP, 접속·나간 시간, 이용한 서비스별 체류시간과 회원별 추정 AI API 비용을 확인합니다."
+            badges={[
+              { text: `총 ${allVisitors.length}명`, tone: "blue" },
+              {
+                text: `추정 API 비용 합계 약 ${totalApiCost.toLocaleString("ko-KR")}원 (${totalApiGens}건)`,
+                tone: totalApiCost > 0 ? "warn" : "muted",
+              },
+            ]}
+            open={openSections.visitors}
+            onToggle={() => toggleSection("visitors")}
+          >
+            <div
               style={{
-                borderRadius: "20px",
-                border: "2px solid #2158dc",
-                backgroundColor: "#ffffff",
-                boxShadow: "0 12px 30px rgba(33, 88, 220, 0.12)",
-                overflow: "hidden",
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "10px",
+                marginBottom: "16px",
               }}
             >
-              <div
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  gap: "12px 16px",
-                  padding: "20px 24px",
-                  backgroundColor: "#f0f5ff",
-                  borderBottom: "1px solid #d4e2fc",
-                }}
-              >
-                <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
-                    <h2 style={{ margin: 0, fontSize: "23px", fontWeight: 800, color: "#102650" }}>
-                      순 방문자 {allVisitors.length}명 상세 내역
-                    </h2>
-                    <span
+              <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                {[
+                  { key: "all", label: `전체 (${allVisitors.length})` },
+                  { key: "member", label: `회원 (${allVisitors.filter((v) => v.isMember).length})` },
+                  { key: "guest", label: `비회원 (${allVisitors.filter((v) => !v.isMember).length})` },
+                ].map((f) => {
+                  const active = visitorTypeFilter === f.key;
+                  return (
+                    <button
+                      key={f.key}
+                      type="button"
+                      onClick={() => setVisitorTypeFilter(f.key)}
                       style={{
-                        padding: "5px 13px",
-                        borderRadius: "999px",
-                        backgroundColor: "#ffffff",
-                        border: "1px solid #c3d6fa",
-                        color: "#8c2d45",
-                        fontSize: "16px",
+                        padding: "10px 16px",
+                        borderRadius: "10px",
+                        border: active ? "1.5px solid #2158dc" : "1px solid #cdd8ec",
+                        backgroundColor: active ? "#2158dc" : "#ffffff",
+                        color: active ? "#ffffff" : "#2b3b5c",
+                        fontSize: "16.5px",
                         fontWeight: 800,
+                        cursor: "pointer",
                       }}
                     >
-                      접속 회원 추정 API 비용 합계: 약 {totalApiCost.toLocaleString("ko-KR")}원 ({totalApiGens}건 생성)
-                    </span>
-                  </div>
-                  <p style={{ margin: "6px 0 0", fontSize: "16.5px", color: "#475467", fontWeight: 500 }}>
-                    각 방문자의 접속 IP, 회원 이름, 본 서비스별 머무른 시간과 기간 내 추정 AI API 비용을 한눈에 확인합니다.
-                  </p>
-                </div>
-
-                <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
-                  {[
-                    { key: "all", label: `전체 (${allVisitors.length})` },
-                    { key: "member", label: `회원 (${allVisitors.filter((v) => v.isMember).length})` },
-                    { key: "guest", label: `비회원 (${allVisitors.filter((v) => !v.isMember).length})` },
-                  ].map((f) => {
-                    const active = visitorTypeFilter === f.key;
-                    return (
-                      <button
-                        key={f.key}
-                        type="button"
-                        onClick={() => setVisitorTypeFilter(f.key)}
-                        style={{
-                          padding: "9px 15px",
-                          borderRadius: "10px",
-                          border: active ? "1.5px solid #2158dc" : "1px solid #cdd8ec",
-                          backgroundColor: active ? "#2158dc" : "#ffffff",
-                          color: active ? "#ffffff" : "#2b3b5c",
-                          fontSize: "16px",
-                          fontWeight: 800,
-                          cursor: "pointer",
-                        }}
-                      >
-                        {f.label}
-                      </button>
-                    );
-                  })}
-                  <button
-                    type="button"
-                    onClick={() => setVisitorDetailOpen(false)}
-                    style={{
-                      padding: "9px 16px",
-                      borderRadius: "10px",
-                      border: "1px solid #cdd8ec",
-                      backgroundColor: "#ffffff",
-                      color: "#132240",
-                      fontSize: "16px",
-                      fontWeight: 800,
-                      cursor: "pointer",
-                    }}
-                  >
-                    닫기 ×
-                  </button>
-                </div>
+                      {f.label}
+                    </button>
+                  );
+                })}
               </div>
+              <span style={{ fontSize: "15.5px", color: "#52607a", fontWeight: 600 }}>
+                ※ 30분 이상 움직임이 없으면 활동 세션이 자동 종료되어 나간 시간으로 표시됩니다.
+              </span>
+            </div>
 
-              {!data.usedServiceRole && (
-                <div
-                  style={{
-                    padding: "13px 24px",
-                    backgroundColor: "#fffaf0",
-                    borderBottom: "1px solid #f5d38e",
-                    color: "#7a4b00",
-                    fontSize: "15.5px",
-                    fontWeight: 600,
-                  }}
-                >
-                  참고: 현재 <code>SUPABASE_SERVICE_ROLE_KEY</code>가 미등록 상태라 다른 회원의 AI 풀이 생성 건수가
-                  조회되지 않아 0원으로 보일 수 있습니다. 키 등록 후 전체 회원별 실제 API 비용이 자동 합산됩니다.
-                </div>
-              )}
+            {!data.usedServiceRole && (
+              <div
+                style={{
+                  marginBottom: "16px",
+                  padding: "13px 18px",
+                  borderRadius: "12px",
+                  backgroundColor: "#fffaf0",
+                  border: "1px solid #f5d38e",
+                  color: "#7a4b00",
+                  fontSize: "15.5px",
+                  fontWeight: 600,
+                }}
+              >
+                참고: <code>SUPABASE_SERVICE_ROLE_KEY</code>가 미등록 상태라 관리자 본인 외 다른 회원의 AI 풀이 생성
+                비용은 0원으로 표시될 수 있습니다. 키 등록 후 전체 회원별 API 비용이 자동 합산됩니다.
+              </div>
+            )}
 
-              <div style={{ padding: "20px 24px", overflowX: "auto" }}>
-                {filteredVisitors.length === 0 ? (
-                  <p style={{ margin: "12px 0", textAlign: "center", fontSize: "18px", color: "#667085" }}>
-                    선택한 조건에 해당하는 방문자가 없습니다.
-                  </p>
-                ) : (
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17.5px" }}>
-                    <thead>
-                      <tr style={{ borderBottom: "2px solid #dce5f3", textAlign: "left", color: "#52607a" }}>
-                        <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>회원 이름 · 구분</th>
-                        <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>접속 IP 주소 · 기기</th>
-                        <th style={{ padding: "13px 10px" }}>이용 서비스 &amp; 서비스별 머무른 시간</th>
-                        <th style={{ padding: "13px 10px", textAlign: "right", whiteSpace: "nowrap" }}>총 체류</th>
-                        <th style={{ padding: "13px 10px", textAlign: "right", whiteSpace: "nowrap" }}>추정 API 비용</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filteredVisitors.map((v) => (
+            <div style={{ overflowX: "auto", width: "100%" }}>
+              {filteredVisitors.length === 0 ? (
+                <p style={{ margin: "16px 0", textAlign: "center", fontSize: "18px", color: "#667085" }}>
+                  선택한 기간과 조건에 해당하는 방문자가 없습니다.
+                </p>
+              ) : (
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17.5px" }}>
+                  <thead>
+                    <tr style={{ borderBottom: "2px solid #dce5f3", textAlign: "left", color: "#52607a" }}>
+                      <th style={{ padding: "13px 8px", textAlign: "center", whiteSpace: "nowrap", width: "58px" }}>순번</th>
+                      <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>회원 이름 · 구분</th>
+                      <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>접속 IP 주소 · 기기</th>
+                      <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>접속한 시간 / 나간 시간</th>
+                      <th style={{ padding: "13px 10px" }}>이용 서비스 &amp; 서비스별 머무른 시간</th>
+                      <th style={{ padding: "13px 10px", textAlign: "right", whiteSpace: "nowrap" }}>총 체류</th>
+                      <th style={{ padding: "13px 10px", textAlign: "right", whiteSpace: "nowrap" }}>추정 API 비용</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredVisitors.map((v, idx) => {
+                      const isActive = v.sessionStatus === "active";
+                      return (
                         <tr key={v.userKey} style={{ borderBottom: "1px solid #eef2f8", verticalAlign: "top" }}>
-                          <td style={{ padding: "15px 10px", minWidth: "200px" }}>
+                          <td style={{ padding: "15px 8px", textAlign: "center" }}>
+                            <span
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                justifyContent: "center",
+                                minWidth: "34px",
+                                height: "34px",
+                                borderRadius: "10px",
+                                backgroundColor: "#edf3ff",
+                                color: "#1843ad",
+                                fontSize: "16px",
+                                fontWeight: 800,
+                              }}
+                            >
+                              {idx + 1}
+                            </span>
+                          </td>
+
+                          <td style={{ padding: "15px 10px", minWidth: "180px" }}>
                             <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
                               <span
                                 style={{
@@ -832,14 +833,14 @@ export default function AdminServiceLogsPage() {
                               <button
                                 type="button"
                                 onClick={() => filterByKeyword(v.userEmail || v.userName || v.lastIp)}
-                                title="클릭하면 이 방문자의 전체 시간순 로그로 이동합니다"
+                                title="클릭하면 2번 실시간 접속 기록에서 이 방문자의 전체 동선을 봅니다"
                                 style={{
                                   border: 0,
                                   background: "transparent",
                                   padding: 0,
                                   color: "#132240",
                                   fontWeight: 800,
-                                  fontSize: "18.5px",
+                                  fontSize: "18px",
                                   textDecoration: "underline",
                                   cursor: "pointer",
                                 }}
@@ -852,9 +853,6 @@ export default function AdminServiceLogsPage() {
                                 {v.userEmail}
                               </div>
                             )}
-                            <div style={{ marginTop: "3px", fontSize: "14.5px", color: "#667085", fontFamily: "monospace" }}>
-                              최근 {formatDateTimeFull(v.lastSeen)}
-                            </div>
                           </td>
 
                           <td style={{ padding: "15px 10px", whiteSpace: "nowrap" }}>
@@ -864,14 +862,14 @@ export default function AdminServiceLogsPage() {
                                   key={ip}
                                   type="button"
                                   onClick={() => filterByKeyword(ip)}
-                                  title="이 IP의 전체 접속 로그 보기"
+                                  title="이 IP의 전체 접속 기록 보기"
                                   style={{
                                     border: 0,
                                     background: "transparent",
                                     padding: 0,
                                     textAlign: "left",
                                     fontFamily: "monospace",
-                                    fontSize: "16.5px",
+                                    fontSize: "16px",
                                     fontWeight: 800,
                                     color: "#1843ad",
                                     textDecoration: "underline",
@@ -882,16 +880,64 @@ export default function AdminServiceLogsPage() {
                                 </button>
                               ))}
                             </div>
-                            <div style={{ marginTop: "4px", fontSize: "15px", color: "#667085" }}>
+                            <div style={{ marginTop: "4px", fontSize: "14.5px", color: "#667085" }}>
                               {deviceLabel(v.deviceType)} · 조회 {v.pageViews}회
                             </div>
                           </td>
 
-                          <td style={{ padding: "15px 10px", minWidth: "280px" }}>
+                          <td style={{ padding: "15px 10px", whiteSpace: "nowrap", minWidth: "225px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "15.5px" }}>
+                              <span
+                                style={{
+                                  padding: "2px 7px",
+                                  borderRadius: "6px",
+                                  backgroundColor: "#eef2f8",
+                                  color: "#344054",
+                                  fontSize: "13px",
+                                  fontWeight: 800,
+                                }}
+                              >
+                                접속
+                              </span>
+                              <span style={{ fontFamily: "monospace", fontWeight: 700, color: "#132240" }}>
+                                {formatDateTimeFull(v.enteredAt || v.firstSeen)}
+                              </span>
+                            </div>
+
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", fontSize: "15.5px" }}>
+                              <span
+                                style={{
+                                  padding: "2px 7px",
+                                  borderRadius: "6px",
+                                  backgroundColor: isActive ? "#ecfdf3" : "#fff7ed",
+                                  color: isActive ? "#067647" : "#c2410c",
+                                  fontSize: "13px",
+                                  fontWeight: 800,
+                                }}
+                              >
+                                {isActive ? "상태" : "나감"}
+                              </span>
+                              {isActive ? (
+                                <span style={{ fontWeight: 800, color: "#067647" }}>현재 접속 중</span>
+                              ) : (
+                                <span style={{ fontFamily: "monospace", fontWeight: 700, color: "#475467" }}>
+                                  {formatDateTimeFull(v.leftAt || v.lastSeen)}
+                                </span>
+                              )}
+                            </div>
+
+                            {!isActive && v.leaveReason && (
+                              <div style={{ marginTop: "3px", fontSize: "13.5px", color: "#667085", fontWeight: 600 }}>
+                                ({v.leaveReason})
+                              </div>
+                            )}
+                          </td>
+
+                          <td style={{ padding: "15px 10px", minWidth: "250px" }}>
                             {(v.services || []).length === 0 ? (
                               <span style={{ color: "#98a2b3" }}>기록 없음</span>
                             ) : (
-                              <div style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}>
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: "7px" }}>
                                 {v.services.map((svc) => (
                                   <span
                                     key={svc.service}
@@ -899,11 +945,11 @@ export default function AdminServiceLogsPage() {
                                       display: "inline-flex",
                                       alignItems: "center",
                                       gap: "6px",
-                                      padding: "6px 12px",
+                                      padding: "6px 11px",
                                       borderRadius: "10px",
                                       backgroundColor: "#f5f8fe",
                                       border: "1px solid #d5e2f7",
-                                      fontSize: "16px",
+                                      fontSize: "15.5px",
                                       color: "#132240",
                                     }}
                                   >
@@ -911,7 +957,7 @@ export default function AdminServiceLogsPage() {
                                     <span style={{ color: "#52607a", fontWeight: 600 }}>
                                       {svc.views}회 ·{" "}
                                       <strong style={{ color: "#0f766e" }}>
-                                        {svc.dwellSec > 0 ? formatDuration(svc.dwellSec) : "방문 중"}
+                                        {svc.dwellSec > 0 ? formatDuration(svc.dwellSec) : isActive ? "방문 중" : "체류 짧음"}
                                       </strong>
                                     </span>
                                   </span>
@@ -924,10 +970,10 @@ export default function AdminServiceLogsPage() {
                             {v.totalDwellSec > 0 ? formatDuration(v.totalDwellSec) : "-"}
                           </td>
 
-                          <td style={{ padding: "15px 10px", textAlign: "right", minWidth: "180px" }}>
+                          <td style={{ padding: "15px 10px", textAlign: "right", minWidth: "165px" }}>
                             {v.estimatedApiCostKrw > 0 ? (
                               <>
-                                <div style={{ fontSize: "20px", fontWeight: 800, color: "#8c2d45", whiteSpace: "nowrap" }}>
+                                <div style={{ fontSize: "19.5px", fontWeight: 800, color: "#8c2d45", whiteSpace: "nowrap" }}>
                                   약 {v.estimatedApiCostKrw.toLocaleString("ko-KR")}원
                                 </div>
                                 <div style={{ marginTop: "3px", fontSize: "14.5px", color: "#52607a" }}>
@@ -943,28 +989,28 @@ export default function AdminServiceLogsPage() {
                               </>
                             ) : (
                               <>
-                                <div style={{ fontSize: "18.5px", fontWeight: 800, color: "#667085" }}>0원</div>
+                                <div style={{ fontSize: "18px", fontWeight: 800, color: "#667085" }}>0원</div>
                                 <div style={{ marginTop: "3px", fontSize: "14px", color: "#98a2b3" }}>
-                                  {v.isMember ? "캐시 조회 · 신규 호출 없음" : "비회원 · 과금 없음"}
+                                  {v.isMember ? "캐시 조회 · 신규 없음" : "비회원 · 과금 없음"}
                                 </div>
                               </>
                             )}
                           </td>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-              </div>
-            </section>
-          );
-        })()}
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </CollapsibleSection>
+        )}
 
-        {/* ==================== 접이식 섹션 1: 실시간 접속 기록 ==================== */}
+        {/* ==================== 2번 접이식 섹션: 실시간 접속 기록 ==================== */}
         {data && (
           <CollapsibleSection
             id="section-live-logs"
-            title="1. 실시간 접속 기록 (접속 시간 · 접속 아이디 · 접속 IP)"
+            title="2. 실시간 접속 기록 (접속 시간 · 접속 아이디 · 접속 IP)"
             description="아이디·이름·IP로 검색하고 엑셀(.csv) 또는 원본 압축(.jsonl.gz)으로 내려받습니다."
             badges={[
               { text: `총 ${allLogs.length.toLocaleString("ko-KR")}건`, tone: "blue" },
@@ -1126,10 +1172,11 @@ export default function AdminServiceLogsPage() {
               </div>
             </div>
 
-            <div style={{ overflowX: "auto" }}>
+            <div style={{ overflowX: "auto", width: "100%" }}>
               <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "18px" }}>
                 <thead>
                   <tr style={{ borderBottom: "2px solid #e2e8f4", textAlign: "left", color: "#52607a" }}>
+                    <th style={{ padding: "14px 8px", textAlign: "center", whiteSpace: "nowrap", width: "54px" }}>순번</th>
                     <th style={{ padding: "14px 10px", whiteSpace: "nowrap" }}>접속 시간 (KST)</th>
                     <th style={{ padding: "14px 10px" }}>접속 아이디 · 이름</th>
                     <th style={{ padding: "14px 10px" }}>접속 IP · 기기</th>
@@ -1139,7 +1186,7 @@ export default function AdminServiceLogsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {pagedLogs.map((row) => {
+                  {pagedLogs.map((row, idx) => {
                     const badge = severityBadge(row.severity);
                     const browser = detectBrowserName(row.user_agent);
                     const loginIdDisplay =
@@ -1147,6 +1194,9 @@ export default function AdminServiceLogsPage() {
                     const filterAccountKey = row.user_email || row.user_name || row.session_id || "";
                     return (
                       <tr key={row.id} style={{ borderBottom: "1px solid #f0f3f8" }}>
+                        <td style={{ padding: "14px 8px", textAlign: "center", fontWeight: 700, color: "#52607a" }}>
+                          {safeLivePage * LIVE_PAGE_SIZE + idx + 1}
+                        </td>
                         <td
                           style={{
                             padding: "14px 10px",
@@ -1159,7 +1209,7 @@ export default function AdminServiceLogsPage() {
                         >
                           {formatDateTimeFull(row.created_at)}
                         </td>
-                        <td style={{ padding: "14px 10px", minWidth: "210px" }}>
+                        <td style={{ padding: "14px 10px", minWidth: "200px" }}>
                           <button
                             type="button"
                             onClick={() => filterByKeyword(filterAccountKey)}
@@ -1240,7 +1290,7 @@ export default function AdminServiceLogsPage() {
                   })}
                   {pagedLogs.length === 0 && (
                     <tr>
-                      <td colSpan={6} style={{ padding: "36px", textAlign: "center", color: "#667085", fontSize: "18px" }}>
+                      <td colSpan={7} style={{ padding: "36px", textAlign: "center", color: "#667085", fontSize: "18px" }}>
                         선택한 기간과 조건에 해당하는 접속 로그가 없습니다.
                       </td>
                     </tr>
@@ -1308,11 +1358,11 @@ export default function AdminServiceLogsPage() {
           </CollapsibleSection>
         )}
 
-        {/* ==================== 접이식 섹션 2: 서비스별 방문자 수 · 평균 체류시간 ==================== */}
+        {/* ==================== 3번 접이식 섹션: 서비스별 방문자 수 · 평균 체류시간 ==================== */}
         {data && (
           <CollapsibleSection
             id="section-services"
-            title="2. 서비스별 방문자 수 · 평균 체류시간"
+            title="3. 서비스별 방문자 수 · 평균 체류시간"
             description="어느 운세 메뉴에 가장 많은 방문자가 들어오고 오래 머무는지 순위로 비교합니다."
             badges={[{ text: `${(data.serviceStats || []).length}개 서비스`, tone: "blue" }]}
             open={openSections.services}
@@ -1365,11 +1415,11 @@ export default function AdminServiceLogsPage() {
           </CollapsibleSection>
         )}
 
-        {/* ==================== 접이식 섹션 3: 이동 동선 TOP 15 ==================== */}
+        {/* ==================== 4번 접이식 섹션: 이동 동선 TOP 15 ==================== */}
         {data && (
           <CollapsibleSection
             id="section-transitions"
-            title="3. 서비스 → 서비스 이동 동선 TOP 15"
+            title="4. 서비스 → 서비스 이동 동선 TOP 15"
             description="고객이 어떤 운세를 본 뒤 다음 어떤 서비스로 넘어가는지 전환 흐름을 확인합니다."
             badges={[{ text: `${(data.transitions || []).length}개 경로`, tone: "blue" }]}
             open={openSections.transitions}
@@ -1378,7 +1428,7 @@ export default function AdminServiceLogsPage() {
             {(data.transitions || []).length === 0 ? (
               <p style={{ color: "#667085", fontSize: "18px", margin: 0 }}>선택한 기간에 이동 동선 데이터가 없습니다.</p>
             ) : (
-              <div style={{ overflowX: "auto" }}>
+              <div style={{ overflowX: "auto", width: "100%" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "19px" }}>
                   <thead>
                     <tr style={{ borderBottom: "2px solid #e2e8f4", textAlign: "left", color: "#52607a" }}>
@@ -1402,73 +1452,7 @@ export default function AdminServiceLogsPage() {
           </CollapsibleSection>
         )}
 
-        {/* ==================== 접이식 섹션 4: 고객별 체류 · 주요 이용 서비스 ==================== */}
-        {data && (
-          <CollapsibleSection
-            id="section-users"
-            title="4. 고객별 체류 · 주요 이용 서비스"
-            description="접속 아이디를 누르면 위 1번 실시간 접속 기록에서 해당 고객의 전체 동선을 바로 추적합니다."
-            badges={[{ text: `${(data.userJourneySummary || []).length}명`, tone: "blue" }]}
-            open={openSections.users}
-            onToggle={() => toggleSection("users")}
-          >
-            {(data.userJourneySummary || []).length === 0 ? (
-              <p style={{ color: "#667085", fontSize: "18px", margin: 0 }}>선택한 기간에 고객 활동 기록이 없습니다.</p>
-            ) : (
-              <div style={{ overflowX: "auto" }}>
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "18px" }}>
-                  <thead>
-                    <tr style={{ borderBottom: "2px solid #e2e8f4", textAlign: "left", color: "#52607a" }}>
-                      <th style={{ padding: "14px 10px" }}>접속 아이디 · 이름 · IP</th>
-                      <th style={{ padding: "14px 10px" }}>가장 많이 본 서비스</th>
-                      <th style={{ padding: "14px 10px", textAlign: "right" }}>총 체류시간</th>
-                      <th style={{ padding: "14px 10px" }}>최근 접속 시간 (KST)</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {data.userJourneySummary.map((u) => (
-                      <tr key={u.userKey} style={{ borderBottom: "1px solid #f0f3f8" }}>
-                        <td style={{ padding: "14px 10px" }}>
-                          <button
-                            type="button"
-                            onClick={() => filterByKeyword(u.userEmail || u.userName)}
-                            style={{
-                              border: 0,
-                              background: "transparent",
-                              padding: 0,
-                              color: "#1843ad",
-                              fontWeight: 800,
-                              fontSize: "18px",
-                              textDecoration: "underline",
-                              cursor: "pointer",
-                              textAlign: "left",
-                            }}
-                          >
-                            {u.userEmail || u.userName}
-                          </button>
-                          <div style={{ fontSize: "15.5px", color: "#667085", marginTop: "3px" }}>
-                            {u.userName} · {u.lastIp} · {deviceLabel(u.deviceType)}
-                          </div>
-                        </td>
-                        <td style={{ padding: "14px 10px", fontWeight: 700 }}>
-                          {u.topService} ({u.pageViews}회)
-                        </td>
-                        <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 800, whiteSpace: "nowrap" }}>
-                          {formatDuration(u.totalDwellSec)}
-                        </td>
-                        <td style={{ padding: "14px 10px", fontFamily: "monospace", fontSize: "16px", color: "#475467", whiteSpace: "nowrap" }}>
-                          {formatDateTimeFull(u.lastSeen)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CollapsibleSection>
-        )}
-
-        {/* ==================== 접이식 섹션 5: 보안 · 접속 IP 감사 ==================== */}
+        {/* ==================== 5번 접이식 섹션: 보안 · 접속 IP 감사 ==================== */}
         {data && (
           <CollapsibleSection
             id="section-security"
@@ -1487,7 +1471,7 @@ export default function AdminServiceLogsPage() {
             <div style={{ display: "flex", flexDirection: "column", gap: "24px" }}>
               <div>
                 <h3 style={{ margin: "0 0 12px", fontSize: "20px", fontWeight: 800 }}>접속 IP별 요청 집중도 TOP 15</h3>
-                <div style={{ overflowX: "auto" }}>
+                <div style={{ overflowX: "auto", width: "100%" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "18px" }}>
                     <thead>
                       <tr style={{ borderBottom: "2px solid #e2e8f4", textAlign: "left", color: "#52607a" }}>
@@ -1573,7 +1557,7 @@ export default function AdminServiceLogsPage() {
                     선택한 기간 내에 감지된 보안 경고나 해킹 의심 이벤트가 없습니다.
                   </div>
                 ) : (
-                  <div style={{ overflowX: "auto" }}>
+                  <div style={{ overflowX: "auto", width: "100%" }}>
                     <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17.5px" }}>
                       <thead>
                         <tr style={{ borderBottom: "2px solid #e2e8f4", textAlign: "left", color: "#52607a" }}>
@@ -1631,7 +1615,7 @@ export default function AdminServiceLogsPage() {
           </CollapsibleSection>
         )}
 
-        {/* ==================== 접이식 섹션 6: 자동 보관 파일 (.jsonl.gz / 엑셀 CSV) ==================== */}
+        {/* ==================== 6번 접이식 섹션: 자동 보관 파일 (.jsonl.gz / 엑셀 CSV) ==================== */}
         {data && (
           <CollapsibleSection
             id="section-archives"
@@ -1698,7 +1682,7 @@ export default function AdminServiceLogsPage() {
                 <strong>‘전체 로그 즉시 테스트 보관’</strong>을 선택해 지금 바로 시험해 보실 수 있습니다.
               </div>
             ) : (
-              <div style={{ overflowX: "auto" }}>
+              <div style={{ overflowX: "auto", width: "100%" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "18px" }}>
                   <thead>
                     <tr style={{ borderBottom: "2px solid #e2e8f4", textAlign: "left", color: "#52607a" }}>

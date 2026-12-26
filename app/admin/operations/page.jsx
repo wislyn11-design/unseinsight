@@ -201,6 +201,10 @@ export default function OperationsPage() {
     <OperationsShell section="overview" title="운영 현황" access={access}>
       <div
         style={{
+          width: "100%",
+          maxWidth: "1460px",
+          minWidth: 0,
+          boxSizing: "border-box",
           display: "flex",
           flexDirection: "column",
           gap: "22px",
