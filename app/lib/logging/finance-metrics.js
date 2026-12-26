@@ -56,6 +56,33 @@ export function estimateReadingCostKrw(periodKey, modelName) {
 
 export const COMPATIBILITY_COST_KRW = 13;
 
+export function resolveOrderAmounts(order) {
+  const totalAmount = Math.max(0, Number(order?.total_amount ?? order?.cash_amount ?? 0) || 0);
+  const couponUsed = Math.max(0, Number(order?.coupon_used ?? 0) || 0);
+  const method = String(order?.payment_method || "").trim().toLowerCase();
+  const provider = String(order?.pg_provider || "").trim().toLowerCase();
+  const isCouponOnly =
+    method === "coupon" ||
+    provider === "coupon_only" ||
+    (totalAmount > 0 && couponUsed >= totalAmount);
+
+  if (isCouponOnly) {
+    return { amount: totalAmount, cashAmount: 0, couponUsed: couponUsed > 0 ? couponUsed : totalAmount };
+  }
+
+  const rawCash =
+    order?.cash_amount !== null && order?.cash_amount !== undefined && order?.cash_amount !== ""
+      ? Number(order.cash_amount)
+      : NaN;
+
+  if (Number.isFinite(rawCash) && rawCash >= 0) {
+    return { amount: totalAmount || rawCash, cashAmount: rawCash, couponUsed };
+  }
+
+  const derivedCash = Math.max(0, totalAmount - couponUsed);
+  return { amount: totalAmount, cashAmount: derivedCash, couponUsed };
+}
+
 export function normalizeOrderStatus(rawStatus) {
   const s = String(rawStatus || "").trim().toLowerCase();
   if (["paid", "completed", "confirmed", "done", "success", "active", "issued", "delivered"].includes(s)) {
@@ -149,9 +176,7 @@ export function computeFinanceLedger({
 
   for (const o of Array.isArray(talismanOrders) ? talismanOrders : []) {
     const normStatus = normalizeOrderStatus(o.status);
-    const amount = Number(o.total_amount ?? o.cash_amount ?? 0) || 0;
-    const cashAmount = Number(o.cash_amount ?? amount) || 0;
-    const revAmount = cashAmount > 0 ? cashAmount : amount;
+    const { cashAmount: revAmount } = resolveOrderAmounts(o);
     const eventAt = normStatus === "paid" ? o.paid_at || o.created_at || "" : o.created_at || "";
     const eventDay = toKstDate(eventAt);
     const eventMonth = eventDay ? eventDay.slice(0, 7) : "";

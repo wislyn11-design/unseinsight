@@ -6,6 +6,7 @@ import {
   formatPaymentMethod,
   getTodayKst,
   normalizeOrderStatus,
+  resolveOrderAmounts,
   toKstDate,
 } from "@/app/lib/logging/finance-metrics";
 
@@ -330,9 +331,7 @@ export async function GET(request) {
     const payments = [];
     for (const o of Array.isArray(talismanOrders) ? talismanOrders : []) {
       const normStatus = normalizeOrderStatus(o.status);
-      const amount = Number(o.total_amount ?? o.cash_amount ?? 0) || 0;
-      const cashAmount = Number(o.cash_amount ?? amount) || 0;
-      const couponUsed = Number(o.coupon_used ?? 0) || 0;
+      const { amount, cashAmount, couponUsed } = resolveOrderAmounts(o);
       const { displayName, email } = resolveUserLabel(o.user_id);
       payments.push({
         id: "order-" + o.id,

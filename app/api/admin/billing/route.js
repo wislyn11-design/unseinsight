@@ -17,6 +17,7 @@ import {
   monthlyFinanceToCsv,
   normalizeOrderStatus,
   paymentsToCsv,
+  resolveOrderAmounts,
   toKstDate,
 } from "@/app/lib/logging/finance-metrics";
 
@@ -260,9 +261,7 @@ export async function GET(request) {
     const allPayments = [];
     for (const o of Array.isArray(talismanOrders) ? talismanOrders : []) {
       const normStatus = normalizeOrderStatus(o.status);
-      const amount = Number(o.total_amount ?? o.cash_amount ?? 0) || 0;
-      const cashAmount = Number(o.cash_amount ?? amount) || 0;
-      const couponUsed = Number(o.coupon_used ?? 0) || 0;
+      const { amount, cashAmount, couponUsed } = resolveOrderAmounts(o);
       const eventAt = normStatus === "paid" ? o.paid_at || o.created_at || "" : o.created_at || "";
       const { displayName, email } = resolveCustomer(o.user_id);
 
@@ -279,7 +278,7 @@ export async function GET(request) {
         itemName: o.product_name || o.product_code || "부적 주문",
         method: formatPaymentMethod(o.payment_method, o.pg_provider),
         amount,
-        cashAmount: cashAmount > 0 ? cashAmount : amount,
+        cashAmount,
         couponUsed,
         status: normStatus,
         rawStatus: String(o.status || ""),
