@@ -30,6 +30,38 @@ function isPermissionError(error) {
   return code === "42501" || msg.includes("permission denied") || msg.includes("row-level security");
 }
 
+function classifyAiService(periodKey, interpretationType) {
+  const pk = String(periodKey || "").trim();
+  const type = String(interpretationType || "").trim();
+  if (pk.startsWith("wealth")) return "재물운";
+  if (pk.startsWith("career")) return "직업운";
+  if (pk.startsWith("yearly:tojeong")) return "토정비결";
+  if (pk.includes("children")) return "자녀운";
+  if (pk.startsWith("today") || pk.startsWith("daily") || type === "daily") return "오늘의 운세";
+  if (pk.includes("compat")) return "궁합";
+  return "사주총평";
+}
+
+function estimateReadingCostKrw(periodKey, modelName) {
+  const model = String(modelName || "").toLowerCase();
+  if (model.includes("pro")) return 50;
+  const pk = String(periodKey || "").toLowerCase();
+  if (pk.includes("summary")) return 8;
+  if (pk.startsWith("today") || pk.startsWith("daily")) return 7;
+  if (pk.startsWith("wealth") || pk.startsWith("yearly:tojeong") || pk.includes("children")) return 19;
+  return 15;
+}
+
+async function safeQuery(fn, fallback = []) {
+  try {
+    const res = await fn();
+    if (res?.error) return fallback;
+    return res?.data ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 function resolveDateRange(searchParams) {
   const todayKst = toKstDateString(new Date());
   const rawStart = (searchParams.get("startDate") || "").trim();
@@ -154,7 +186,13 @@ export async function GET(request) {
 
     const allRows = Array.isArray(rawRows) ? rawRows : [];
 
-    const [{ count: totalDbRows }, { data: archives }] = await Promise.all([
+    // 전체 DB 로그 수 + 아카이브 목록 + 선택 기간 내 회원별 AI 생성(API 원가 계산용) 병렬 조회
+    const [
+      { count: totalDbRows },
+      { data: archives },
+      aiReadingsRows,
+      compatReadingsRows,
+    ] = await Promise.all([
       db.from("service_logs").select("id", { count: "exact", head: true }),
       db
         .from("service_log_archives")
@@ -162,7 +200,57 @@ export async function GET(request) {
         .order("log_date", { ascending: false })
         .order("archived_at", { ascending: false })
         .limit(120),
+      safeQuery(
+        () =>
+          db
+            .from("saju_interpretations")
+            .select("user_id, interpretation_type, period_key, model_name, created_at")
+            .eq("generation_status", "completed")
+            .gte("created_at", range.sinceIso)
+            .lte("created_at", range.untilIso)
+            .limit(5000),
+        [],
+      ),
+      safeQuery(
+        () =>
+          db
+            .from("fortune_compatibility_readings")
+            .select("user_id, created_at")
+            .gte("created_at", range.sinceIso)
+            .lte("created_at", range.untilIso)
+            .limit(2000),
+        [],
+      ),
     ]);
+
+    // 회원(user_id)별 기간 내 추정 AI API 비용 집계
+    const apiCostByUserId = new Map();
+    const addApiCost = (uid, serviceLabel, costKrw) => {
+      if (!uid) return;
+      if (!apiCostByUserId.has(uid)) {
+        apiCostByUserId.set(uid, {
+          generationCount: 0,
+          estimatedCostKrw: 0,
+          byService: new Map(),
+        });
+      }
+      const stat = apiCostByUserId.get(uid);
+      stat.generationCount += 1;
+      stat.estimatedCostKrw += costKrw;
+      const curSvc = stat.byService.get(serviceLabel) || { service: serviceLabel, count: 0, costKrw: 0 };
+      curSvc.count += 1;
+      curSvc.costKrw += costKrw;
+      stat.byService.set(serviceLabel, curSvc);
+    };
+
+    for (const r of Array.isArray(aiReadingsRows) ? aiReadingsRows : []) {
+      const svc = classifyAiService(r.period_key, r.interpretation_type);
+      const cost = estimateReadingCostKrw(r.period_key, r.model_name);
+      addApiCost(r.user_id, svc, cost);
+    }
+    for (const c of Array.isArray(compatReadingsRows) ? compatReadingsRows : []) {
+      addApiCost(c.user_id, "궁합", 13);
+    }
 
     const serviceMap = new Map();
     const transitionMap = new Map();
@@ -259,21 +347,39 @@ export async function GET(request) {
           userId: row.user_id || null,
           userName: row.user_name || "비회원",
           userEmail: row.user_email || "",
-          lastIp: row.ip_address || "unknown",
+          lastIp: ip,
+          ipSet: new Set([ip]),
           deviceType: row.device_type || "unknown",
           pageViews: 0,
           totalDwellMs: 0,
           serviceCounts: new Map(),
+          serviceBreakdown: new Map(),
+          firstSeen: row.created_at,
           lastSeen: row.created_at,
         });
       }
       const u = userMap.get(userKey);
+      if (ip && ip !== "unknown") u.ipSet.add(ip);
+      if (row.user_name && row.user_name !== "비회원" && u.userName === "비회원") {
+        u.userName = row.user_name;
+      }
+      if (row.user_email && !u.userEmail) u.userEmail = row.user_email;
+      if (row.created_at && row.created_at < u.firstSeen) u.firstSeen = row.created_at;
+      if (row.created_at && row.created_at > u.lastSeen) u.lastSeen = row.created_at;
+
+      if (!u.serviceBreakdown.has(svcName)) {
+        u.serviceBreakdown.set(svcName, { service: svcName, views: 0, dwellMs: 0 });
+      }
+      const sb = u.serviceBreakdown.get(svcName);
       if (row.event === "page_enter") {
         u.pageViews += 1;
         u.serviceCounts.set(svcName, (u.serviceCounts.get(svcName) || 0) + 1);
+        sb.views += 1;
       }
       if (row.event === "page_leave" && Number.isFinite(Number(row.dwell_ms)) && row.dwell_ms > 500) {
-        u.totalDwellMs += Number(row.dwell_ms);
+        const ms = Number(row.dwell_ms);
+        u.totalDwellMs += ms;
+        sb.dwellMs += ms;
       }
     }
 
@@ -293,7 +399,10 @@ export async function GET(request) {
       .sort((a, b) => b.count - a.count)
       .slice(0, 15);
 
-    const userJourneySummary = Array.from(userMap.values())
+    let totalVisitorApiCostKrw = 0;
+    let totalVisitorApiGenerations = 0;
+
+    const visitorDetails = Array.from(userMap.values())
       .map((u) => {
         let topService = "-";
         let topCount = 0;
@@ -303,19 +412,48 @@ export async function GET(request) {
             topService = svc;
           }
         }
+        const services = Array.from(u.serviceBreakdown.values())
+          .map((item) => ({
+            service: item.service,
+            views: item.views,
+            dwellSec: Math.round(item.dwellMs / 1000),
+          }))
+          .sort((a, b) => b.dwellSec - a.dwellSec || b.views - a.views);
+
+        const apiStat = u.userId ? apiCostByUserId.get(u.userId) : null;
+        const estimatedApiCostKrw = apiStat ? apiStat.estimatedCostKrw : 0;
+        const apiGenerationCount = apiStat ? apiStat.generationCount : 0;
+        const apiBreakdown = apiStat
+          ? Array.from(apiStat.byService.values()).sort((a, b) => b.costKrw - a.costKrw)
+          : [];
+
+        totalVisitorApiCostKrw += estimatedApiCostKrw;
+        totalVisitorApiGenerations += apiGenerationCount;
+
         return {
           userKey: u.userKey,
           userId: u.userId,
+          isMember: Boolean(u.userId),
           userName: u.userName,
           userEmail: u.userEmail,
           lastIp: u.lastIp,
+          ipAddresses: Array.from(u.ipSet),
           deviceType: u.deviceType,
           pageViews: u.pageViews,
           totalDwellSec: Math.round(u.totalDwellMs / 1000),
           topService,
+          services,
+          apiGenerationCount,
+          estimatedApiCostKrw,
+          apiBreakdown,
+          firstSeen: u.firstSeen,
           lastSeen: u.lastSeen,
         };
       })
+      .sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0))
+      .slice(0, 200);
+
+    const userJourneySummary = [...visitorDetails]
       .sort((a, b) => b.totalDwellSec - a.totalDwellSec || b.pageViews - a.pageViews)
       .slice(0, 40);
 
@@ -379,7 +517,10 @@ export async function GET(request) {
           uniqueVisitorCount > 0 ? Number((totalPageViews / uniqueVisitorCount).toFixed(1)) : 0,
         avgDwellSec: totalDwellCount > 0 ? Math.round(totalDwellSum / totalDwellCount / 1000) : 0,
         securityAlertCount: securityAlerts.length,
+        totalVisitorApiCostKrw,
+        totalVisitorApiGenerations,
       },
+      visitorDetails,
       serviceStats,
       transitions,
       userJourneySummary,
