@@ -41,7 +41,7 @@ async function safeQuery(fn, fallback = []) {
 function resolveRange(searchParams) {
   const todayKst = getTodayKst();
   const currentMonth = getCurrentMonthKst();
-  const mode = (searchParams.get("mode") || "this_month").trim();
+  const mode = (searchParams.get("mode") || "today").trim();
   const rawStart = (searchParams.get("startDate") || "").trim();
   const rawEnd = (searchParams.get("endDate") || "").trim();
   const rawMonth = (searchParams.get("month") || "").trim();
@@ -388,6 +388,176 @@ export async function GET(request) {
       }))
       .sort((a, b) => b.costKrw - a.costKrw);
 
+    // 조회 기간 기준 월별 · 년별 손익 집계 (1번·2번·3번 모두 상단 조회 기간과 연동)
+    const rangeMonthMap = new Map();
+    const rangeYearMap = new Map();
+
+    const ensureRangeMonth = (ym) => {
+      if (!ym) return null;
+      if (!rangeMonthMap.has(ym)) {
+        rangeMonthMap.set(ym, {
+          month: ym,
+          revenue: 0,
+          paidCount: 0,
+          pendingCount: 0,
+          pendingAmount: 0,
+          apiCost: 0,
+          apiGenCount: 0,
+        });
+      }
+      return rangeMonthMap.get(ym);
+    };
+
+    const ensureRangeYear = (yyyy) => {
+      if (!yyyy) return null;
+      if (!rangeYearMap.has(yyyy)) {
+        rangeYearMap.set(yyyy, {
+          year: yyyy,
+          revenue: 0,
+          paidCount: 0,
+          pendingCount: 0,
+          pendingAmount: 0,
+          apiCost: 0,
+          apiGenCount: 0,
+        });
+      }
+      return rangeYearMap.get(yyyy);
+    };
+
+    // 조회 기간에 해당하는 월/연도가 데이터가 0건이어도 최소 1행(조회 월/연도)은 표시
+    if (range.startDate && range.endDate) {
+      const startYm = range.startDate.slice(0, 7);
+      const endYm = range.endDate.slice(0, 7);
+      ensureRangeMonth(endYm);
+      ensureRangeMonth(startYm);
+      ensureRangeYear(endYm.slice(0, 4));
+      ensureRangeYear(startYm.slice(0, 4));
+    } else {
+      for (const m of ledger.monthlyFinance) {
+        ensureRangeMonth(m.month);
+        ensureRangeYear(m.month.slice(0, 4));
+      }
+    }
+
+    for (const p of rangePayments) {
+      const day = toKstDate(p.eventAt || p.createdAt);
+      if (!day) continue;
+      const ym = day.slice(0, 7);
+      const yyyy = day.slice(0, 4);
+      const ms = ensureRangeMonth(ym);
+      const ys = ensureRangeYear(yyyy);
+      if (p.status === "paid") {
+        if (ms) {
+          ms.revenue += p.cashAmount;
+          ms.paidCount += 1;
+        }
+        if (ys) {
+          ys.revenue += p.cashAmount;
+          ys.paidCount += 1;
+        }
+      } else if (p.status === "pending") {
+        if (ms) {
+          ms.pendingCount += 1;
+          ms.pendingAmount += p.cashAmount;
+        }
+        if (ys) {
+          ys.pendingCount += 1;
+          ys.pendingAmount += p.cashAmount;
+        }
+      }
+    }
+
+    const addRangeAiToBuckets = (createdAt, costKrw) => {
+      const day = toKstDate(createdAt);
+      if (!day) return;
+      const ym = day.slice(0, 7);
+      const yyyy = day.slice(0, 4);
+      const ms = ensureRangeMonth(ym);
+      const ys = ensureRangeYear(yyyy);
+      if (ms) {
+        ms.apiCost += costKrw;
+        ms.apiGenCount += 1;
+      }
+      if (ys) {
+        ys.apiCost += costKrw;
+        ys.apiGenCount += 1;
+      }
+    };
+
+    for (const r of Array.isArray(aiReadings) ? aiReadings : []) {
+      if (!isInSelectedRange(r.created_at)) continue;
+      addRangeAiToBuckets(r.created_at, estimateReadingCostKrw(r.period_key, r.model_name));
+    }
+    for (const c of Array.isArray(compatReadings) ? compatReadings : []) {
+      if (!isInSelectedRange(c.created_at)) continue;
+      addRangeAiToBuckets(c.created_at, COMPATIBILITY_COST_KRW);
+    }
+
+    const finalizePeriodRows = (list) =>
+      list.map((row) => {
+        const netProfit = row.revenue - row.apiCost;
+        const marginPercent =
+          row.revenue > 0 ? Math.round((netProfit / row.revenue) * 1000) / 10 : null;
+        return { ...row, netProfit, marginPercent };
+      });
+
+    const rangeMonthlyFinance = finalizePeriodRows(
+      Array.from(rangeMonthMap.values()).sort((a, b) => (a.month < b.month ? 1 : -1)),
+    );
+
+    const rangeYearlyFinance = finalizePeriodRows(
+      Array.from(rangeYearMap.values()).sort((a, b) => (a.year < b.year ? 1 : -1)),
+    );
+
+    const sumPeriodRows = (rows) => {
+      const tot = rows.reduce(
+        (acc, r) => {
+          acc.paidCount += r.paidCount;
+          acc.revenue += r.revenue;
+          acc.pendingCount += r.pendingCount;
+          acc.pendingAmount += r.pendingAmount;
+          acc.apiGenCount += r.apiGenCount;
+          acc.apiCost += r.apiCost;
+          return acc;
+        },
+        { paidCount: 0, revenue: 0, pendingCount: 0, pendingAmount: 0, apiGenCount: 0, apiCost: 0 },
+      );
+      const netProfit = tot.revenue - tot.apiCost;
+      const marginPercent =
+        tot.revenue > 0 ? Math.round((netProfit / tot.revenue) * 1000) / 10 : null;
+      return { ...tot, netProfit, marginPercent };
+    };
+
+    const rangeMonthlyTotals = sumPeriodRows(rangeMonthlyFinance);
+    const rangeYearlyTotals = sumPeriodRows(rangeYearlyFinance);
+
+    const filteredPaymentTotals = filteredPayments.reduce(
+      (acc, p) => {
+        acc.count += 1;
+        acc.totalAmount += Number(p.amount) || 0;
+        acc.cashAmount += Number(p.cashAmount) || 0;
+        acc.couponUsed += Number(p.couponUsed) || 0;
+        if (p.status === "paid") {
+          acc.paidCount += 1;
+          acc.paidCashAmount += Number(p.cashAmount) || 0;
+        } else if (p.status === "pending") {
+          acc.pendingCount += 1;
+          acc.pendingCashAmount += Number(p.cashAmount) || 0;
+        }
+        return acc;
+      },
+      {
+        count: 0,
+        totalAmount: 0,
+        cashAmount: 0,
+        couponUsed: 0,
+        paidCount: 0,
+        paidCashAmount: 0,
+        pendingCount: 0,
+        pendingCashAmount: 0,
+      },
+    );
+
     // 엑셀(.csv) 다운로드 요청 처리
     const fileTag = range.startDate && range.endDate ? `${range.startDate}_to_${range.endDate}` : ledger.todayKst;
     if (download === "payments_csv") {
@@ -402,7 +572,7 @@ export async function GET(request) {
       });
     }
     if (download === "monthly_csv") {
-      const csv = monthlyFinanceToCsv(ledger.monthlyFinance);
+      const csv = monthlyFinanceToCsv(rangeMonthlyFinance);
       return new NextResponse(csv, {
         status: 200,
         headers: {
@@ -442,9 +612,14 @@ export async function GET(request) {
           rangeApiGenCount,
           rangeNetProfit: rangeRevenue - rangeApiCost,
         },
-        monthlyFinance: ledger.monthlyFinance,
+        monthlyFinance: rangeMonthlyFinance,
+        monthlyTotals: rangeMonthlyTotals,
+        yearlyFinance: rangeYearlyFinance,
+        yearlyTotals: rangeYearlyTotals,
+        allMonthlyFinance: ledger.monthlyFinance,
         apiBreakdownByService,
         payments: filteredPayments.slice(0, 300),
+        filteredPaymentTotals,
         totalFilteredPayments: filteredPayments.length,
       },
       { headers: { "Cache-Control": "private, no-store" } },
