@@ -106,8 +106,32 @@ function eventLabel(ev) {
     "auth.login_success": "로그인 성공",
     "auth.login_fail": "로그인 실패",
     "auth.session_timeout": "관리자 30분 미활동 자동 로그아웃",
+    "admin.block_added": "관리자 접속 차단 등록",
+    "admin.block_removed": "관리자 접속 차단 해제",
   };
   return map[ev] || ev;
+}
+
+function identityBadgeStyle(identity) {
+  const tone = identity?.tone || "guest";
+  if (tone === "safe_bot") {
+    return { bg: "#ecfdf3", color: "#067647", border: "#abefc6" };
+  }
+  if (tone === "warn_bot") {
+    return { bg: "#fff7ed", color: "#c2410c", border: "#fed7aa" };
+  }
+  if (tone === "member") {
+    return { bg: "#edf3ff", color: "#1843ad", border: "#c7dafc" };
+  }
+  return { bg: "#f2f4f7", color: "#475467", border: "#d8e0ec" };
+}
+
+function blockTargetTypeLabel(t) {
+  if (t === "ip") return "IP 주소";
+  if (t === "email") return "접속 아이디(이메일)";
+  if (t === "user_id") return "회원 UID";
+  if (t === "name") return "회원 이름";
+  return t;
 }
 
 export default function AdminServiceLogsPage() {
@@ -136,7 +160,13 @@ export default function AdminServiceLogsPage() {
   const [archiveRetentionDays, setArchiveRetentionDays] = useState("90");
   const [archiveNotice, setArchiveNotice] = useState("");
 
-  // 1번 순 방문자 상세 내역 포함 6개 섹션 모두 접기/펼치기 가능 (기본 접힘)
+  const [blockBusyKey, setBlockBusyKey] = useState("");
+  const [blockNotice, setBlockNotice] = useState("");
+  const [manualBlockType, setManualBlockType] = useState("ip");
+  const [manualBlockValue, setManualBlockValue] = useState("");
+  const [manualBlockReason, setManualBlockReason] = useState("");
+
+  // 1번 순 방문자 상세 내역 + 7번 차단 관리 포함 7개 섹션 모두 접기/펼치기 가능
   const [openSections, setOpenSections] = useState({
     visitors: false,
     live: false,
@@ -144,6 +174,7 @@ export default function AdminServiceLogsPage() {
     transitions: false,
     security: false,
     archives: false,
+    blocks: false,
   });
 
   const toggleSection = (key) => {
@@ -158,6 +189,7 @@ export default function AdminServiceLogsPage() {
       transitions: nextOpen,
       security: nextOpen,
       archives: nextOpen,
+      blocks: nextOpen,
     });
   };
 
@@ -267,6 +299,132 @@ export default function AdminServiceLogsPage() {
     }
   };
 
+  const handleToggleBlock = async ({
+    currentlyBlocked,
+    targetType,
+    targetValue,
+    displayLabel,
+    reason,
+  }) => {
+    const cleanVal = String(targetValue || "").trim();
+    if (!cleanVal || blockBusyKey) return;
+    const typeText = blockTargetTypeLabel(targetType);
+
+    if (currentlyBlocked) {
+      if (!window.confirm(`${typeText} [${cleanVal}]의 차단을 해제하시겠습니까?`)) return;
+    } else {
+      if (
+        !window.confirm(
+          `${typeText} [${cleanVal}]을(를) 즉시 차단하시겠습니까?
+차단하면 해당 대상은 운세인사이트 페이지 및 API 이용이 즉시 제한됩니다.`,
+        )
+      ) {
+        return;
+      }
+    }
+
+    const busyKey = `${targetType}:${cleanVal}`;
+    setBlockBusyKey(busyKey);
+    setBlockNotice("");
+    setError("");
+    try {
+      if (currentlyBlocked) {
+        const qs = new URLSearchParams({ targetType, targetValue: cleanVal });
+        const res = await fetch(`/api/admin/blocks?${qs.toString()}`, { method: "DELETE" });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.success) {
+          throw new Error(json?.error || "차단 해제에 실패했습니다.");
+        }
+        setBlockNotice(`차단 해제 완료: ${typeText} [${cleanVal}]`);
+      } else {
+        const res = await fetch("/api/admin/blocks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            targetType,
+            targetValue: cleanVal,
+            displayLabel: displayLabel || cleanVal,
+            reason: reason || "관리자 리스트에서 이상 접속 차단",
+          }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.success) {
+          throw new Error(json?.error || "차단 등록에 실패했습니다.");
+        }
+        setBlockNotice(`차단 완료: ${typeText} [${cleanVal}]의 접근을 즉시 제한했습니다.`);
+      }
+      await loadLogs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "차단 처리 중 오류가 발생했습니다.");
+    } finally {
+      setBlockBusyKey("");
+    }
+  };
+
+  const handleManualBlockSubmit = async (e) => {
+    e.preventDefault();
+    const val = manualBlockValue.trim();
+    if (!val || blockBusyKey) return;
+    setBlockBusyKey("manual-add");
+    setBlockNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/admin/blocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetType: manualBlockType,
+          targetValue: val,
+          displayLabel: val,
+          reason: manualBlockReason.trim() || "관리자 수동 차단",
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "차단 등록에 실패했습니다.");
+      }
+      setBlockNotice(
+        `차단 등록 완료: ${blockTargetTypeLabel(manualBlockType)} [${val}]의 접근을 즉시 제한했습니다.`,
+      );
+      setManualBlockValue("");
+      setManualBlockReason("");
+      await loadLogs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "수동 차단 등록 중 오류가 발생했습니다.");
+    } finally {
+      setBlockBusyKey("");
+    }
+  };
+
+  const handleDeleteBlockById = async (block) => {
+    if (blockBusyKey) return;
+    if (
+      !window.confirm(
+        `${blockTargetTypeLabel(block.target_type)} [${block.target_value}]의 차단을 해제하시겠습니까?`,
+      )
+    ) {
+      return;
+    }
+    setBlockBusyKey(`del-${block.id}`);
+    setBlockNotice("");
+    setError("");
+    try {
+      const res = await fetch(`/api/admin/blocks?id=${encodeURIComponent(block.id)}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "차단 해제에 실패했습니다.");
+      }
+      setBlockNotice(`차단 해제 완료: ${block.target_value}`);
+      await loadLogs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "차단 해제 중 오류가 발생했습니다.");
+    } finally {
+      setBlockBusyKey("");
+    }
+  };
+
   const liveDownloadHref = (format) => {
     const qs = new URLSearchParams({
       source: "live",
@@ -304,9 +462,19 @@ export default function AdminServiceLogsPage() {
   };
 
   const allVisitors = data?.visitorDetails || [];
+  const suspiciousVisitors = allVisitors.filter(
+    (v) => v.risk?.level === "danger" || v.risk?.level === "watch",
+  );
+  const botVisitors = allVisitors.filter((v) => v.identity?.isBot);
+  const blockedVisitors = allVisitors.filter((v) => v.blockStatus?.isBlocked);
   const filteredVisitors = allVisitors.filter((v) => {
     if (visitorTypeFilter === "member") return v.isMember;
     if (visitorTypeFilter === "guest") return !v.isMember;
+    if (visitorTypeFilter === "suspicious") {
+      return v.risk?.level === "danger" || v.risk?.level === "watch";
+    }
+    if (visitorTypeFilter === "bot") return Boolean(v.identity?.isBot);
+    if (visitorTypeFilter === "blocked") return Boolean(v.blockStatus?.isBlocked);
     return true;
   });
   const totalApiCost = data?.summary?.totalVisitorApiCostKrw || 0;
@@ -534,6 +702,76 @@ export default function AdminServiceLogsPage() {
           </div>
         )}
 
+        {blockNotice && (
+          <div
+            role="status"
+            style={{
+              padding: "16px 20px",
+              borderRadius: "14px",
+              border: "1px solid #abefc6",
+              backgroundColor: "#ecfdf3",
+              color: "#067647",
+              fontSize: "17.5px",
+              fontWeight: 800,
+            }}
+          >
+            {blockNotice}
+          </div>
+        )}
+
+        {data && suspiciousVisitors.length > 0 && (
+          <div
+            role="alert"
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+              padding: "18px 22px",
+              borderRadius: "16px",
+              border: "2px solid #f87171",
+              backgroundColor: "#fef2f2",
+              color: "#991b1b",
+            }}
+          >
+            <div>
+              <div style={{ fontSize: "19px", fontWeight: 800 }}>
+                ⚠ 이상 접속 의심 대상 {suspiciousVisitors.length}건이 자동 감지되었습니다
+              </div>
+              <div style={{ marginTop: "4px", fontSize: "16px", color: "#7f1d1d", fontWeight: 600 }}>
+                {suspiciousVisitors
+                  .slice(0, 3)
+                  .map((v) => `${v.lastIp}(${v.risk?.reasons?.[0] || "이상 패턴"})`)
+                  .join(" · ")}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setVisitorTypeFilter("suspicious");
+                setOpenSections((prev) => ({ ...prev, visitors: true }));
+                window.setTimeout(() => {
+                  document.getElementById("section-visitors")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }, 60);
+              }}
+              style={{
+                padding: "11px 18px",
+                borderRadius: "10px",
+                border: 0,
+                backgroundColor: "#b42318",
+                color: "#ffffff",
+                fontSize: "16.5px",
+                fontWeight: 800,
+                cursor: "pointer",
+                whiteSpace: "nowrap",
+              }}
+            >
+              이상 의심 목록 바로 보기 →
+            </button>
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -668,10 +906,16 @@ export default function AdminServiceLogsPage() {
                 accent: "#0f766e",
               },
               {
-                label: "보안 경고 · DB 용량",
-                value: `경고 ${data.summary.securityAlertCount.toLocaleString("ko-KR")}건`,
-                sub: `DB ${data.summary.estimatedDbMb} MB (${data.summary.totalDbRows.toLocaleString("ko-KR")}건) · 파일 ${data.archives.length}개`,
-                accent: data.summary.securityAlertCount > 0 ? "#b42318" : "#067647",
+                label: "이상 감지 · 차단 현황",
+                value:
+                  suspiciousVisitors.length > 0
+                    ? `의심 ${suspiciousVisitors.length}건`
+                    : `정상 (차단 ${data.summary.blockedCount || 0}건)`,
+                sub: `경고 ${data.summary.securityAlertCount}건 · DB ${data.summary.estimatedDbMb} MB · 파일 ${data.archives.length}개`,
+                accent:
+                  suspiciousVisitors.length > 0 || data.summary.securityAlertCount > 0
+                    ? "#b42318"
+                    : "#067647",
               },
             ].map((card) => (
               <div
@@ -701,10 +945,17 @@ export default function AdminServiceLogsPage() {
         {data && (
           <CollapsibleSection
             id="section-visitors"
-            title="1. 순 방문자 상세 내역 (접속 IP · 접속/나간 시간 · 서비스별 체류 · API 비용)"
-            description="방문자 순번별 접속 IP, 접속·나간 시간, 이용한 서비스별 체류시간과 회원별 추정 AI API 비용을 확인합니다."
+            title="1. 순 방문자 상세 내역 (정체 판별 · 접속/나간 시간 · 체류 · API 비용 · 차단)"
+            description="Vercel 자동봇·검색봇 등 접속 주체를 자동 판별하고, 이상 의심 IP·아이디·이름을 체크해 즉시 차단합니다."
             badges={[
               { text: `총 ${allVisitors.length}명`, tone: "blue" },
+              ...(botVisitors.length > 0 ? [{ text: `자동봇 ${botVisitors.length}`, tone: "green" }] : []),
+              ...(suspiciousVisitors.length > 0
+                ? [{ text: `이상 의심 ${suspiciousVisitors.length}건`, tone: "danger" }]
+                : []),
+              ...(blockedVisitors.length > 0
+                ? [{ text: `차단됨 ${blockedVisitors.length}`, tone: "danger" }]
+                : []),
               {
                 text: `추정 API 비용 합계 약 ${totalApiCost.toLocaleString("ko-KR")}원 (${totalApiGens}건)`,
                 tone: totalApiCost > 0 ? "warn" : "muted",
@@ -728,20 +979,40 @@ export default function AdminServiceLogsPage() {
                   { key: "all", label: `전체 (${allVisitors.length})` },
                   { key: "member", label: `회원 (${allVisitors.filter((v) => v.isMember).length})` },
                   { key: "guest", label: `비회원 (${allVisitors.filter((v) => !v.isMember).length})` },
+                  { key: "bot", label: `자동봇 (${botVisitors.length})` },
+                  {
+                    key: "suspicious",
+                    label: `이상 의심 (${suspiciousVisitors.length})`,
+                    danger: suspiciousVisitors.length > 0,
+                  },
+                  { key: "blocked", label: `차단됨 (${blockedVisitors.length})` },
                 ].map((f) => {
                   const active = visitorTypeFilter === f.key;
+                  const isAlert = Boolean(f.danger);
                   return (
                     <button
                       key={f.key}
                       type="button"
                       onClick={() => setVisitorTypeFilter(f.key)}
                       style={{
-                        padding: "10px 16px",
+                        padding: "10px 15px",
                         borderRadius: "10px",
-                        border: active ? "1.5px solid #2158dc" : "1px solid #cdd8ec",
-                        backgroundColor: active ? "#2158dc" : "#ffffff",
-                        color: active ? "#ffffff" : "#2b3b5c",
-                        fontSize: "16.5px",
+                        border: active
+                          ? isAlert
+                            ? "1.5px solid #b42318"
+                            : "1.5px solid #2158dc"
+                          : isAlert
+                            ? "1.5px solid #f87171"
+                            : "1px solid #cdd8ec",
+                        backgroundColor: active
+                          ? isAlert
+                            ? "#b42318"
+                            : "#2158dc"
+                          : isAlert
+                            ? "#fef2f2"
+                            : "#ffffff",
+                        color: active ? "#ffffff" : isAlert ? "#991b1b" : "#2b3b5c",
+                        fontSize: "16px",
                         fontWeight: 800,
                         cursor: "pointer",
                       }}
@@ -751,10 +1022,28 @@ export default function AdminServiceLogsPage() {
                   );
                 })}
               </div>
-              <span style={{ fontSize: "15.5px", color: "#52607a", fontWeight: 600 }}>
-                ※ 일반 방문자는 로그아웃 없이 10분 미활동 시 활동 세션만 종료되어 나간 시간으로 표시됩니다. (관리자 30분 자동 로그아웃)
+              <span style={{ fontSize: "15px", color: "#52607a", fontWeight: 600 }}>
+                ※ 일반 방문자는 로그아웃 없이 10분 미활동 시 활동 세션만 종료됩니다. (관리자 30분 자동 로그아웃)
               </span>
             </div>
+
+            {data.blocksTableReady === false && (
+              <div
+                style={{
+                  marginBottom: "14px",
+                  padding: "13px 18px",
+                  borderRadius: "12px",
+                  backgroundColor: "#fff7ed",
+                  border: "1px solid #fed7aa",
+                  color: "#9a3412",
+                  fontSize: "15.5px",
+                  fontWeight: 700,
+                }}
+              >
+                차단 기능 활성화 안내: Supabase SQL Editor에서 <code>supabase_security_blocks.sql</code>을 1회
+                실행하면 아래 차단 체크박스가 즉시 작동합니다.
+              </div>
+            )}
 
             {!data.usedServiceRole && (
               <div
@@ -780,23 +1069,47 @@ export default function AdminServiceLogsPage() {
                   선택한 기간과 조건에 해당하는 방문자가 없습니다.
                 </p>
               ) : (
-                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17.5px" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17px" }}>
                   <thead>
                     <tr style={{ borderBottom: "2px solid #dce5f3", textAlign: "left", color: "#52607a" }}>
-                      <th style={{ padding: "13px 8px", textAlign: "center", whiteSpace: "nowrap", width: "58px" }}>순번</th>
-                      <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>회원 이름 · 구분</th>
+                      <th style={{ padding: "13px 8px", textAlign: "center", whiteSpace: "nowrap", width: "54px" }}>순번</th>
+                      <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>접속 주체 · 회원 이름</th>
                       <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>접속 IP 주소 · 기기</th>
                       <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>접속한 시간 / 나간 시간</th>
-                      <th style={{ padding: "13px 10px" }}>이용 서비스 &amp; 서비스별 머무른 시간</th>
-                      <th style={{ padding: "13px 10px", textAlign: "right", whiteSpace: "nowrap" }}>총 체류</th>
+                      <th style={{ padding: "13px 10px" }}>이용 서비스 &amp; 체류시간</th>
                       <th style={{ padding: "13px 10px", textAlign: "right", whiteSpace: "nowrap" }}>추정 API 비용</th>
+                      <th style={{ padding: "13px 10px", textAlign: "center", whiteSpace: "nowrap", minWidth: "150px" }}>차단 체크</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredVisitors.map((v, idx) => {
                       const isActive = v.sessionStatus === "active";
+                      const idStyle = identityBadgeStyle(v.identity);
+                      const riskLevel = v.risk?.level || "normal";
+                      const isBlocked = Boolean(v.blockStatus?.isBlocked);
+                      const ipBlocked = Boolean(v.blockStatus?.ipBlocked);
+                      const emailBlocked = Boolean(v.blockStatus?.emailBlocked);
+                      const nameBlocked = Boolean(v.blockStatus?.nameBlocked);
+                      const primaryIp = v.lastIp && v.lastIp !== "unknown" ? v.lastIp : "";
+                      const defaultReason =
+                        v.risk?.reasons?.[0] ||
+                        (v.identity?.isBot ? `${v.identity.label} 차단` : "관리자 수동 차단");
+
                       return (
-                        <tr key={v.userKey} style={{ borderBottom: "1px solid #eef2f8", verticalAlign: "top" }}>
+                        <tr
+                          key={v.userKey}
+                          style={{
+                            borderBottom: "1px solid #eef2f8",
+                            verticalAlign: "top",
+                            backgroundColor: isBlocked
+                              ? "#fff5f5"
+                              : riskLevel === "danger"
+                                ? "#fef2f2"
+                                : riskLevel === "watch"
+                                  ? "#fffaf0"
+                                  : "transparent",
+                          }}
+                        >
                           <td style={{ padding: "15px 8px", textAlign: "center" }}>
                             <span
                               style={{
@@ -806,8 +1119,8 @@ export default function AdminServiceLogsPage() {
                                 minWidth: "34px",
                                 height: "34px",
                                 borderRadius: "10px",
-                                backgroundColor: "#edf3ff",
-                                color: "#1843ad",
+                                backgroundColor: isBlocked ? "#fee2e2" : "#edf3ff",
+                                color: isBlocked ? "#b42318" : "#1843ad",
                                 fontSize: "16px",
                                 fontWeight: 800,
                               }}
@@ -816,21 +1129,72 @@ export default function AdminServiceLogsPage() {
                             </span>
                           </td>
 
-                          <td style={{ padding: "15px 10px", minWidth: "180px" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                          <td style={{ padding: "15px 10px", minWidth: "220px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                               <span
                                 style={{
                                   padding: "3px 10px",
                                   borderRadius: "999px",
-                                  backgroundColor: v.isMember ? "#edf3ff" : "#f2f4f7",
-                                  color: v.isMember ? "#1843ad" : "#475467",
-                                  border: v.isMember ? "1px solid #c7dafc" : "1px solid #d8e0ec",
-                                  fontSize: "14px",
+                                  backgroundColor: idStyle.bg,
+                                  color: idStyle.color,
+                                  border: `1px solid ${idStyle.border}`,
+                                  fontSize: "13.5px",
                                   fontWeight: 800,
+                                  whiteSpace: "nowrap",
                                 }}
                               >
-                                {v.isMember ? "회원" : "비회원"}
+                                {v.identity?.label || (v.isMember ? "로그인 회원" : "일반 비회원")}
                               </span>
+
+                              {isBlocked && (
+                                <span
+                                  style={{
+                                    padding: "3px 9px",
+                                    borderRadius: "999px",
+                                    backgroundColor: "#b42318",
+                                    color: "#ffffff",
+                                    fontSize: "13px",
+                                    fontWeight: 800,
+                                  }}
+                                >
+                                  차단됨
+                                </span>
+                              )}
+
+                              {!isBlocked && riskLevel === "danger" && (
+                                <span
+                                  style={{
+                                    padding: "3px 9px",
+                                    borderRadius: "999px",
+                                    backgroundColor: "#fef2f2",
+                                    color: "#b42318",
+                                    border: "1px solid #f87171",
+                                    fontSize: "13px",
+                                    fontWeight: 800,
+                                  }}
+                                >
+                                  ⚠ 이상 위험
+                                </span>
+                              )}
+
+                              {!isBlocked && riskLevel === "watch" && (
+                                <span
+                                  style={{
+                                    padding: "3px 9px",
+                                    borderRadius: "999px",
+                                    backgroundColor: "#fff7ed",
+                                    color: "#c2410c",
+                                    border: "1px solid #fdba74",
+                                    fontSize: "13px",
+                                    fontWeight: 800,
+                                  }}
+                                >
+                                  주의 확인
+                                </span>
+                              )}
+                            </div>
+
+                            <div style={{ marginTop: "6px" }}>
                               <button
                                 type="button"
                                 onClick={() => filterByKeyword(v.userEmail || v.userName || v.lastIp)}
@@ -849,9 +1213,33 @@ export default function AdminServiceLogsPage() {
                                 {v.userName}
                               </button>
                             </div>
+
                             {v.userEmail && (
-                              <div style={{ marginTop: "4px", fontSize: "15px", color: "#52607a" }}>
+                              <div style={{ marginTop: "3px", fontSize: "14.5px", color: "#52607a" }}>
                                 {v.userEmail}
+                              </div>
+                            )}
+
+                            {v.identity?.note && v.identity?.isBot && (
+                              <div style={{ marginTop: "4px", fontSize: "13.5px", color: v.identity.isSafeBot ? "#067647" : "#c2410c", fontWeight: 600 }}>
+                                {v.identity.note}
+                              </div>
+                            )}
+
+                            {Array.isArray(v.risk?.reasons) && v.risk.reasons.length > 0 && (
+                              <div
+                                style={{
+                                  marginTop: "6px",
+                                  padding: "6px 10px",
+                                  borderRadius: "8px",
+                                  backgroundColor: riskLevel === "danger" ? "#fee2e2" : "#ffedd5",
+                                  color: riskLevel === "danger" ? "#991b1b" : "#9a3412",
+                                  fontSize: "13.5px",
+                                  fontWeight: 700,
+                                  lineHeight: 1.45,
+                                }}
+                              >
+                                {v.risk.reasons.join(" · ")}
                               </div>
                             )}
                           </td>
@@ -872,7 +1260,7 @@ export default function AdminServiceLogsPage() {
                                     fontFamily: "monospace",
                                     fontSize: "16px",
                                     fontWeight: 800,
-                                    color: "#1843ad",
+                                    color: ipBlocked ? "#b42318" : "#1843ad",
                                     textDecoration: "underline",
                                     cursor: "pointer",
                                   }}
@@ -884,10 +1272,26 @@ export default function AdminServiceLogsPage() {
                             <div style={{ marginTop: "4px", fontSize: "14.5px", color: "#667085" }}>
                               {deviceLabel(v.deviceType)} · 조회 {v.pageViews}회
                             </div>
+                            {v.userAgents?.[0] && (
+                              <div
+                                title={v.userAgents[0]}
+                                style={{
+                                  marginTop: "3px",
+                                  fontSize: "13px",
+                                  color: "#8896ad",
+                                  maxWidth: "170px",
+                                  overflow: "hidden",
+                                  textOverflow: "ellipsis",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                {detectBrowserName(v.userAgents[0])}
+                              </div>
+                            )}
                           </td>
 
-                          <td style={{ padding: "15px 10px", whiteSpace: "nowrap", minWidth: "235px" }}>
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "15.5px" }}>
+                          <td style={{ padding: "15px 10px", whiteSpace: "nowrap", minWidth: "225px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "15px" }}>
                               <span
                                 style={{
                                   padding: "2px 7px",
@@ -905,7 +1309,7 @@ export default function AdminServiceLogsPage() {
                               </span>
                             </div>
 
-                            <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", fontSize: "15.5px" }}>
+                            <div style={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px", fontSize: "15px" }}>
                               <span
                                 style={{
                                   padding: "2px 7px",
@@ -941,23 +1345,23 @@ export default function AdminServiceLogsPage() {
                             </div>
                           </td>
 
-                          <td style={{ padding: "15px 10px", minWidth: "250px" }}>
+                          <td style={{ padding: "15px 10px", minWidth: "230px" }}>
                             {(v.services || []).length === 0 ? (
                               <span style={{ color: "#98a2b3" }}>기록 없음</span>
                             ) : (
-                              <div style={{ display: "flex", flexWrap: "wrap", gap: "7px" }}>
+                              <div style={{ display: "flex", flexWrap: "wrap", gap: "6px" }}>
                                 {v.services.map((svc) => (
                                   <span
                                     key={svc.service}
                                     style={{
                                       display: "inline-flex",
                                       alignItems: "center",
-                                      gap: "6px",
-                                      padding: "6px 11px",
+                                      gap: "5px",
+                                      padding: "5px 10px",
                                       borderRadius: "10px",
                                       backgroundColor: "#f5f8fe",
                                       border: "1px solid #d5e2f7",
-                                      fontSize: "15.5px",
+                                      fontSize: "15px",
                                       color: "#132240",
                                     }}
                                   >
@@ -965,30 +1369,31 @@ export default function AdminServiceLogsPage() {
                                     <span style={{ color: "#52607a", fontWeight: 600 }}>
                                       {svc.views}회 ·{" "}
                                       <strong style={{ color: "#0f766e" }}>
-                                        {svc.dwellSec > 0 ? formatDuration(svc.dwellSec) : isActive ? "방문 중" : "체류 짧음"}
+                                        {svc.dwellSec > 0 ? formatDuration(svc.dwellSec) : isActive ? "방문 중" : "짧음"}
                                       </strong>
                                     </span>
                                   </span>
                                 ))}
                               </div>
                             )}
+                            {v.totalDwellSec > 0 && (
+                              <div style={{ marginTop: "6px", fontSize: "14.5px", fontWeight: 800, color: "#0f766e" }}>
+                                총 체류: {formatDuration(v.totalDwellSec)}
+                              </div>
+                            )}
                           </td>
 
-                          <td style={{ padding: "15px 10px", textAlign: "right", whiteSpace: "nowrap", fontWeight: 800, color: "#0f766e" }}>
-                            {v.totalDwellSec > 0 ? formatDuration(v.totalDwellSec) : "-"}
-                          </td>
-
-                          <td style={{ padding: "15px 10px", textAlign: "right", minWidth: "165px" }}>
+                          <td style={{ padding: "15px 10px", textAlign: "right", minWidth: "145px" }}>
                             {v.estimatedApiCostKrw > 0 ? (
                               <>
-                                <div style={{ fontSize: "19.5px", fontWeight: 800, color: "#8c2d45", whiteSpace: "nowrap" }}>
+                                <div style={{ fontSize: "19px", fontWeight: 800, color: "#8c2d45", whiteSpace: "nowrap" }}>
                                   약 {v.estimatedApiCostKrw.toLocaleString("ko-KR")}원
                                 </div>
-                                <div style={{ marginTop: "3px", fontSize: "14.5px", color: "#52607a" }}>
+                                <div style={{ marginTop: "3px", fontSize: "14px", color: "#52607a" }}>
                                   신규 {v.apiGenerationCount}건 생성
                                 </div>
                                 {(v.apiBreakdown || []).length > 0 && (
-                                  <div style={{ marginTop: "4px", fontSize: "13.5px", color: "#667085", lineHeight: 1.45 }}>
+                                  <div style={{ marginTop: "4px", fontSize: "13px", color: "#667085", lineHeight: 1.45 }}>
                                     {v.apiBreakdown
                                       .map((b) => `${b.service} ${b.count}건(${b.costKrw}원)`)
                                       .join(" · ")}
@@ -997,12 +1402,125 @@ export default function AdminServiceLogsPage() {
                               </>
                             ) : (
                               <>
-                                <div style={{ fontSize: "18px", fontWeight: 800, color: "#667085" }}>0원</div>
-                                <div style={{ marginTop: "3px", fontSize: "14px", color: "#98a2b3" }}>
-                                  {v.isMember ? "캐시 조회 · 신규 없음" : "비회원 · 과금 없음"}
+                                <div style={{ fontSize: "17.5px", fontWeight: 800, color: "#667085" }}>0원</div>
+                                <div style={{ marginTop: "3px", fontSize: "13.5px", color: "#98a2b3" }}>
+                                  {v.isMember ? "캐시 조회" : "과금 없음"}
                                 </div>
                               </>
                             )}
+                          </td>
+
+                          {/* 관리자 원클릭 차단 체크 열 */}
+                          <td style={{ padding: "15px 10px", minWidth: "155px" }}>
+                            <div style={{ display: "flex", flexDirection: "column", gap: "7px" }}>
+                              {primaryIp && (
+                                <label
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "7px",
+                                    padding: "6px 10px",
+                                    borderRadius: "9px",
+                                    border: ipBlocked ? "1.5px solid #b42318" : "1px solid #cbd6e8",
+                                    backgroundColor: ipBlocked ? "#fee2e2" : "#ffffff",
+                                    color: ipBlocked ? "#991b1b" : "#344054",
+                                    fontSize: "14.5px",
+                                    fontWeight: 800,
+                                    cursor: blockBusyKey ? "wait" : "pointer",
+                                    userSelect: "none",
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={ipBlocked}
+                                    disabled={Boolean(blockBusyKey)}
+                                    onChange={() =>
+                                      void handleToggleBlock({
+                                        currentlyBlocked: ipBlocked,
+                                        targetType: "ip",
+                                        targetValue: primaryIp,
+                                        displayLabel: `${v.userName} (${primaryIp})`,
+                                        reason: defaultReason,
+                                      })
+                                    }
+                                    style={{ width: "17px", height: "17px", accentColor: "#b42318", cursor: "pointer" }}
+                                  />
+                                  <span>{ipBlocked ? "IP 차단 중" : "IP 차단"}</span>
+                                </label>
+                              )}
+
+                              {v.isMember && v.userEmail && (
+                                <label
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "7px",
+                                    padding: "6px 10px",
+                                    borderRadius: "9px",
+                                    border: emailBlocked ? "1.5px solid #b42318" : "1px solid #cbd6e8",
+                                    backgroundColor: emailBlocked ? "#fee2e2" : "#ffffff",
+                                    color: emailBlocked ? "#991b1b" : "#344054",
+                                    fontSize: "14.5px",
+                                    fontWeight: 800,
+                                    cursor: blockBusyKey ? "wait" : "pointer",
+                                    userSelect: "none",
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={emailBlocked}
+                                    disabled={Boolean(blockBusyKey)}
+                                    onChange={() =>
+                                      void handleToggleBlock({
+                                        currentlyBlocked: emailBlocked,
+                                        targetType: "email",
+                                        targetValue: v.userEmail,
+                                        displayLabel: `${v.userName} (${v.userEmail})`,
+                                        reason: defaultReason,
+                                      })
+                                    }
+                                    style={{ width: "17px", height: "17px", accentColor: "#b42318", cursor: "pointer" }}
+                                  />
+                                  <span>{emailBlocked ? "아이디 차단 중" : "아이디 차단"}</span>
+                                </label>
+                              )}
+
+                              {v.isMember && v.userName && v.userName !== "비회원" && (
+                                <label
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: "7px",
+                                    padding: "6px 10px",
+                                    borderRadius: "9px",
+                                    border: nameBlocked ? "1.5px solid #b42318" : "1px solid #cbd6e8",
+                                    backgroundColor: nameBlocked ? "#fee2e2" : "#ffffff",
+                                    color: nameBlocked ? "#991b1b" : "#344054",
+                                    fontSize: "14.5px",
+                                    fontWeight: 800,
+                                    cursor: blockBusyKey ? "wait" : "pointer",
+                                    userSelect: "none",
+                                  }}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={nameBlocked}
+                                    disabled={Boolean(blockBusyKey)}
+                                    onChange={() =>
+                                      void handleToggleBlock({
+                                        currentlyBlocked: nameBlocked,
+                                        targetType: "name",
+                                        targetValue: v.userName,
+                                        displayLabel: `${v.userName}`,
+                                        reason: defaultReason,
+                                      })
+                                    }
+                                    style={{ width: "17px", height: "17px", accentColor: "#b42318", cursor: "pointer" }}
+                                  />
+                                  <span>{nameBlocked ? "이름 차단 중" : "이름 차단"}</span>
+                                </label>
+                              )}
+                            </div>
                           </td>
                         </tr>
                       );
@@ -1775,6 +2293,196 @@ export default function AdminServiceLogsPage() {
                         </tr>
                       );
                     })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </CollapsibleSection>
+        )}
+
+        {/* ==================== 7번 접이식 섹션: 차단 관리 (IP · 아이디 · 이름) ==================== */}
+        {data && (
+          <CollapsibleSection
+            id="section-blocks"
+            title="7. 차단 관리 (IP · 아이디 · 이름 수동 등록 및 차단 해제)"
+            description="리스트에 없는 특정 IP, 이메일(아이디), 회원 이름을 직접 차단하거나 현재 차단 목록을 해제합니다."
+            badges={[
+              {
+                text: `차단 중 ${(data.accessBlocks || []).length}건`,
+                tone: (data.accessBlocks || []).length > 0 ? "danger" : "muted",
+              },
+            ]}
+            open={openSections.blocks}
+            onToggle={() => toggleSection("blocks")}
+          >
+            <form
+              onSubmit={handleManualBlockSubmit}
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                gap: "10px",
+                padding: "16px 18px",
+                borderRadius: "14px",
+                backgroundColor: "#f8fafd",
+                border: "1px solid #dce5f3",
+                marginBottom: "20px",
+              }}
+            >
+              <select
+                value={manualBlockType}
+                onChange={(e) => setManualBlockType(e.target.value)}
+                aria-label="차단 유형"
+                style={{
+                  height: "48px",
+                  padding: "0 14px",
+                  borderRadius: "10px",
+                  border: "1px solid #cdd8ec",
+                  fontSize: "16.5px",
+                  fontWeight: 700,
+                  backgroundColor: "#ffffff",
+                }}
+              >
+                <option value="ip">IP 주소 차단</option>
+                <option value="email">접속 아이디(이메일) 차단</option>
+                <option value="name">회원 이름 차단</option>
+                <option value="user_id">회원 UID 차단</option>
+              </select>
+              <input
+                type="text"
+                required
+                value={manualBlockValue}
+                onChange={(e) => setManualBlockValue(e.target.value)}
+                placeholder={
+                  manualBlockType === "ip"
+                    ? "예: 123.45.67.89"
+                    : manualBlockType === "email"
+                      ? "예: abuser@example.com"
+                      : manualBlockType === "name"
+                        ? "예: 차단할 회원 이름"
+                        : "회원 UUID 입력"
+                }
+                style={{
+                  flex: "1 1 220px",
+                  height: "48px",
+                  padding: "0 14px",
+                  borderRadius: "10px",
+                  border: "1px solid #cdd8ec",
+                  fontSize: "16.5px",
+                  backgroundColor: "#ffffff",
+                }}
+              />
+              <input
+                type="text"
+                value={manualBlockReason}
+                onChange={(e) => setManualBlockReason(e.target.value)}
+                placeholder="차단 사유 (예: 비정상 반복 요청)"
+                style={{
+                  flex: "1 1 220px",
+                  height: "48px",
+                  padding: "0 14px",
+                  borderRadius: "10px",
+                  border: "1px solid #cdd8ec",
+                  fontSize: "16.5px",
+                  backgroundColor: "#ffffff",
+                }}
+              />
+              <button
+                type="submit"
+                disabled={Boolean(blockBusyKey)}
+                style={{
+                  height: "48px",
+                  padding: "0 22px",
+                  borderRadius: "10px",
+                  border: 0,
+                  backgroundColor: "#b42318",
+                  color: "#ffffff",
+                  fontSize: "16.5px",
+                  fontWeight: 800,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {blockBusyKey === "manual-add" ? "등록 중..." : "차단 등록"}
+              </button>
+            </form>
+
+            {(data.accessBlocks || []).length === 0 ? (
+              <div
+                style={{
+                  padding: "28px 20px",
+                  textAlign: "center",
+                  borderRadius: "12px",
+                  backgroundColor: "#f8fafd",
+                  color: "#52607a",
+                  fontSize: "17.5px",
+                }}
+              >
+                현재 차단된 IP·아이디·이름이 없습니다.
+              </div>
+            ) : (
+              <div style={{ overflowX: "auto", width: "100%" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17.5px" }}>
+                  <thead>
+                    <tr style={{ borderBottom: "2px solid #e2e8f4", textAlign: "left", color: "#52607a" }}>
+                      <th style={{ padding: "12px 10px" }}>차단 구분</th>
+                      <th style={{ padding: "12px 10px" }}>차단 대상 값</th>
+                      <th style={{ padding: "12px 10px" }}>차단 사유</th>
+                      <th style={{ padding: "12px 10px" }}>등록 일시 (KST)</th>
+                      <th style={{ padding: "12px 10px", textAlign: "right" }}>관리</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.accessBlocks.map((b) => (
+                      <tr key={b.id} style={{ borderBottom: "1px solid #f0f3f8" }}>
+                        <td style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>
+                          <span
+                            style={{
+                              padding: "4px 10px",
+                              borderRadius: "999px",
+                              backgroundColor: "#fef2f2",
+                              color: "#b42318",
+                              border: "1px solid #fecaca",
+                              fontSize: "14.5px",
+                              fontWeight: 800,
+                            }}
+                          >
+                            {blockTargetTypeLabel(b.target_type)}
+                          </span>
+                        </td>
+                        <td style={{ padding: "13px 10px", fontFamily: "monospace", fontWeight: 800, color: "#132240" }}>
+                          {b.target_value}
+                          {b.display_label && b.display_label !== b.target_value && (
+                            <span style={{ marginLeft: "8px", fontFamily: "inherit", fontSize: "14.5px", color: "#667085", fontWeight: 600 }}>
+                              ({b.display_label})
+                            </span>
+                          )}
+                        </td>
+                        <td style={{ padding: "13px 10px", color: "#344054" }}>{b.reason}</td>
+                        <td style={{ padding: "13px 10px", fontFamily: "monospace", fontSize: "15.5px", color: "#52607a", whiteSpace: "nowrap" }}>
+                          {formatDateTimeFull(b.updated_at || b.created_at)}
+                        </td>
+                        <td style={{ padding: "13px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
+                          <button
+                            type="button"
+                            disabled={Boolean(blockBusyKey)}
+                            onClick={() => void handleDeleteBlockById(b)}
+                            style={{
+                              padding: "8px 15px",
+                              borderRadius: "8px",
+                              border: "1px solid #cdd8ec",
+                              backgroundColor: "#ffffff",
+                              color: "#1843ad",
+                              fontSize: "15.5px",
+                              fontWeight: 800,
+                              cursor: "pointer",
+                            }}
+                          >
+                            차단 해제
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
                   </tbody>
                 </table>
               </div>

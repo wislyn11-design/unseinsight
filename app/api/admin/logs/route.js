@@ -7,6 +7,7 @@ import {
 } from "@/app/lib/logging/supabase-admin";
 import { labelForPath, toKstDateString } from "@/app/lib/logging/service-logger";
 import { archiveExpiredLogs } from "@/app/lib/logging/archive-logs";
+import { analyzeVisitorRisk, identifyVisitorSource } from "@/app/lib/logging/visitor-intel";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -187,11 +188,27 @@ export async function GET(request) {
     const allRows = Array.isArray(rawRows) ? rawRows : [];
 
     // 전체 DB 로그 수 + 아카이브 목록 + 선택 기간 내 회원별 AI 생성(API 원가 계산용) 병렬 조회
+    const fetchAccessBlocks = async () => {
+      try {
+        const res = await db
+          .from("service_access_blocks")
+          .select("id, created_at, updated_at, target_type, target_value, display_label, reason, active")
+          .eq("active", true)
+          .order("updated_at", { ascending: false })
+          .limit(300);
+        if (res?.error) return { ready: false, rows: [] };
+        return { ready: true, rows: Array.isArray(res?.data) ? res.data : [] };
+      } catch {
+        return { ready: false, rows: [] };
+      }
+    };
+
     const [
       { count: totalDbRows },
       { data: archives },
       aiReadingsRows,
       compatReadingsRows,
+      blocksResult,
     ] = await Promise.all([
       db.from("service_logs").select("id", { count: "exact", head: true }),
       db
@@ -221,7 +238,23 @@ export async function GET(request) {
             .limit(2000),
         [],
       ),
+      fetchAccessBlocks(),
     ]);
+
+    const activeBlocks = blocksResult.rows;
+    const blocksTableReady = blocksResult.ready;
+    const blockedIpSet = new Set();
+    const blockedEmailSet = new Set();
+    const blockedUserIdSet = new Set();
+    const blockedNameSet = new Set();
+    for (const b of activeBlocks) {
+      const val = String(b.target_value || "").trim().toLowerCase();
+      if (!val) continue;
+      if (b.target_type === "ip") blockedIpSet.add(val);
+      else if (b.target_type === "email") blockedEmailSet.add(val);
+      else if (b.target_type === "user_id") blockedUserIdSet.add(val);
+      else if (b.target_type === "name") blockedNameSet.add(val);
+    }
 
     // 회원(user_id)별 기간 내 추정 AI API 비용 집계
     const apiCostByUserId = new Map();
@@ -275,6 +308,7 @@ export async function GET(request) {
           warnCount: 0,
           users: new Set(),
           emails: new Set(),
+          accountIds: new Set(),
           lastSeen: row.created_at,
         });
       }
@@ -283,6 +317,7 @@ export async function GET(request) {
       if (row.severity !== "info") ipStat.warnCount += 1;
       if (row.user_name) ipStat.users.add(row.user_name);
       if (row.user_email) ipStat.emails.add(row.user_email);
+      if (row.user_id) ipStat.accountIds.add(row.user_id);
 
       if (row.category === "security" || row.category === "error" || row.severity !== "info") {
         if (securityAlerts.length < 100) {
@@ -349,6 +384,11 @@ export async function GET(request) {
           userEmail: row.user_email || "",
           lastIp: ip,
           ipSet: new Set([ip]),
+          userAgents: new Set(),
+          paths: new Set(),
+          rawEventCount: 0,
+          warnCount: 0,
+          criticalCount: 0,
           deviceType: row.device_type || "unknown",
           pageViews: 0,
           totalDwellMs: 0,
@@ -363,6 +403,11 @@ export async function GET(request) {
         });
       }
       const u = userMap.get(userKey);
+      u.rawEventCount += 1;
+      if (row.severity === "critical") u.criticalCount += 1;
+      else if (row.severity === "warn") u.warnCount += 1;
+      if (row.user_agent) u.userAgents.add(String(row.user_agent).slice(0, 220));
+      if (row.path) u.paths.add(String(row.path));
       if (ip && ip !== "unknown") u.ipSet.add(ip);
       if (row.user_name && row.user_name !== "비회원" && u.userName === "비회원") {
         u.userName = row.user_name;
@@ -464,17 +509,57 @@ export async function GET(request) {
           leaveReason = "10분 미활동 세션 종료";
         }
 
+        const ipAddresses = Array.from(u.ipSet);
+        const userAgents = Array.from(u.userAgents);
+        const paths = Array.from(u.paths);
+        const totalDwellSec = Math.round(u.totalDwellMs / 1000);
+        const isMember = Boolean(u.userId);
+        const maxIpAccounts = ipAddresses.reduce(
+          (maxAcc, addr) => Math.max(maxAcc, ipMap.get(addr)?.accountIds?.size || 0),
+          0,
+        );
+
+        const identity = identifyVisitorSource({
+          isMember,
+          ipAddresses,
+          userAgents,
+          services,
+          totalDwellSec,
+          pageViews: u.pageViews,
+        });
+
+        const risk = analyzeVisitorRisk({
+          identity,
+          isMember,
+          pageViews: u.pageViews,
+          totalDwellSec,
+          rawEventCount: u.rawEventCount,
+          warnCount: u.warnCount,
+          criticalCount: u.criticalCount,
+          paths,
+          ipAccountCount: maxIpAccounts,
+          apiGenerationCount,
+        });
+
+        const ipBlocked = ipAddresses.some((addr) => blockedIpSet.has(String(addr).toLowerCase()));
+        const emailBlocked = Boolean(u.userEmail && blockedEmailSet.has(u.userEmail.toLowerCase()));
+        const userIdBlocked = Boolean(u.userId && blockedUserIdSet.has(String(u.userId).toLowerCase()));
+        const nameBlocked = Boolean(
+          u.userName && u.userName !== "비회원" && blockedNameSet.has(u.userName.toLowerCase()),
+        );
+
         return {
           userKey: u.userKey,
           userId: u.userId,
-          isMember: Boolean(u.userId),
+          isMember,
           userName: u.userName,
           userEmail: u.userEmail,
           lastIp: u.lastIp,
-          ipAddresses: Array.from(u.ipSet),
+          ipAddresses,
+          userAgents: userAgents.slice(0, 2),
           deviceType: u.deviceType,
           pageViews: u.pageViews,
-          totalDwellSec: Math.round(u.totalDwellMs / 1000),
+          totalDwellSec,
           topService,
           services,
           apiGenerationCount,
@@ -486,6 +571,15 @@ export async function GET(request) {
           leftAt,
           sessionStatus,
           leaveReason,
+          identity,
+          risk,
+          blockStatus: {
+            isBlocked: ipBlocked || emailBlocked || userIdBlocked || nameBlocked,
+            ipBlocked,
+            emailBlocked,
+            userIdBlocked,
+            nameBlocked,
+          },
         };
       })
       .sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : a.lastSeen > b.lastSeen ? -1 : 0))
@@ -502,6 +596,7 @@ export async function GET(request) {
         warnCount: item.warnCount,
         userNames: Array.from(item.users).slice(0, 5),
         userEmails: Array.from(item.emails).slice(0, 5),
+        isBlocked: blockedIpSet.has(String(item.ip || "").toLowerCase()),
         lastSeen: item.lastSeen,
       }))
       .sort((a, b) => b.warnCount - a.warnCount || b.count - a.count)
@@ -557,7 +652,13 @@ export async function GET(request) {
         securityAlertCount: securityAlerts.length,
         totalVisitorApiCostKrw,
         totalVisitorApiGenerations,
+        suspiciousCount: visitorDetails.filter((v) => v.risk?.level === "danger" || v.risk?.level === "watch").length,
+        dangerCount: visitorDetails.filter((v) => v.risk?.level === "danger").length,
+        botCount: visitorDetails.filter((v) => v.identity?.isBot).length,
+        blockedCount: activeBlocks.length,
       },
+      blocksTableReady,
+      accessBlocks: activeBlocks,
       visitorDetails,
       serviceStats,
       transitions,
