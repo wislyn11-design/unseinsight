@@ -166,6 +166,8 @@ export default function AdminServiceLogsPage() {
   const [manualBlockType, setManualBlockType] = useState("ip");
   const [manualBlockValue, setManualBlockValue] = useState("");
   const [manualBlockReason, setManualBlockReason] = useState("");
+  const [ipInfoMap, setIpInfoMap] = useState({});
+  const [ipLookupBusy, setIpLookupBusy] = useState("");
 
   // 1번 순 방문자 + 2번 이상 IP 감지·차단 포함 7개 섹션 모두 접기/펼치기 가능
   const [openSections, setOpenSections] = useState({
@@ -435,6 +437,25 @@ export default function AdminServiceLogsPage() {
       setError(err instanceof Error ? err.message : "차단 해제 중 오류가 발생했습니다.");
     } finally {
       setBlockBusyKey("");
+    }
+  };
+
+  const handleLookupIpInfo = async (ip) => {
+    const cleanIp = String(ip || "").trim();
+    if (!cleanIp || cleanIp === "unknown" || ipLookupBusy) return;
+    setIpLookupBusy(cleanIp);
+    try {
+      const res = await fetch(`/api/admin/logs/ip-info?ip=${encodeURIComponent(cleanIp)}`, {
+        cache: "no-store",
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json?.info) {
+        setIpInfoMap((prev) => ({ ...prev, [cleanIp]: json.info }));
+      }
+    } catch {
+      // 무시
+    } finally {
+      setIpLookupBusy("");
     }
   };
 
@@ -1363,48 +1384,92 @@ export default function AdminServiceLogsPage() {
                           </td>
 
                           <td style={{ padding: "15px 10px", whiteSpace: "nowrap" }}>
-                            <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-                              {(v.ipAddresses && v.ipAddresses.length > 0 ? v.ipAddresses : [v.lastIp]).map((ip) => (
-                                <button
-                                  key={ip}
-                                  type="button"
-                                  onClick={() => filterByKeyword(ip)}
-                                  title="이 IP의 전체 접속 기록 보기"
-                                  style={{
-                                    border: 0,
-                                    background: "transparent",
-                                    padding: 0,
-                                    textAlign: "left",
-                                    fontFamily: "monospace",
-                                    fontSize: "16px",
-                                    fontWeight: 800,
-                                    color: ipBlocked ? "#b42318" : "#1843ad",
-                                    textDecoration: "underline",
-                                    cursor: "pointer",
-                                  }}
-                                >
-                                  {ip}
-                                  {data?.currentAdminIp && ip === data.currentAdminIp && (
-                                    <span
-                                      style={{
-                                        marginLeft: "6px",
-                                        padding: "1px 7px",
-                                        borderRadius: "999px",
-                                        backgroundColor: "#edf3ff",
-                                        border: "1px solid #c7dafc",
-                                        color: "#1843ad",
-                                        fontSize: "12px",
-                                        fontWeight: 800,
-                                        fontFamily: "sans-serif",
-                                        textDecoration: "none",
-                                        display: "inline-block",
-                                      }}
-                                    >
-                                      내 IP
-                                    </span>
-                                  )}
-                                </button>
-                              ))}
+                            <div style={{ display: "flex", flexDirection: "column", gap: "5px" }}>
+                              {(v.ipAddresses && v.ipAddresses.length > 0 ? v.ipAddresses : [v.lastIp]).map((ip) => {
+                                const looked = ipInfoMap[ip];
+                                return (
+                                  <div key={ip}>
+                                    <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
+                                      <button
+                                        type="button"
+                                        onClick={() => filterByKeyword(ip)}
+                                        title="이 IP의 전체 접속 기록 보기"
+                                        style={{
+                                          border: 0,
+                                          background: "transparent",
+                                          padding: 0,
+                                          textAlign: "left",
+                                          fontFamily: "monospace",
+                                          fontSize: "16px",
+                                          fontWeight: 800,
+                                          color: ipBlocked ? "#b42318" : "#1843ad",
+                                          textDecoration: "underline",
+                                          cursor: "pointer",
+                                        }}
+                                      >
+                                        {ip}
+                                      </button>
+                                      {data?.currentAdminIp && ip === data.currentAdminIp && (
+                                        <span
+                                          style={{
+                                            padding: "1px 7px",
+                                            borderRadius: "999px",
+                                            backgroundColor: "#edf3ff",
+                                            border: "1px solid #c7dafc",
+                                            color: "#1843ad",
+                                            fontSize: "12px",
+                                            fontWeight: 800,
+                                          }}
+                                        >
+                                          내 IP
+                                        </span>
+                                      )}
+                                      {ip && ip !== "unknown" && !looked && (
+                                        <button
+                                          type="button"
+                                          disabled={ipLookupBusy === ip}
+                                          onClick={() => void handleLookupIpInfo(ip)}
+                                          title="이 IP의 국가·통신사·클라우드 서버 여부를 즉시 확인합니다"
+                                          style={{
+                                            padding: "2px 8px",
+                                            borderRadius: "6px",
+                                            border: "1px solid #cbd6e8",
+                                            backgroundColor: "#f8fafd",
+                                            color: "#344054",
+                                            fontSize: "12.5px",
+                                            fontWeight: 700,
+                                            cursor: ipLookupBusy === ip ? "wait" : "pointer",
+                                          }}
+                                        >
+                                          {ipLookupBusy === ip ? "조회 중..." : "출처 조회"}
+                                        </button>
+                                      )}
+                                    </div>
+                                    {looked && (
+                                      <div
+                                        style={{
+                                          marginTop: "4px",
+                                          padding: "4px 8px",
+                                          borderRadius: "7px",
+                                          backgroundColor: looked.isProxy || looked.isCloud ? "#fff7ed" : "#f4f8ff",
+                                          border: looked.isProxy || looked.isCloud ? "1px solid #fed7aa" : "1px solid #d5e2f7",
+                                          fontSize: "12.5px",
+                                          color: looked.isProxy || looked.isCloud ? "#9a3412" : "#1e3a8a",
+                                          fontWeight: 700,
+                                          whiteSpace: "normal",
+                                          maxWidth: "230px",
+                                          lineHeight: 1.4,
+                                        }}
+                                      >
+                                        {looked.locationText} · {looked.isp || looked.org || looked.networkLabel}
+                                        <div style={{ fontSize: "11.5px", fontWeight: 600, opacity: 0.9 }}>
+                                          ({looked.networkLabel})
+                                        </div>
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
                             </div>
                             <div style={{ marginTop: "4px", fontSize: "14.5px", color: "#667085" }}>
                               {deviceLabel(v.deviceType)} · 조회 {v.pageViews}회
@@ -1736,7 +1801,7 @@ export default function AdminServiceLogsPage() {
                 >
                   선택한 기간 내에 해킹·장난·과다 요청 등 이상 의심 IP가 감지되지 않았습니다. (정상)
                   <div style={{ marginTop: "4px", fontSize: "15.5px", color: "#475467", fontWeight: 500 }}>
-                    ※ 정상 비회원 방문, Vercel 배포 점검 봇, 로그아웃 직후 /admin 1~2회 단발 열람은 오탐 방지를 위해 이상 의심에서 제외됩니다.
+                    ※ 이상 IP가 감지되면 국가·도시·통신사/클라우드/VPN 출처와 “어떤 IP로 보이는지 · 왜 이상감지인지 · 권장 조치”가 표에 자동으로 표시됩니다. (1번 방문자 리스트에서도 [출처 조회] 버튼으로 모든 IP의 정체를 바로 확인할 수 있습니다.)
                   </div>
                 </div>
               ) : (
@@ -1745,9 +1810,9 @@ export default function AdminServiceLogsPage() {
                     <thead>
                       <tr style={{ borderBottom: "2px solid #fecaca", textAlign: "left", color: "#7f1d1d", backgroundColor: "#fff8f8" }}>
                         <th style={{ padding: "13px 8px", textAlign: "center", width: "54px", whiteSpace: "nowrap" }}>순번</th>
-                        <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>위험 등급 · 감지 사유</th>
-                        <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>의심 IP · 접속 주체</th>
-                        <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>반복·요청 패턴 · 최근 시각</th>
+                        <th style={{ padding: "13px 10px" }}>어떤 IP로 보이는지 · 이상 감지 이유 (자동 분석)</th>
+                        <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>의심 IP · 출처(국가/통신사)</th>
+                        <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>요청 패턴 · 시도 경로</th>
                         <th style={{ padding: "13px 10px", textAlign: "center", whiteSpace: "nowrap", minWidth: "160px" }}>즉시 차단 체크</th>
                       </tr>
                     </thead>
@@ -1788,7 +1853,7 @@ export default function AdminServiceLogsPage() {
                               </span>
                             </td>
 
-                            <td style={{ padding: "14px 10px", minWidth: "280px" }}>
+                            <td style={{ padding: "14px 10px", minWidth: "340px" }}>
                               <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                                 <span
                                   style={{
@@ -1800,7 +1865,7 @@ export default function AdminServiceLogsPage() {
                                     fontWeight: 800,
                                   }}
                                 >
-                                  {isDanger ? "⚠ 위험 (즉시 차단 권장)" : "주의 (확인 필요)"}
+                                  {isDanger ? "⚠ 위험" : "주의"} · {item.diagnosis?.action || (isDanger ? "즉시 차단 권장" : "확인 후 결정")}
                                 </span>
                                 {(item.risk?.tags || []).map((tag) => (
                                   <span
@@ -1833,14 +1898,35 @@ export default function AdminServiceLogsPage() {
                                   </span>
                                 )}
                               </div>
-                              <ul style={{ margin: "8px 0 0", paddingLeft: "18px", color: isDanger ? "#991b1b" : "#9a3412", fontSize: "15.5px", fontWeight: 700, lineHeight: 1.55 }}>
+
+                              {/* 한눈에 판단: 어떤 IP로 보이는지 + 왜 이상감지인지 쉬운 요약 */}
+                              <div
+                                style={{
+                                  marginTop: "9px",
+                                  padding: "10px 13px",
+                                  borderRadius: "10px",
+                                  backgroundColor: "#ffffff",
+                                  border: isDanger ? "1.5px solid #fca5a5" : "1.5px solid #fdba74",
+                                }}
+                              >
+                                <div style={{ fontSize: "16px", fontWeight: 800, color: isDanger ? "#991b1b" : "#9a3412", lineHeight: 1.45 }}>
+                                  판정: {item.diagnosis?.looksLike || "이상 패턴이 감지된 의심 IP로 보입니다"}
+                                </div>
+                                {item.diagnosis?.explanation && (
+                                  <div style={{ marginTop: "5px", fontSize: "14.5px", color: "#344054", fontWeight: 600, lineHeight: 1.5 }}>
+                                    {item.diagnosis.explanation}
+                                  </div>
+                                )}
+                              </div>
+
+                              <ul style={{ margin: "8px 0 0", paddingLeft: "18px", color: isDanger ? "#991b1b" : "#9a3412", fontSize: "15px", fontWeight: 700, lineHeight: 1.5 }}>
                                 {(item.risk?.reasons || []).map((r, rIdx) => (
                                   <li key={rIdx}>{r}</li>
                                 ))}
                               </ul>
                             </td>
 
-                            <td style={{ padding: "14px 10px", whiteSpace: "nowrap" }}>
+                            <td style={{ padding: "14px 10px", minWidth: "225px" }}>
                               <button
                                 type="button"
                                 onClick={() => filterByKeyword(item.ip)}
@@ -1878,6 +1964,32 @@ export default function AdminServiceLogsPage() {
                                   </span>
                                 )}
                               </button>
+
+                              {/* 자동 분석된 IP 출처 (국가 · 도시 · 통신사/클라우드 · 망 유형) */}
+                              {(item.ipInfo || ipInfoMap[item.ip]) && (() => {
+                                const info = item.ipInfo || ipInfoMap[item.ip];
+                                return (
+                                  <div
+                                    style={{
+                                      marginTop: "6px",
+                                      padding: "6px 9px",
+                                      borderRadius: "8px",
+                                      backgroundColor: info.isProxy || info.isCloud ? "#fff1f2" : "#f4f8ff",
+                                      border: info.isProxy || info.isCloud ? "1px solid #fecdd3" : "1px solid #d5e2f7",
+                                      fontSize: "13.5px",
+                                      lineHeight: 1.45,
+                                    }}
+                                  >
+                                    <div style={{ fontWeight: 800, color: info.isProxy || info.isCloud ? "#9f1239" : "#1e3a8a" }}>
+                                      {info.networkLabel}
+                                    </div>
+                                    <div style={{ color: "#344054", fontWeight: 600 }}>
+                                      {info.locationText} · {info.isp || info.org || "사업자 미상"}
+                                    </div>
+                                  </div>
+                                );
+                              })()}
+
                               <div style={{ marginTop: "6px", display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
                                 <span
                                   style={{
@@ -1892,25 +2004,44 @@ export default function AdminServiceLogsPage() {
                                 >
                                   {item.identity?.label || "비회원"}
                                 </span>
-                                <span style={{ fontSize: "14.5px", color: "#52607a", fontWeight: 600 }}>
+                                <span style={{ fontSize: "14px", color: "#52607a", fontWeight: 600 }}>
                                   {deviceLabel(item.deviceType)}
                                 </span>
                               </div>
                               {(item.userEmails?.length > 0 || item.userNames?.length > 0) && (
-                                <div style={{ marginTop: "4px", fontSize: "14.5px", color: "#344054", fontWeight: 600 }}>
+                                <div style={{ marginTop: "4px", fontSize: "14px", color: "#344054", fontWeight: 600 }}>
                                   {item.userEmails?.length > 0 ? item.userEmails.join(", ") : item.userNames.join(", ")}
                                 </div>
                               )}
                             </td>
 
-                            <td style={{ padding: "14px 10px", minWidth: "220px" }}>
+                            <td style={{ padding: "14px 10px", minWidth: "225px" }}>
                               <div style={{ fontSize: "15.5px", fontWeight: 700, color: "#132240" }}>
                                 총 요청 {item.count}회 · 페이지 {item.pageViews}회
                               </div>
-                              <div style={{ marginTop: "4px", fontSize: "14.5px", color: "#52607a", fontWeight: 600 }}>
+                              <div style={{ marginTop: "4px", fontSize: "14px", color: "#52607a", fontWeight: 600 }}>
                                 최대 분당 {item.maxBurstPerMin}회 · 초단기 이탈 {item.shortHitCount}회 · 체류 {formatDuration(item.totalDwellSec)}
                               </div>
-                              <div style={{ marginTop: "4px", fontSize: "14px", fontFamily: "monospace", color: "#667085" }}>
+                              {(item.samplePaths || []).length > 0 && (
+                                <div style={{ marginTop: "6px", display: "flex", flexWrap: "wrap", gap: "4px" }}>
+                                  {item.samplePaths.map((p) => (
+                                    <code
+                                      key={p}
+                                      style={{
+                                        padding: "2px 7px",
+                                        borderRadius: "6px",
+                                        backgroundColor: "#ffffff",
+                                        border: "1px solid #e2e8f4",
+                                        color: "#344054",
+                                        fontSize: "12.5px",
+                                      }}
+                                    >
+                                      {p}
+                                    </code>
+                                  ))}
+                                </div>
+                              )}
+                              <div style={{ marginTop: "5px", fontSize: "13.5px", fontFamily: "monospace", color: "#667085" }}>
                                 최근 {formatDateTimeFull(item.lastSeen)}
                               </div>
                             </td>

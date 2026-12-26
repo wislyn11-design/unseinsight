@@ -8,6 +8,7 @@ import {
 import { extractClientIp, labelForPath, toKstDateString } from "@/app/lib/logging/service-logger";
 import { archiveExpiredLogs } from "@/app/lib/logging/archive-logs";
 import { analyzeVisitorRisk, identifyVisitorSource } from "@/app/lib/logging/visitor-intel";
+import { buildAnomalyDiagnosis, lookupIpInfoBatch } from "@/app/lib/logging/ip-intel";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -763,10 +764,26 @@ export async function GET(request) {
       .sort((a, b) => b.risk.score - a.risk.score || b.warnCount - a.warnCount || b.count - a.count)
       .slice(0, 15);
 
-    const suspiciousIps = evaluatedIps
+    const rawSuspiciousIps = evaluatedIps
       .filter((item) => item.risk.level === "danger" || item.risk.level === "watch")
       .sort((a, b) => b.risk.score - a.risk.score || b.count - a.count)
       .slice(0, 100);
+
+    // 이상 감지된 IP에 대해서만 국가·도시·통신사/클라우드/VPN 출처 자동 분석 (24시간 캐시, 0건이면 외부 호출 0회)
+    const suspiciousIpInfoMap = await lookupIpInfoBatch(
+      rawSuspiciousIps.map((item) => item.ip),
+      15,
+    );
+
+    const suspiciousIps = rawSuspiciousIps.map((item) => {
+      const ipInfo = suspiciousIpInfoMap.get(item.ip) || null;
+      const diagnosis = buildAnomalyDiagnosis({ item, ipInfo });
+      return {
+        ...item,
+        ipInfo,
+        diagnosis,
+      };
+    });
 
     const lowerQ = queryText.toLowerCase();
     const filteredLogs = allRows
