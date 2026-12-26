@@ -305,19 +305,50 @@ export async function GET(request) {
         ipMap.set(ip, {
           ip,
           count: 0,
+          pageViews: 0,
+          totalDwellMs: 0,
+          shortHitCount: 0,
           warnCount: 0,
+          criticalCount: 0,
           users: new Set(),
           emails: new Set(),
           accountIds: new Set(),
+          userAgents: new Set(),
+          paths: new Set(),
+          services: new Map(),
+          minuteBuckets: new Map(),
+          deviceType: row.device_type || "unknown",
+          firstSeen: row.created_at,
           lastSeen: row.created_at,
         });
       }
       const ipStat = ipMap.get(ip);
       ipStat.count += 1;
+      if (row.severity === "critical") ipStat.criticalCount += 1;
       if (row.severity !== "info") ipStat.warnCount += 1;
-      if (row.user_name) ipStat.users.add(row.user_name);
+      if (row.user_name && row.user_name !== "비회원") ipStat.users.add(row.user_name);
       if (row.user_email) ipStat.emails.add(row.user_email);
       if (row.user_id) ipStat.accountIds.add(row.user_id);
+      if (row.user_agent) ipStat.userAgents.add(String(row.user_agent).slice(0, 220));
+      if (row.path) ipStat.paths.add(String(row.path));
+      if (row.created_at && row.created_at < ipStat.firstSeen) ipStat.firstSeen = row.created_at;
+      if (row.created_at && row.created_at > ipStat.lastSeen) ipStat.lastSeen = row.created_at;
+      if (row.created_at) {
+        const minKey = String(row.created_at).slice(0, 16);
+        ipStat.minuteBuckets.set(minKey, (ipStat.minuteBuckets.get(minKey) || 0) + 1);
+      }
+      if (row.category !== "admin") {
+        const ipSvcName = labelForPath(row.path);
+        if (row.event === "page_enter") {
+          ipStat.pageViews += 1;
+          ipStat.services.set(ipSvcName, (ipStat.services.get(ipSvcName) || 0) + 1);
+        }
+        if (row.event === "page_leave" && Number.isFinite(Number(row.dwell_ms))) {
+          const msVal = Number(row.dwell_ms);
+          if (msVal > 500) ipStat.totalDwellMs += msVal;
+          if (msVal > 0 && msVal < 1500) ipStat.shortHitCount += 1;
+        }
+      }
 
       if (row.category === "security" || row.category === "error" || row.severity !== "info") {
         if (securityAlerts.length < 100) {
@@ -389,6 +420,8 @@ export async function GET(request) {
           rawEventCount: 0,
           warnCount: 0,
           criticalCount: 0,
+          shortHitCount: 0,
+          minuteBuckets: new Map(),
           deviceType: row.device_type || "unknown",
           pageViews: 0,
           totalDwellMs: 0,
@@ -404,6 +437,13 @@ export async function GET(request) {
       }
       const u = userMap.get(userKey);
       u.rawEventCount += 1;
+      if (row.created_at) {
+        const uMinKey = String(row.created_at).slice(0, 16);
+        u.minuteBuckets.set(uMinKey, (u.minuteBuckets.get(uMinKey) || 0) + 1);
+      }
+      if (row.event === "page_leave" && Number.isFinite(Number(row.dwell_ms)) && Number(row.dwell_ms) > 0 && Number(row.dwell_ms) < 1500) {
+        u.shortHitCount += 1;
+      }
       if (row.severity === "critical") u.criticalCount += 1;
       else if (row.severity === "warn") u.warnCount += 1;
       if (row.user_agent) u.userAgents.add(String(row.user_agent).slice(0, 220));
@@ -528,6 +568,11 @@ export async function GET(request) {
           pageViews: u.pageViews,
         });
 
+        let maxBurstPerMin = 0;
+        for (const cnt of u.minuteBuckets.values()) {
+          if (cnt > maxBurstPerMin) maxBurstPerMin = cnt;
+        }
+
         const risk = analyzeVisitorRisk({
           identity,
           isMember,
@@ -539,6 +584,8 @@ export async function GET(request) {
           paths,
           ipAccountCount: maxIpAccounts,
           apiGenerationCount,
+          maxBurstPerMin,
+          shortHitCount: u.shortHitCount,
         });
 
         const ipBlocked = ipAddresses.some((addr) => blockedIpSet.has(String(addr).toLowerCase()));
@@ -589,18 +636,82 @@ export async function GET(request) {
       .sort((a, b) => b.totalDwellSec - a.totalDwellSec || b.pageViews - a.pageViews)
       .slice(0, 40);
 
-    const topIps = Array.from(ipMap.values())
-      .map((item) => ({
-        ip: item.ip,
-        count: item.count,
+    const evaluatedIps = Array.from(ipMap.values()).map((item) => {
+      const ipStr = item.ip;
+      const isMemberIp = item.accountIds.size > 0;
+      const totalDwellSec = Math.round(item.totalDwellMs / 1000);
+      const servicesArr = Array.from(item.services.entries()).map(([service, views]) => ({
+        service,
+        views,
+      }));
+      let maxBurstPerMin = 0;
+      for (const cnt of item.minuteBuckets.values()) {
+        if (cnt > maxBurstPerMin) maxBurstPerMin = cnt;
+      }
+
+      let apiGenForIp = 0;
+      for (const uid of item.accountIds) {
+        apiGenForIp += apiCostByUserId.get(uid)?.generationCount || 0;
+      }
+
+      const identity = identifyVisitorSource({
+        isMember: isMemberIp,
+        ipAddresses: [ipStr],
+        userAgents: Array.from(item.userAgents),
+        services: servicesArr,
+        totalDwellSec,
+        pageViews: item.pageViews,
+      });
+
+      const risk = analyzeVisitorRisk({
+        identity,
+        isMember: isMemberIp,
+        pageViews: item.pageViews,
+        totalDwellSec,
+        rawEventCount: item.count,
         warnCount: item.warnCount,
-        userNames: Array.from(item.users).slice(0, 5),
-        userEmails: Array.from(item.emails).slice(0, 5),
-        isBlocked: blockedIpSet.has(String(item.ip || "").toLowerCase()),
+        criticalCount: item.criticalCount,
+        paths: Array.from(item.paths),
+        ipAccountCount: item.accountIds.size,
+        apiGenerationCount: apiGenForIp,
+        maxBurstPerMin,
+        shortHitCount: item.shortHitCount,
+      });
+
+      const userNames = Array.from(item.users).slice(0, 5);
+      const userEmails = Array.from(item.emails).slice(0, 5);
+      const isBlocked = blockedIpSet.has(String(ipStr || "").toLowerCase());
+
+      return {
+        ip: ipStr,
+        count: item.count,
+        pageViews: item.pageViews,
+        totalDwellSec,
+        shortHitCount: item.shortHitCount,
+        maxBurstPerMin,
+        warnCount: item.warnCount,
+        criticalCount: item.criticalCount,
+        isMember: isMemberIp,
+        userNames,
+        userEmails,
+        deviceType: item.deviceType,
+        samplePaths: Array.from(item.paths).slice(0, 4),
+        identity,
+        risk,
+        isBlocked,
+        firstSeen: item.firstSeen,
         lastSeen: item.lastSeen,
-      }))
-      .sort((a, b) => b.warnCount - a.warnCount || b.count - a.count)
+      };
+    });
+
+    const topIps = [...evaluatedIps]
+      .sort((a, b) => b.risk.score - a.risk.score || b.warnCount - a.warnCount || b.count - a.count)
       .slice(0, 15);
+
+    const suspiciousIps = evaluatedIps
+      .filter((item) => item.risk.level === "danger" || item.risk.level === "watch")
+      .sort((a, b) => b.risk.score - a.risk.score || b.count - a.count)
+      .slice(0, 100);
 
     const lowerQ = queryText.toLowerCase();
     const filteredLogs = allRows
@@ -653,12 +764,16 @@ export async function GET(request) {
         totalVisitorApiCostKrw,
         totalVisitorApiGenerations,
         suspiciousCount: visitorDetails.filter((v) => v.risk?.level === "danger" || v.risk?.level === "watch").length,
+        suspiciousIpCount: suspiciousIps.length,
+        dangerIpCount: suspiciousIps.filter((i) => i.risk.level === "danger").length,
+        watchIpCount: suspiciousIps.filter((i) => i.risk.level === "watch").length,
         dangerCount: visitorDetails.filter((v) => v.risk?.level === "danger").length,
         botCount: visitorDetails.filter((v) => v.identity?.isBot).length,
         blockedCount: activeBlocks.length,
       },
       blocksTableReady,
       accessBlocks: activeBlocks,
+      suspiciousIps,
       visitorDetails,
       serviceStats,
       transitions,

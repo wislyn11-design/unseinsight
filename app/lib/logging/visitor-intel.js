@@ -1,6 +1,6 @@
 /**
  * 방문자 정체(Vercel 자동봇 · 검색엔진 봇 · 해외 클라우드 봇 · 일반 방문자) 판별 및
- * 이상 접속 행동(과다 요청 · 해킹 스캔 · 초고속 스크래핑 · 다중 계정 IP 등) 자동 분석 유틸
+ * 이상 접속 행동(해킹 스캔 · 과다 요청 · 장난/반복 광클 · 스크래핑 · 다중 계정 IP 등) 자동 분석 유틸
  */
 
 const SUSPICIOUS_PATH_RE =
@@ -173,17 +173,19 @@ export function analyzeVisitorRisk({
   paths = [],
   ipAccountCount = 0,
   apiGenerationCount = 0,
+  maxBurstPerMin = 0,
+  shortHitCount = 0,
 } = {}) {
   const reasons = [];
   let score = 0;
 
   // 1) 과다 요청 차단 또는 위험(critical) 보안 이벤트 발생
   if (criticalCount > 0) {
-    score += 70;
-    reasons.push(`위험 보안 이벤트 ${criticalCount}건 감지(과다 요청 차단 등)`);
+    score += 75;
+    reasons.push(`위험 보안 이벤트 ${criticalCount}건 감지 (과다 요청 차단 등)`);
   } else if (warnCount >= 2) {
     score += 35;
-    reasons.push(`주의 경고 ${warnCount}건 누적`);
+    reasons.push(`주의 보안 경고 ${warnCount}건 누적`);
   }
 
   // 2) 해킹 취약점 스캔 경로 탐색 (.env, wp-admin 등)
@@ -191,39 +193,53 @@ export function analyzeVisitorRisk({
     SUSPICIOUS_PATH_RE.test(String(p || "")),
   );
   if (probedPaths.length > 0) {
-    score += 80;
-    reasons.push(`해킹 취약점 스캔 의심 경로 접근 (${probedPaths[0]})`);
+    score += 85;
+    reasons.push(`해킹 취약점 스캔 의심 (${probedPaths[0]})`);
   }
 
   // 3) 비회원이 /admin 경로 직접 탐색
   if (!isMember && (Array.isArray(paths) ? paths : []).some((p) => String(p || "").startsWith("/admin"))) {
-    score += 60;
-    reasons.push("비회원의 관리자(/admin) 경로 접근 시도");
+    score += 65;
+    reasons.push("비회원의 관리자(/admin) 무단 접근 시도");
   }
 
-  // 4) 초고속 자동 스크래핑 의심 (체류시간 거의 없이 30회 이상 페이지 조회)
-  if (!identity?.isSafeBot && pageViews >= 30 && totalDwellSec < Math.max(15, pageViews * 0.8)) {
+  // 4) 장난·광클·새로고침 반복 의심 (1분 내 20회 이상 폭주 또는 1초 미만 초단기 이탈 10회 이상)
+  if (!identity?.isSafeBot && maxBurstPerMin >= 30) {
+    score += 65;
+    reasons.push(`1분 내 ${maxBurstPerMin}회 초고속 폭주 요청 (장난·공격 의심)`);
+  } else if (!identity?.isSafeBot && maxBurstPerMin >= 18) {
+    score += 35;
+    reasons.push(`1분 내 ${maxBurstPerMin}회 반복 요청 (새로고침·장난 의심)`);
+  }
+
+  if (!identity?.isSafeBot && shortHitCount >= 12) {
+    score += 40;
+    reasons.push(`1초 미만 초단기 반복 이탈 ${shortHitCount}회 (장난·봇 의심)`);
+  }
+
+  // 5) 초고속 자동 스크래핑 의심 (체류시간 거의 없이 25회 이상 대량 조회)
+  if (!identity?.isSafeBot && pageViews >= 25 && totalDwellSec < Math.max(15, pageViews * 0.8)) {
     score += 55;
-    reasons.push(`체류시간 없이 단기간 ${pageViews}회 대량 조회 (스크래핑 의심)`);
-  } else if (!identity?.isSafeBot && rawEventCount >= 120) {
-    score += 45;
-    reasons.push(`단기간 과도한 요청(${rawEventCount}회)`);
+    reasons.push(`체류시간 없이 ${pageViews}회 대량 조회 (스크래핑 의심)`);
+  } else if (!identity?.isSafeBot && rawEventCount >= 100) {
+    score += 40;
+    reasons.push(`단기간 과도한 요청 (${rawEventCount}회)`);
   }
 
-  // 5) 동일 IP에서 로그인 계정 3개 이상 접속
+  // 6) 동일 IP에서 로그인 계정 3개 이상 접속
   if (ipAccountCount >= 3) {
     score += 35;
     reasons.push(`동일 IP에서 서로 다른 계정 ${ipAccountCount}개 접속`);
   }
 
-  // 6) 미확인 외부 자동화 봇이 여러 페이지를 긁어가는 경우
-  if (identity?.isBot && !identity?.isSafeBot && pageViews >= 8) {
+  // 7) 미확인 외부 자동화 봇(안전 봇 제외)이 여러 페이지를 탐색
+  if (identity?.isBot && !identity?.isSafeBot && pageViews >= 5) {
     score += 35;
     reasons.push(`미확인 자동화 봇의 다중 페이지 탐색 (${pageViews}회)`);
   }
 
-  // 7) 회원 1명이 단기간 AI 풀이 과다 생성 (비용 폭탄 방지)
-  if (isMember && apiGenerationCount >= 30) {
+  // 8) 회원 1명이 단기간 AI 풀이 과다 생성 (비용 폭탄 방지)
+  if (isMember && apiGenerationCount >= 25) {
     score += 40;
     reasons.push(`AI 풀이 단시간 과다 생성 (${apiGenerationCount}건)`);
   }
