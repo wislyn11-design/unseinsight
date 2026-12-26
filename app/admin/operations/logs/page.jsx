@@ -229,10 +229,7 @@ export default function AdminServiceLogsPage() {
           }}
         >
           <div>
-            <h1 style={{ margin: 0, fontSize: "28px", fontWeight: 800, color: "#132240" }}>
-              접속 로그 · 이동 동선 · 보안 감사
-            </h1>
-            <p style={{ margin: "6px 0 0", fontSize: "16.5px", color: "#52607a" }}>
+            <p style={{ margin: 0, fontSize: "16.5px", color: "#52607a" }}>
               <strong>접속 시간 · 접속 아이디(이메일/이름) · 접속 IP · 체류시간 · 이동 동선</strong>을 실시간으로
               확인하고, 90일 지난 로그는 매일 새벽 3시 <code>.jsonl.gz</code>로 자동 압축 보관합니다.
             </p>
@@ -335,6 +332,23 @@ export default function AdminServiceLogsPage() {
                 새로고침해 주세요.
               </p>
             )}
+          </div>
+        )}
+
+        {data?.serviceRoleWarning && (
+          <div
+            style={{
+              marginBottom: "14px",
+              padding: "13px 18px",
+              borderRadius: "12px",
+              border: "1px solid #fed7aa",
+              backgroundColor: "#fff7ed",
+              color: "#9a3412",
+              fontSize: "14.5px",
+              fontWeight: 600,
+            }}
+          >
+            {data.serviceRoleWarning}
           </div>
         )}
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/app/lib/supabase/server";
 import {
   createServiceRoleClient,
+  extractErrorMessage,
   verifyAdminSession,
 } from "@/app/lib/logging/supabase-admin";
 import {
@@ -137,7 +138,7 @@ export async function GET(request) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "로그 파일 다운로드에 실패했습니다.",
+        error: extractErrorMessage(error, "로그 파일 다운로드에 실패했습니다."),
       },
       { status: 500 },
     );

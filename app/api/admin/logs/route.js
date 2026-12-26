@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/app/lib/supabase/server";
 import {
   createServiceRoleClient,
+  extractErrorMessage,
   verifyAdminSession,
 } from "@/app/lib/logging/supabase-admin";
 import { labelForPath } from "@/app/lib/logging/service-logger";
@@ -16,8 +17,15 @@ function isMissingTableError(error) {
   return (
     code === "42P01" ||
     code === "PGRST205" ||
-    msg.includes("service_logs") && msg.includes("does not exist")
+    (msg.includes("service_logs") &&
+      (msg.includes("does not exist") || msg.includes("schema cache") || msg.includes("not found")))
   );
+}
+
+function isPermissionError(error) {
+  const code = String(error?.code || "");
+  const msg = String(error?.message || "").toLowerCase();
+  return code === "42501" || msg.includes("permission denied") || msg.includes("row-level security");
 }
 
 export async function GET(request) {
@@ -29,8 +37,9 @@ export async function GET(request) {
     }
 
     const adminDb = createServiceRoleClient();
-    const db = adminDb || sessionSupabase;
-    const usedServiceRole = Boolean(adminDb);
+    let db = adminDb || sessionSupabase;
+    let usedServiceRole = Boolean(adminDb);
+    let serviceRoleWarning = "";
 
     const { searchParams } = new URL(request.url);
     const daysParam = searchParams.get("days") || "7";
@@ -41,17 +50,29 @@ export async function GET(request) {
 
     const sinceIso = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
-    // 1) 기간 내 집계용 로그 조회 (최대 5,000건)
-    let aggQuery = db
-      .from("service_logs")
-      .select(
-        "id, created_at, category, severity, event, session_id, user_id, user_name, user_email, ip_address, device_type, path, prev_path, dwell_ms, user_agent, meta",
-      )
-      .gte("created_at", sinceIso)
-      .order("created_at", { ascending: false })
-      .limit(5000);
+    const fetchLogs = (client) =>
+      client
+        .from("service_logs")
+        .select(
+          "id, created_at, category, severity, event, session_id, user_id, user_name, user_email, ip_address, device_type, path, prev_path, dwell_ms, user_agent, meta",
+        )
+        .gte("created_at", sinceIso)
+        .order("created_at", { ascending: false })
+        .limit(5000);
 
-    const { data: rawRows, error: aggError } = await aggQuery;
+    // 1) 기간 내 집계용 로그 조회 (Service Role 키 오류 시 관리자 세션으로 자동 폴백)
+    let { data: rawRows, error: aggError } = await fetchLogs(db);
+    if (aggError && adminDb) {
+      const fallbackRes = await fetchLogs(sessionSupabase);
+      if (!fallbackRes.error) {
+        db = sessionSupabase;
+        usedServiceRole = false;
+        serviceRoleWarning = `SUPABASE_SERVICE_ROLE_KEY 확인 필요 (${extractErrorMessage(aggError, "키 오류")}) — 현재 관리자 세션으로 정상 조회 중입니다.`;
+        rawRows = fallbackRes.data;
+        aggError = null;
+      }
+    }
+
     if (aggError) {
       if (isMissingTableError(aggError)) {
         return NextResponse.json(
@@ -59,14 +80,29 @@ export async function GET(request) {
             success: false,
             needsSqlSetup: true,
             error:
-              "로그 테이블(service_logs)이 아직 생성되지 않았습니다. Supabase SQL Editor에서 supabase_service_logs.sql을 실행해 주세요.",
+              "로그 테이블(service_logs)이 아직 생성되지 않았거나 스키마 캐시가 갱신되지 않았습니다. Supabase SQL Editor에서 SQL을 실행해 주세요.",
           },
           { status: 503 },
         );
       }
-      throw aggError;
+      if (isPermissionError(aggError)) {
+        return NextResponse.json(
+          {
+            success: false,
+            needsSqlSetup: true,
+            error: `DB 테이블 조회 권한이 부족합니다: ${extractErrorMessage(aggError)} — Supabase SQL Editor에서 GRANT 권한 SQL을 실행해 주세요.`,
+          },
+          { status: 403 },
+        );
+      }
+      return NextResponse.json(
+        {
+          success: false,
+          error: `로그 DB 조회 오류: ${extractErrorMessage(aggError, "로그 현황을 불러오지 못했습니다.")}`,
+        },
+        { status: 500 },
+      );
     }
-
     const allRows = Array.isArray(rawRows) ? rawRows : [];
 
     // 2) 전체 DB 누적 로그 건수 및 아카이브 파일 목록 조회
@@ -276,6 +312,7 @@ export async function GET(request) {
     return NextResponse.json({
       success: true,
       usedServiceRole,
+      serviceRoleWarning,
       cronConfigured: Boolean(process.env.CRON_SECRET && process.env.SUPABASE_SERVICE_ROLE_KEY),
       summary: {
         days,
@@ -303,7 +340,7 @@ export async function GET(request) {
     return NextResponse.json(
       {
         success: false,
-        error: error instanceof Error ? error.message : "로그 현황을 불러오지 못했습니다.",
+        error: extractErrorMessage(error, "로그 현황을 불러오지 못했습니다."),
       },
       { status: 500 },
     );
@@ -335,8 +372,7 @@ export async function POST(request) {
     return NextResponse.json(
       {
         success: false,
-        error:
-          error instanceof Error ? error.message : "수동 로그 압축 보관 중 오류가 발생했습니다.",
+        error: extractErrorMessage(error, "수동 로그 압축 보관 중 오류가 발생했습니다."),
       },
       { status: 500 },
     );

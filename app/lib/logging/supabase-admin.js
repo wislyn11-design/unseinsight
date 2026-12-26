@@ -1,8 +1,8 @@
 import { createClient as createSupabaseJsClient } from "@supabase/supabase-js";
 
 export function createServiceRoleClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const url = String(process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+  const serviceRoleKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
   if (!url || !serviceRoleKey) return null;
 
   return createSupabaseJsClient(url, serviceRoleKey, {
@@ -11,6 +11,19 @@ export function createServiceRoleClient() {
       autoRefreshToken: false,
     },
   });
+}
+
+export function extractErrorMessage(error, fallback = "처리 중 오류가 발생했습니다.") {
+  if (!error) return fallback;
+  if (error instanceof Error && error.message) return error.message;
+  if (typeof error === "object") {
+    const code = error.code ? `[${error.code}] ` : "";
+    const msg = error.message || error.error_description || error.error || "";
+    const hint = error.hint ? ` (${error.hint})` : "";
+    if (msg) return `${code}${msg}${hint}`.trim();
+  }
+  const str = String(error || "").trim();
+  return str && str !== "[object Object]" ? str : fallback;
 }
 
 export async function verifyAdminSession(sessionSupabase) {
