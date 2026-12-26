@@ -5,7 +5,7 @@ import {
   extractErrorMessage,
   verifyAdminSession,
 } from "@/app/lib/logging/supabase-admin";
-import { labelForPath, toKstDateString } from "@/app/lib/logging/service-logger";
+import { extractClientIp, labelForPath, toKstDateString } from "@/app/lib/logging/service-logger";
 import { archiveExpiredLogs } from "@/app/lib/logging/archive-logs";
 import { analyzeVisitorRisk, identifyVisitorSource } from "@/app/lib/logging/visitor-intel";
 
@@ -310,6 +310,13 @@ export async function GET(request) {
           shortHitCount: 0,
           warnCount: 0,
           criticalCount: 0,
+          attackProbeCount: 0,
+          loginFailCount: 0,
+          unauthorizedCount: 0,
+          guestAdminHitCount: 0,
+          guestAdminPaths: new Set(),
+          emptyUaCount: 0,
+          distinctPages: new Set(),
           users: new Set(),
           emails: new Set(),
           accountIds: new Set(),
@@ -326,14 +333,31 @@ export async function GET(request) {
       ipStat.count += 1;
       if (row.severity === "critical") ipStat.criticalCount += 1;
       if (row.severity !== "info") ipStat.warnCount += 1;
+      if (row.event === "security.attack_probe") ipStat.attackProbeCount += 1;
+      if (row.event === "auth.login_fail") ipStat.loginFailCount += 1;
+      if (row.event === "auth.unauthorized") ipStat.unauthorizedCount += 1;
       if (row.user_name && row.user_name !== "비회원") ipStat.users.add(row.user_name);
       if (row.user_email) ipStat.emails.add(row.user_email);
       if (row.user_id) ipStat.accountIds.add(row.user_id);
-      if (row.user_agent) ipStat.userAgents.add(String(row.user_agent).slice(0, 220));
-      if (row.path) ipStat.paths.add(String(row.path));
+      if (row.user_agent && String(row.user_agent).trim()) {
+        ipStat.userAgents.add(String(row.user_agent).slice(0, 220));
+      } else {
+        ipStat.emptyUaCount += 1;
+      }
+      if (row.path) {
+        const cleanRowPath = String(row.path);
+        ipStat.paths.add(cleanRowPath);
+        if (row.event === "page_enter") ipStat.distinctPages.add(cleanRowPath.split("?")[0]);
+        if (!row.user_id && cleanRowPath.startsWith("/admin")) {
+          ipStat.guestAdminHitCount += 1;
+          ipStat.guestAdminPaths.add(cleanRowPath.split("?")[0]);
+        }
+      }
       if (row.created_at && row.created_at < ipStat.firstSeen) ipStat.firstSeen = row.created_at;
       if (row.created_at && row.created_at > ipStat.lastSeen) ipStat.lastSeen = row.created_at;
-      if (row.created_at) {
+      // 로그인된 관리자의 정상 관리자 화면 조작은 폭주(DDoS) 집계에서 제외
+      const isAuthedAdminWork = row.category === "admin" && Boolean(row.user_id);
+      if (row.created_at && !isAuthedAdminWork) {
         const minKey = String(row.created_at).slice(0, 16);
         ipStat.minuteBuckets.set(minKey, (ipStat.minuteBuckets.get(minKey) || 0) + 1);
       }
@@ -420,6 +444,11 @@ export async function GET(request) {
           rawEventCount: 0,
           warnCount: 0,
           criticalCount: 0,
+          attackProbeCount: 0,
+          loginFailCount: 0,
+          unauthorizedCount: 0,
+          emptyUaCount: 0,
+          distinctPages: new Set(),
           shortHitCount: 0,
           minuteBuckets: new Map(),
           deviceType: row.device_type || "unknown",
@@ -446,8 +475,18 @@ export async function GET(request) {
       }
       if (row.severity === "critical") u.criticalCount += 1;
       else if (row.severity === "warn") u.warnCount += 1;
-      if (row.user_agent) u.userAgents.add(String(row.user_agent).slice(0, 220));
-      if (row.path) u.paths.add(String(row.path));
+      if (row.event === "security.attack_probe") u.attackProbeCount += 1;
+      if (row.event === "auth.login_fail") u.loginFailCount += 1;
+      if (row.event === "auth.unauthorized") u.unauthorizedCount += 1;
+      if (row.user_agent && String(row.user_agent).trim()) {
+        u.userAgents.add(String(row.user_agent).slice(0, 220));
+      } else {
+        u.emptyUaCount += 1;
+      }
+      if (row.path) {
+        u.paths.add(String(row.path));
+        if (row.event === "page_enter") u.distinctPages.add(String(row.path).split("?")[0]);
+      }
       if (ip && ip !== "unknown") u.ipSet.add(ip);
       if (row.user_name && row.user_name !== "비회원" && u.userName === "비회원") {
         u.userName = row.user_name;
@@ -581,7 +620,15 @@ export async function GET(request) {
           rawEventCount: u.rawEventCount,
           warnCount: u.warnCount,
           criticalCount: u.criticalCount,
+          attackProbeCount: u.attackProbeCount,
+          loginFailCount: u.loginFailCount,
+          unauthorizedCount: u.unauthorizedCount,
+          guestAdminHitCount: 0,
+          guestAdminUniquePaths: 0,
           paths,
+          userAgents,
+          emptyUaCount: u.emptyUaCount,
+          distinctPageCount: u.distinctPages.size,
           ipAccountCount: maxIpAccounts,
           apiGenerationCount,
           maxBurstPerMin,
@@ -671,7 +718,15 @@ export async function GET(request) {
         rawEventCount: item.count,
         warnCount: item.warnCount,
         criticalCount: item.criticalCount,
+        attackProbeCount: item.attackProbeCount,
+        loginFailCount: item.loginFailCount,
+        unauthorizedCount: item.unauthorizedCount,
+        guestAdminHitCount: item.guestAdminHitCount,
+        guestAdminUniquePaths: item.guestAdminPaths.size,
         paths: Array.from(item.paths),
+        userAgents: Array.from(item.userAgents),
+        emptyUaCount: item.emptyUaCount,
+        distinctPageCount: item.distinctPages.size,
         ipAccountCount: item.accountIds.size,
         apiGenerationCount: apiGenForIp,
         maxBurstPerMin,
@@ -739,8 +794,11 @@ export async function GET(request) {
 
     const uniqueVisitorCount = uniqueUsers.size;
 
+    const currentAdminIp = extractClientIp(request);
+
     return NextResponse.json({
       success: true,
+      currentAdminIp,
       usedServiceRole,
       serviceRoleWarning,
       cronConfigured: Boolean(process.env.CRON_SECRET && process.env.SUPABASE_SERVICE_ROLE_KEY),

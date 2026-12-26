@@ -1,10 +1,17 @@
 /**
- * 방문자 정체(Vercel 자동봇 · 검색엔진 봇 · 해외 클라우드 봇 · 일반 방문자) 판별 및
- * 이상 접속 행동(해킹 스캔 · 과다 요청 · 장난/반복 광클 · 스크래핑 · 다중 계정 IP 등) 자동 분석 유틸
+ * 운세인사이트 방문자 정체 판별 & 실전 해킹·이상 접속 탐지 엔진 (v3)
+ * - 일반 비회원 방문이나 로그아웃 직후 단발 /admin 열람 같은 오탐을 줄이고,
+ *   실제 해커(취약점 스캔·SQLi/XSS·공격 툴·무차별 대입·반복 침입·스크래핑·장난 폭주) 패턴을 정밀 탐지합니다.
  */
 
-const SUSPICIOUS_PATH_RE =
-  /(\.env|wp-admin|wp-login|wp-content|xmlrpc|phpmyadmin|\.git|\/etc\/passwd|\.php$|cgi-bin|actuator|graphql)/i;
+export const EXPLOIT_PATH_RE =
+  /(\/\.env($|[/.])|\/\.git($|\/)|\/wp-admin(\/|$)|\/wp-login\.php|\/wp-content\/|\/xmlrpc\.php|\/phpmyadmin|\/etc\/passwd|\/cgi-bin\/|\.php$|\.asp$|\.aspx$|\.jsp$|\.sql$|\.bak$)/i;
+
+export const INJECTION_PAYLOAD_RE =
+  /(\bunion\s+(all\s+)?select\b|\bor\s+1\s*=\s*1\b|\band\s+1\s*=\s*1\b|\bsleep\s*\(\s*\d|\bbenchmark\s*\(|<\s*script\b|javascript:|(\.\.\/){2,}|%2e%2e%2f)/i;
+
+export const HACK_TOOL_UA_RE =
+  /(sqlmap|nikto|nmap|nuclei|masscan|dirbuster|gobuster|ffuf|wfuzz|acunetix|netsparker|burpsuite|zgrab|wpscan|hydra|metasploit)/i;
 
 const VERCEL_SCREENSHOT_IP_PREFIXES = [
   "13.57.",    // AWS us-west-1 (Vercel 배포 미리보기·점검 봇 다수 사용)
@@ -28,6 +35,18 @@ export function identifyVisitorSource({
   const joinedUa = (Array.isArray(userAgents) ? userAgents : []).join(" ");
   const ips = (Array.isArray(ipAddresses) ? ipAddresses : []).filter(Boolean);
 
+  if (HACK_TOOL_UA_RE.test(joinedUa)) {
+    return {
+      kind: "attack_tool",
+      isBot: true,
+      isSafeBot: false,
+      label: "해킹 스캐너 툴",
+      shortLabel: "공격 툴",
+      tone: "warn_bot",
+      note: "공격·취약점 스캔 전용 도구 서명 감지 (즉시 차단 권장)",
+    };
+  }
+
   if (isMember) {
     return {
       kind: "member",
@@ -40,7 +59,7 @@ export function identifyVisitorSource({
     };
   }
 
-  // 1) User-Agent 기반 명시적 봇 판별
+  // 1) User-Agent 기반 정상 봇 판별
   if (/vercel|vercel-screenshot|vercel-favicon/i.test(joinedUa)) {
     return {
       kind: "vercel_bot",
@@ -170,78 +189,159 @@ export function analyzeVisitorRisk({
   rawEventCount = 0,
   warnCount = 0,
   criticalCount = 0,
+  attackProbeCount = 0,
+  loginFailCount = 0,
+  unauthorizedCount = 0,
+  guestAdminHitCount = 0,
+  guestAdminUniquePaths = 0,
   paths = [],
+  userAgents = [],
+  emptyUaCount = 0,
+  distinctPageCount = 0,
   ipAccountCount = 0,
   apiGenerationCount = 0,
   maxBurstPerMin = 0,
   shortHitCount = 0,
 } = {}) {
   const reasons = [];
+  const tags = [];
   let score = 0;
 
-  // 1) 과다 요청 차단 또는 위험(critical) 보안 이벤트 발생
-  if (criticalCount > 0) {
+  const safePaths = Array.isArray(paths) ? paths : [];
+  const safeUas = Array.isArray(userAgents) ? userAgents : [];
+  const joinedUa = safeUas.join(" ");
+
+  // [규칙 1] 해킹 전문 스캐너 도구 감지 (sqlmap, nikto, nuclei 등)
+  if (HACK_TOOL_UA_RE.test(joinedUa)) {
+    score += 90;
+    tags.push("공격 툴");
+    reasons.push("해킹·취약점 스캔 전용 도구(User-Agent) 감지");
+  }
+
+  // [규칙 2] 서버 방화벽(proxy) 실시간 공격 프로브 포착 (SQLi·XSS·.env·wp-admin 등)
+  if (attackProbeCount > 0) {
+    score += 90;
+    tags.push("해킹 스캔");
+    reasons.push(`실시간 해킹·취약점 공격 시도 ${attackProbeCount}건 차단됨`);
+  } else {
+    const probedPath = safePaths.find((p) => EXPLOIT_PATH_RE.test(String(p || "")));
+    const injectedPath = safePaths.find((p) => INJECTION_PAYLOAD_RE.test(String(p || "")));
+    if (injectedPath) {
+      score += 90;
+      tags.push("인젝션 공격");
+      reasons.push(`SQL 인젝션·XSS 의심 구문 감지 (${String(injectedPath).slice(0, 60)})`);
+    } else if (probedPath) {
+      score += 85;
+      tags.push("취약점 스캔");
+      reasons.push(`해킹 취약점 파일 스캔 의심 (${String(probedPath).slice(0, 60)})`);
+    }
+  }
+
+  // [규칙 3] 과다 요청 차단(rate_limit) 등 위험 보안 이벤트 / 비인가 API 접근
+  if (criticalCount > 0 && attackProbeCount === 0) {
     score += 75;
-    reasons.push(`위험 보안 이벤트 ${criticalCount}건 감지 (과다 요청 차단 등)`);
-  } else if (warnCount >= 2) {
+    tags.push("보안 차단");
+    reasons.push(`위험 보안 이벤트 ${criticalCount}건 발생 (과다 요청 차단 등)`);
+  } else if (warnCount >= 3) {
     score += 35;
-    reasons.push(`주의 보안 경고 ${warnCount}건 누적`);
+    tags.push("경고 누적");
+    reasons.push(`보안 주의 경고 ${warnCount}건 누적`);
   }
 
-  // 2) 해킹 취약점 스캔 경로 탐색 (.env, wp-admin 등)
-  const probedPaths = (Array.isArray(paths) ? paths : []).filter((p) =>
-    SUSPICIOUS_PATH_RE.test(String(p || "")),
-  );
-  if (probedPaths.length > 0) {
-    score += 85;
-    reasons.push(`해킹 취약점 스캔 의심 (${probedPaths[0]})`);
+  if (unauthorizedCount >= 3) {
+    score += 70;
+    tags.push("권한 침입");
+    reasons.push(`비인가 API·타인 데이터 접근 시도 ${unauthorizedCount}회`);
   }
 
-  // 3) 비회원이 /admin 경로 직접 탐색
-  if (!isMember && (Array.isArray(paths) ? paths : []).some((p) => String(p || "").startsWith("/admin"))) {
-    score += 65;
-    reasons.push("비회원의 관리자(/admin) 무단 접근 시도");
-  }
-
-  // 4) 장난·광클·새로고침 반복 의심 (1분 내 20회 이상 폭주 또는 1초 미만 초단기 이탈 10회 이상)
-  if (!identity?.isSafeBot && maxBurstPerMin >= 30) {
-    score += 65;
-    reasons.push(`1분 내 ${maxBurstPerMin}회 초고속 폭주 요청 (장난·공격 의심)`);
-  } else if (!identity?.isSafeBot && maxBurstPerMin >= 18) {
+  // [규칙 4] 로그인 무차별 대입(Brute-Force) 시도
+  if (loginFailCount >= 5) {
+    score += 75;
+    tags.push("비밀번호 대입");
+    reasons.push(`로그인 실패 ${loginFailCount}회 반복 (무차별 비밀번호 대입 의심)`);
+  } else if (loginFailCount >= 3) {
     score += 35;
-    reasons.push(`1분 내 ${maxBurstPerMin}회 반복 요청 (새로고침·장난 의심)`);
+    tags.push("로그인 실패");
+    reasons.push(`로그인 실패 ${loginFailCount}회 누적`);
   }
 
-  if (!identity?.isSafeBot && shortHitCount >= 12) {
+  // [규칙 5] 비회원의 관리자(/admin) 반복 무단 탐색 (단발 1~2회 실수/북마크 접속은 오탐 방지로 제외)
+  if (!isMember) {
+    if (guestAdminHitCount >= 5 || guestAdminUniquePaths >= 3) {
+      score += 70;
+      tags.push("관리자 침입");
+      reasons.push(
+        `비회원의 관리자(/admin) 반복 침입 시도 (${guestAdminHitCount}회 · 경로 ${guestAdminUniquePaths}곳)`,
+      );
+    } else if (guestAdminHitCount >= 3 || guestAdminUniquePaths >= 2) {
+      score += 40;
+      tags.push("관리자 탐색");
+      reasons.push(
+        `비회원의 관리자(/admin) 다중 경로 탐색 (${guestAdminHitCount}회 · 경로 ${guestAdminUniquePaths}곳)`,
+      );
+    }
+  }
+
+  // [규칙 6] 단시간 폭주·장난 새로고침(DDoS/DoS 의심)
+  if (!identity?.isSafeBot && maxBurstPerMin >= 35) {
+    score += 65;
+    tags.push("초고속 폭주");
+    reasons.push(`1분 내 ${maxBurstPerMin}회 초고속 폭주 요청 (공격·장난 의심)`);
+  } else if (!identity?.isSafeBot && maxBurstPerMin >= 20) {
+    score += 35;
+    tags.push("반복 폭주");
+    reasons.push(`1분 내 ${maxBurstPerMin}회 반복 요청 (새로고침 장난 의심)`);
+  }
+
+  if (!identity?.isSafeBot && shortHitCount >= 15) {
     score += 40;
-    reasons.push(`1초 미만 초단기 반복 이탈 ${shortHitCount}회 (장난·봇 의심)`);
+    tags.push("초단기 반복");
+    reasons.push(`1초 미만 초단기 반복 이탈 ${shortHitCount}회 (장난·자동화 의심)`);
   }
 
-  // 5) 초고속 자동 스크래핑 의심 (체류시간 거의 없이 25회 이상 대량 조회)
-  if (!identity?.isSafeBot && pageViews >= 25 && totalDwellSec < Math.max(15, pageViews * 0.8)) {
+  // [규칙 7] 자동 스크래핑(콘텐츠 긁어가기) 의심
+  if (!identity?.isSafeBot && pageViews >= 30 && totalDwellSec < Math.max(15, pageViews * 0.8)) {
     score += 55;
-    reasons.push(`체류시간 없이 ${pageViews}회 대량 조회 (스크래핑 의심)`);
-  } else if (!identity?.isSafeBot && rawEventCount >= 100) {
+    tags.push("스크래핑");
+    reasons.push(`체류시간 없이 ${pageViews}회 대량 순회 (자동 스크래핑 의심)`);
+  } else if (!identity?.isSafeBot && distinctPageCount >= 8 && totalDwellSec === 0) {
+    score += 45;
+    tags.push("고속 탐색");
+    reasons.push(`체류 0초로 서로 다른 페이지 ${distinctPageCount}곳 고속 탐색`);
+  } else if (!identity?.isSafeBot && rawEventCount >= 120) {
     score += 40;
-    reasons.push(`단기간 과도한 요청 (${rawEventCount}회)`);
+    tags.push("과다 요청");
+    reasons.push(`단기간 과도한 요청 누적 (${rawEventCount}회)`);
   }
 
-  // 6) 동일 IP에서 로그인 계정 3개 이상 접속
-  if (ipAccountCount >= 3) {
-    score += 35;
-    reasons.push(`동일 IP에서 서로 다른 계정 ${ipAccountCount}개 접속`);
-  }
-
-  // 7) 미확인 외부 자동화 봇(안전 봇 제외)이 여러 페이지를 탐색
-  if (identity?.isBot && !identity?.isSafeBot && pageViews >= 5) {
-    score += 35;
-    reasons.push(`미확인 자동화 봇의 다중 페이지 탐색 (${pageViews}회)`);
-  }
-
-  // 8) 회원 1명이 단기간 AI 풀이 과다 생성 (비용 폭탄 방지)
-  if (isMember && apiGenerationCount >= 25) {
+  // [규칙 8] 브라우저 위장(UA 변조) 또는 User-Agent 없는 비정상 스크립트 반복
+  if (!identity?.isSafeBot && safeUas.length >= 4) {
     score += 40;
-    reasons.push(`AI 풀이 단시간 과다 생성 (${apiGenerationCount}건)`);
+    tags.push("UA 위장");
+    reasons.push(`동일 IP에서 서로 다른 브라우저/기기 서명 ${safeUas.length}종 변조 의심`);
+  } else if (!identity?.isSafeBot && emptyUaCount >= 3) {
+    score += 40;
+    tags.push("비정상 요청");
+    reasons.push(`브라우저 정보(User-Agent) 없는 자동 스크립트 요청 ${emptyUaCount}회`);
+  }
+
+  // [규칙 9] 동일 IP 다중 계정(4개 이상 — 가족 공용 Wi-Fi 2~3명 오탐 방지)
+  if (ipAccountCount >= 4) {
+    score += 40;
+    tags.push("다중 계정");
+    reasons.push(`동일 IP에서 서로 다른 로그인 계정 ${ipAccountCount}개 접속 (계정 탈취·어뷰징 의심)`);
+  }
+
+  // [규칙 10] 미확인 외부 자동화 봇의 다중 탐색 / AI 풀이 비용 폭탄
+  if (identity?.isBot && !identity?.isSafeBot && pageViews >= 8) {
+    score += 35;
+    tags.push("미확인 봇");
+    reasons.push(`미확인 외부 자동화 봇의 다중 페이지 수집 (${pageViews}회)`);
+  }
+  if (isMember && apiGenerationCount >= 30) {
+    score += 45;
+    tags.push("API 과다");
+    reasons.push(`AI 풀이 단시간 과다 생성 (${apiGenerationCount}건 · API 비용 폭탄 주의)`);
   }
 
   let level = "normal";
@@ -251,6 +351,7 @@ export function analyzeVisitorRisk({
   return {
     level, // normal | watch | danger
     score,
+    tags,
     reasons,
   };
 }

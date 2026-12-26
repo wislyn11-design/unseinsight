@@ -55,6 +55,26 @@ export async function POST(request) {
       user = null;
     }
 
+    // getUser()가 일시적 지연·토큰 갱신 직전에 실패해도 쿠키 JWT 클레임으로 2차 확인해 비회원 오기록 방지
+    if (!user && typeof supabase.auth.getClaims === "function") {
+      try {
+        const { data: claimsData } = await supabase.auth.getClaims();
+        const claims = claimsData?.claims;
+        if (claims?.sub) {
+          user = {
+            id: claims.sub,
+            email: typeof claims.email === "string" ? claims.email : null,
+            user_metadata:
+              claims.user_metadata && typeof claims.user_metadata === "object"
+                ? claims.user_metadata
+                : {},
+          };
+        }
+      } catch {
+        // 무시
+      }
+    }
+
     if (!rate.allowed) {
       if (rate.shouldWarn) {
         await recordServiceLog(request, {

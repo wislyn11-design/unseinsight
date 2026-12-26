@@ -102,6 +102,7 @@ function eventLabel(ev) {
     service_click: "기능 클릭",
     cta_click: "버튼 이동",
     "security.rate_limit_exceeded": "과다 요청 차단(봇·공격 의심)",
+    "security.attack_probe": "실시간 해킹·취약점 공격 차단",
     "auth.unauthorized": "비인가 접근 차단",
     "auth.login_success": "로그인 성공",
     "auth.login_fail": "로그인 실패",
@@ -553,6 +554,26 @@ export default function AdminServiceLogsPage() {
                   : `${appliedStartDate} ~ ${appliedEndDate}`}
               </strong>{" "}
               · 일반 방문자는 로그아웃 없이 10분 미활동 시 활동 세션만 종료되며, 관리자(/admin)는 30분 미활동 시 자동 로그아웃됩니다.
+              {data?.currentAdminIp && data.currentAdminIp !== "unknown" && (
+                <span
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    marginLeft: "10px",
+                    padding: "3px 10px",
+                    borderRadius: "999px",
+                    backgroundColor: "#edf3ff",
+                    border: "1px solid #c7dafc",
+                    color: "#1843ad",
+                    fontSize: "15px",
+                    fontWeight: 800,
+                    fontFamily: "monospace",
+                  }}
+                >
+                  내 IP: {data.currentAdminIp}
+                </span>
+              )}
             </p>
             <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
               <button
@@ -1363,6 +1384,25 @@ export default function AdminServiceLogsPage() {
                                   }}
                                 >
                                   {ip}
+                                  {data?.currentAdminIp && ip === data.currentAdminIp && (
+                                    <span
+                                      style={{
+                                        marginLeft: "6px",
+                                        padding: "1px 7px",
+                                        borderRadius: "999px",
+                                        backgroundColor: "#edf3ff",
+                                        border: "1px solid #c7dafc",
+                                        color: "#1843ad",
+                                        fontSize: "12px",
+                                        fontWeight: 800,
+                                        fontFamily: "sans-serif",
+                                        textDecoration: "none",
+                                        display: "inline-block",
+                                      }}
+                                    >
+                                      내 IP
+                                    </span>
+                                  )}
                                 </button>
                               ))}
                             </div>
@@ -1676,7 +1716,7 @@ export default function AdminServiceLogsPage() {
                   자동 감지된 이상 · 의심 IP 리스트
                 </h3>
                 <span style={{ fontSize: "15px", color: "#52607a", fontWeight: 600 }}>
-                  감지 기준: 해킹 경로 스캔 · 1분 내 18회+ 폭주/장난 · 1초 미만 반복 이탈 12회+ · 스크래핑 · 비회원 /admin 접근 · 다중 계정
+                  실전 10대 감지 기준: 공격 툴(sqlmap 등) · .env/wp-admin 스캔 · SQLi/XSS · 로그인 실패 3회+ · 비회원 /admin 3회+/다중탐색 · 1분 20회+ 폭주 · 1초 미만 반복 15회+ · 스크래핑 · UA 위장(4종+) · 다중계정(4개+) · AI 과다(30건+)
                 </span>
               </div>
 
@@ -1696,7 +1736,7 @@ export default function AdminServiceLogsPage() {
                 >
                   선택한 기간 내에 해킹·장난·과다 요청 등 이상 의심 IP가 감지되지 않았습니다. (정상)
                   <div style={{ marginTop: "4px", fontSize: "15.5px", color: "#475467", fontWeight: 500 }}>
-                    ※ Vercel 자동봇(13.57.* / 54.183.*)처럼 정상 배포 점검 봇은 오탐을 막기 위해 이상 의심에서 제외됩니다.
+                    ※ 정상 비회원 방문, Vercel 배포 점검 봇, 로그아웃 직후 /admin 1~2회 단발 열람은 오탐 방지를 위해 이상 의심에서 제외됩니다.
                   </div>
                 </div>
               ) : (
@@ -1762,6 +1802,22 @@ export default function AdminServiceLogsPage() {
                                 >
                                   {isDanger ? "⚠ 위험 (즉시 차단 권장)" : "주의 (확인 필요)"}
                                 </span>
+                                {(item.risk?.tags || []).map((tag) => (
+                                  <span
+                                    key={tag}
+                                    style={{
+                                      padding: "3px 9px",
+                                      borderRadius: "999px",
+                                      backgroundColor: "#ffffff",
+                                      color: isDanger ? "#991b1b" : "#9a3412",
+                                      border: isDanger ? "1px solid #f87171" : "1px solid #fdba74",
+                                      fontSize: "13px",
+                                      fontWeight: 800,
+                                    }}
+                                  >
+                                    #{tag}
+                                  </span>
+                                ))}
                                 {ipBlocked && (
                                   <span
                                     style={{
@@ -1802,6 +1858,25 @@ export default function AdminServiceLogsPage() {
                                 }}
                               >
                                 {item.ip}
+                                {data?.currentAdminIp && item.ip === data.currentAdminIp && (
+                                  <span
+                                    style={{
+                                      marginLeft: "6px",
+                                      padding: "1px 7px",
+                                      borderRadius: "999px",
+                                      backgroundColor: "#edf3ff",
+                                      border: "1px solid #c7dafc",
+                                      color: "#1843ad",
+                                      fontSize: "12px",
+                                      fontWeight: 800,
+                                      fontFamily: "sans-serif",
+                                      textDecoration: "none",
+                                      display: "inline-block",
+                                    }}
+                                  >
+                                    내 IP
+                                  </span>
+                                )}
                               </button>
                               <div style={{ marginTop: "6px", display: "flex", gap: "6px", alignItems: "center", flexWrap: "wrap" }}>
                                 <span

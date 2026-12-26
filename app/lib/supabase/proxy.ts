@@ -4,6 +4,15 @@ import { NextResponse, type NextRequest } from "next/server";
 const STATIC_EXT_RE =
   /\.(?:png|jpg|jpeg|gif|webp|svg|ico|css|js|mjs|map|woff|woff2|ttf|otf|mp4|webm|json|xml|txt)$/i;
 
+const EXPLOIT_PATH_RE =
+  /(\/\.env($|[/.])|\/\.git($|\/)|\/wp-admin(\/|$)|\/wp-login\.php|\/wp-content\/|\/xmlrpc\.php|\/phpmyadmin|\/etc\/passwd|\/cgi-bin\/|\.php$|\.asp$|\.aspx$|\.jsp$|\.sql$|\.bak$)/i;
+
+const INJECTION_PAYLOAD_RE =
+  /(\bunion\s+(all\s+)?select\b|\bor\s+1\s*=\s*1\b|\band\s+1\s*=\s*1\b|\bsleep\s*\(\s*\d|\bbenchmark\s*\(|<\s*script\b|javascript:|(\.\.\/){2,}|%2e%2e%2f)/i;
+
+const HACK_TOOL_UA_RE =
+  /(sqlmap|nikto|nmap|nuclei|masscan|dirbuster|gobuster|ffuf|wfuzz|acunetix|netsparker|burpsuite|zgrab|wpscan|hydra|metasploit)/i;
+
 function extractRequestIp(request: NextRequest) {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
@@ -15,6 +24,25 @@ function extractRequestIp(request: NextRequest) {
     request.headers.get("cf-connecting-ip") ||
     request.headers.get("x-vercel-forwarded-for");
   return realIp ? realIp.trim().slice(0, 64) : "";
+}
+
+function detectAttackSignature(pathname: string, search: string, userAgent: string) {
+  if (userAgent && HACK_TOOL_UA_RE.test(userAgent)) {
+    return { type: "hack_tool", detail: `해킹 스캐너 도구 감지 (${userAgent.slice(0, 60)})` };
+  }
+  if (EXPLOIT_PATH_RE.test(pathname)) {
+    return { type: "exploit_path", detail: `취약점 파일·경로 스캔 (${pathname.slice(0, 80)})` };
+  }
+  let decodedTarget = `${pathname}${search}`;
+  try {
+    decodedTarget = decodeURIComponent(decodedTarget);
+  } catch {
+    // 디코딩 불가 시 원문 검사
+  }
+  if (INJECTION_PAYLOAD_RE.test(decodedTarget)) {
+    return { type: "injection_payload", detail: `SQL 인젝션·XSS 의심 구문 (${decodedTarget.slice(0, 80)})` };
+  }
+  return null;
 }
 
 function escapeHtml(text: string) {
@@ -84,10 +112,55 @@ export async function updateSession(request: NextRequest) {
     },
   );
 
+  const pathname = request.nextUrl.pathname || "/";
+  const search = request.nextUrl.search || "";
+  const userAgent = request.headers.get("user-agent") || "";
+  const ip = extractRequestIp(request);
+
+  // 1) 실시간 해킹·취약점 공격 시그니처 즉시 감지 (JS 미실행 봇/curl 공격도 포착 후 차단)
+  if (!pathname.startsWith("/_next") && !pathname.startsWith("/api/cron/")) {
+    const attack = detectAttackSignature(pathname, search, userAgent);
+    if (attack) {
+      try {
+        await supabase.rpc("insert_service_log", {
+          p_category: "security",
+          p_severity: "critical",
+          p_event: "security.attack_probe",
+          p_session_id: null,
+          p_user_id: null,
+          p_user_name: "비회원",
+          p_user_email: null,
+          p_ip_address: ip || "unknown",
+          p_device_type: /Mobile|Android|iPhone|iPad/i.test(userAgent) ? "mobile" : "pc",
+          p_path: `${pathname}${search}`.slice(0, 240),
+          p_prev_path: null,
+          p_dwell_ms: null,
+          p_user_agent: userAgent.slice(0, 320),
+          p_meta: { attackType: attack.type, detail: attack.detail },
+        });
+      } catch {
+        // 로그 기록 실패 시에도 차단은 유지
+      }
+
+      if (pathname.startsWith("/api/")) {
+        return NextResponse.json(
+          { success: false, error: "비정상적인 요청이 차단되었습니다." },
+          { status: 403 },
+        );
+      }
+      return new NextResponse(buildBlockedHtml(attack.detail), {
+        status: 403,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
+  }
+
   const { data: claimsData } = await supabase.auth.getClaims();
 
-  // 실시간 차단 체크 (정적 파일·Cron·로그수집·관리자 경로는 제외, SQL 미적용 시 자동 통과)
-  const pathname = request.nextUrl.pathname || "/";
+  // 2) 실시간 차단 목록 체크 (정적 파일·Cron·로그수집·관리자 API 제외)
   const skipCheck =
     pathname.startsWith("/_next") ||
     pathname.startsWith("/api/cron/") ||
@@ -99,16 +172,16 @@ export async function updateSession(request: NextRequest) {
     try {
       const claims = (claimsData?.claims || {}) as Record<string, unknown>;
       const userMeta = (claims.user_metadata || {}) as Record<string, unknown>;
-      const ip = extractRequestIp(request);
       const userId = typeof claims.sub === "string" ? claims.sub : null;
       const email = typeof claims.email === "string" ? claims.email : null;
-      const userName = String(
-        userMeta.display_name ||
-          userMeta.full_name ||
-          userMeta.name ||
-          userMeta.nickname ||
-          "",
-      ).trim() || null;
+      const userName =
+        String(
+          userMeta.display_name ||
+            userMeta.full_name ||
+            userMeta.name ||
+            userMeta.nickname ||
+            "",
+        ).trim() || null;
 
       if (ip || userId || email || userName) {
         const { data: checkRows, error: checkErr } = await supabase.rpc(
