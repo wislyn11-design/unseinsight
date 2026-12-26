@@ -4,6 +4,8 @@ import { createClient } from "@/app/lib/supabase/server";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
 async function requireAdmin() {
   const supabase = await createClient();
   const {
@@ -64,6 +66,16 @@ function classifyService(periodKey, interpretationType) {
   return { group: "사주총평", label: pk || type || "사주총평" };
 }
 
+function estimateReadingCostKrw(periodKey, modelName) {
+  const model = String(modelName || "").toLowerCase();
+  if (model.includes("pro")) return 50;
+  const pk = String(periodKey || "").toLowerCase();
+  if (pk.includes("summary")) return 8;
+  if (pk.startsWith("today") || pk.startsWith("daily")) return 7;
+  if (pk.startsWith("wealth") || pk.startsWith("yearly:tojeong") || pk.includes("children")) return 19;
+  return 15;
+}
+
 function toKstDate(iso) {
   const d = new Date(iso);
   if (!Number.isFinite(d.getTime())) return "";
@@ -77,37 +89,72 @@ export async function GET(request) {
     if (error) return error;
 
     const { searchParams } = new URL(request.url);
-    const daysParam = searchParams.get("days") || "all";
-    const days = daysParam === "7" ? 7 : daysParam === "30" ? 30 : 0;
+    const daysParam = (searchParams.get("days") || "all").trim();
+    const rawStart = (searchParams.get("startDate") || "").trim();
+    const rawEnd = (searchParams.get("endDate") || "").trim();
 
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    let sinceIso = null;
+    let untilIso = null;
+    let startDate = "";
+    let endDate = "";
+    const todayKst = toKstDate(new Date().toISOString());
+
+    if (DATE_RE.test(rawStart) && DATE_RE.test(rawEnd)) {
+      startDate = rawStart <= rawEnd ? rawStart : rawEnd;
+      endDate = rawStart <= rawEnd ? rawEnd : rawStart;
+      sinceIso = new Date(`${startDate}T00:00:00+09:00`).toISOString();
+      untilIso = new Date(`${endDate}T23:59:59.999+09:00`).toISOString();
+    } else if (daysParam === "today") {
+      startDate = todayKst;
+      endDate = todayKst;
+      sinceIso = new Date(`${todayKst}T00:00:00+09:00`).toISOString();
+      untilIso = new Date(`${todayKst}T23:59:59.999+09:00`).toISOString();
+    } else if (["7", "30", "90"].includes(daysParam)) {
+      const n = Number(daysParam);
+      startDate = toKstDate(new Date(Date.now() - (n - 1) * 24 * 60 * 60 * 1000).toISOString());
+      endDate = todayKst;
+      sinceIso = new Date(`${startDate}T00:00:00+09:00`).toISOString();
+      untilIso = new Date(`${todayKst}T23:59:59.999+09:00`).toISOString();
+    }
+
+    const url = String(process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+    const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
     const usedServiceRole = Boolean(url && serviceKey);
     const db = usedServiceRole
       ? createSupabaseClient(url, serviceKey, { auth: { persistSession: false } })
       : supabase;
 
-    let query = db
-      .from("saju_interpretations")
-      .select("id, user_id, saju_chart_id, interpretation_type, period_key, model_name, created_at")
-      .eq("generation_status", "completed")
-      .order("created_at", { ascending: false })
-      .limit(5000);
+    const buildQuery = (client) => {
+      let q = client
+        .from("saju_interpretations")
+        .select("id, user_id, saju_chart_id, interpretation_type, period_key, model_name, created_at")
+        .eq("generation_status", "completed")
+        .order("created_at", { ascending: false })
+        .limit(5000);
+      if (sinceIso) q = q.gte("created_at", sinceIso);
+      if (untilIso) q = q.lte("created_at", untilIso);
+      return q;
+    };
 
-    if (days > 0) {
-      const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-      query = query.gte("created_at", since);
+    let { data: rows, error: rowsError } = await buildQuery(db);
+    let activeDb = db;
+    let activeUsedServiceRole = usedServiceRole;
+    if (rowsError && usedServiceRole) {
+      const fb = await buildQuery(supabase);
+      if (!fb.error) {
+        rows = fb.data;
+        rowsError = null;
+        activeDb = supabase;
+        activeUsedServiceRole = false;
+      }
     }
-
-    const { data: rows, error: rowsError } = await query;
     if (rowsError) throw rowsError;
 
     const list = Array.isArray(rows) ? rows : [];
 
-    // 고객 이름 매핑 (조회 실패 시에도 통계는 정상 동작)
     const nameMap = new Map();
     try {
-      const { data: profiles } = await db
+      const { data: profiles } = await activeDb
         .from("birth_profiles")
         .select("user_id, profile_name")
         .limit(3000);
@@ -138,10 +185,12 @@ export async function GET(request) {
     const day30Ms = 30 * 24 * 60 * 60 * 1000;
     let last7DaysReadings = 0;
     let last30DaysReadings = 0;
+    let estimatedApiCostKrw = 0;
 
     for (const row of list) {
       const uid = row.user_id || "unknown";
       allUsers.add(uid);
+      estimatedApiCostKrw += estimateReadingCostKrw(row.period_key, row.model_name);
 
       const ts = new Date(row.created_at).getTime();
       if (Number.isFinite(ts)) {
@@ -244,13 +293,16 @@ export async function GET(request) {
     return Response.json(
       {
         success: true,
-        usedServiceRole,
+        usedServiceRole: activeUsedServiceRole,
         days: daysParam,
+        startDate,
+        endDate,
         summary: {
           totalReadings,
           uniqueUsers: allUsers.size,
           last7DaysReadings,
           last30DaysReadings,
+          estimatedApiCostKrw,
           topService: byGroup[0] || null,
         },
         byGroup,

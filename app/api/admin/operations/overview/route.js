@@ -115,8 +115,8 @@ export async function GET(request) {
     const daysRaw = Number(searchParams.get("days") || 7);
     const days = [7, 30, 90].includes(daysRaw) ? daysRaw : 7;
 
-    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const url = String(process.env.NEXT_PUBLIC_SUPABASE_URL || "").trim();
+    const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || "").trim();
     const usedServiceRole = Boolean(url && serviceKey);
     const db = usedServiceRole
       ? createSupabaseClient(url, serviceKey, { auth: { persistSession: false } })
@@ -125,9 +125,27 @@ export async function GET(request) {
     const todayKst = getTodayKst();
     const sinceIso = new Date(Date.now() - Math.max(days, 30) * 24 * 60 * 60 * 1000).toISOString();
 
+    const fetchServiceLogs = async () => {
+      const run = (client) =>
+        client
+          .from("service_logs")
+          .select("created_at, category, severity, user_id, ip_address, session_id")
+          .gte("created_at", sinceIso)
+          .order("created_at", { ascending: false })
+          .limit(10000);
+
+      let res = await run(db);
+      if (res?.error && usedServiceRole) {
+        res = await run(supabase);
+      }
+      if (res?.error) return { ok: false, rows: [] };
+      return { ok: true, rows: Array.isArray(res?.data) ? res.data : [] };
+    };
+
     const [
       summaryRows,
       memberRows,
+      memberSummaryRows,
       readingsRows,
       profileRows,
       talismanOrders,
@@ -135,9 +153,11 @@ export async function GET(request) {
       prescriptions,
       personalOffers,
       authUsers,
+      serviceLogsResult,
     ] = await Promise.all([
       safeQuery(() => supabase.rpc("operations_summary", { p_days: days }), []),
       safeQuery(() => supabase.rpc("operations_members", { p_query: "", p_offset: 0 }), []),
+      safeQuery(() => supabase.rpc("admin_member_summary"), []),
       safeQuery(
         () =>
           db
@@ -200,7 +220,45 @@ export async function GET(request) {
             }
           })()
         : Promise.resolve([]),
+      fetchServiceLogs(),
     ]);
+
+    const memberSummaryRow = Array.isArray(memberSummaryRows)
+      ? memberSummaryRows[0]
+      : memberSummaryRows;
+    const pendingWithdrawals = Number(memberSummaryRow?.pending_withdrawal_count || 0);
+
+    // service_logs 실측 집계 (로그 정보 화면과 100% 동일한 방문자 계산 기준)
+    const dailyLogVisitors = new Map(); // day -> Set(userKey)
+    const todayMemberSet = new Set();
+    const todayGuestSet = new Set();
+    let todaySecurityAlerts = 0;
+    let earliestLogDay = "";
+
+    const hasServiceLogs = serviceLogsResult.ok && serviceLogsResult.rows.length > 0;
+    for (const log of serviceLogsResult.rows) {
+      const day = toKstDate(log.created_at);
+      if (!day) continue;
+      if (!earliestLogDay || day < earliestLogDay) earliestLogDay = day;
+
+      if (
+        day === todayKst &&
+        (log.category === "security" || log.category === "error" || log.severity !== "info")
+      ) {
+        todaySecurityAlerts += 1;
+      }
+
+      if (log.category === "admin") continue;
+
+      const userKey = log.user_id || `guest:${log.ip_address || log.session_id || "unknown"}`;
+      if (!dailyLogVisitors.has(day)) dailyLogVisitors.set(day, new Set());
+      dailyLogVisitors.get(day).add(userKey);
+
+      if (day === todayKst) {
+        if (log.user_id) todayMemberSet.add(log.user_id);
+        else todayGuestSet.add(userKey);
+      }
+    }
 
     const userInfoMap = new Map();
     const upsertUserInfo = (uid, patch) => {
@@ -435,7 +493,7 @@ export async function GET(request) {
         displayName,
         email,
         isNewToday: Boolean(joinedDay && joinedDay === todayKst),
-        visitedToday: Boolean(lastSeenDay && lastSeenDay === todayKst),
+        visitedToday: Boolean((lastSeenDay && lastSeenDay === todayKst) || todayMemberSet.has(uid)),
         lastSeenAt,
         services: services.slice(0, 4),
         recent7dReadings: act?.recent7dCount || 0,
@@ -443,15 +501,16 @@ export async function GET(request) {
     }
 
     recentVisitors.sort((a, b) => (a.lastSeenAt < b.lastSeenAt ? 1 : -1));
-    const loggedInTodayCount = recentVisitors.filter((v) => v.visitedToday).length;
+    const loggedInTodayFallback = recentVisitors.filter((v) => v.visitedToday).length;
 
     const series = (Array.isArray(summaryRows) ? summaryRows : []).map((row) => {
       const day = String(row.day || "");
       const rpcViews = Number(row.fortune_views) || 0;
       const dbViews = dailyReadingsMap.get(day) || 0;
+      const useLogForDay = hasServiceLogs && earliestLogDay && day >= earliestLogDay;
       return {
         day,
-        visitors: Number(row.visitors) || 0,
+        visitors: useLogForDay ? dailyLogVisitors.get(day)?.size || 0 : Number(row.visitors) || 0,
         signups: Number(row.signups) || 0,
         fortune_views: Math.max(rpcViews, dbViews),
         pending: Number(row.pending) || 0,
@@ -460,7 +519,17 @@ export async function GET(request) {
     });
 
     const todayRow = series[series.length - 1] || null;
-    const todayVisitors = todayRow ? todayRow.visitors : loggedInTodayCount;
+    const todayLogVisitorsTotal = dailyLogVisitors.get(todayKst)?.size || 0;
+    const todayVisitors = hasServiceLogs
+      ? todayLogVisitorsTotal
+      : todayRow
+        ? todayRow.visitors
+        : loggedInTodayFallback;
+    const loggedInToday = hasServiceLogs ? todayMemberSet.size : loggedInTodayFallback;
+    const guestToday = hasServiceLogs
+      ? todayGuestSet.size
+      : Math.max(0, todayVisitors - loggedInToday);
+
     const todaySignupsFromAuth = recentVisitors.filter((v) => v.isNewToday).length;
     const todaySignups = Math.max(todayRow ? todayRow.signups : 0, todaySignupsFromAuth);
     const todayFortuneViews = Math.max(
@@ -473,12 +542,13 @@ export async function GET(request) {
       {
         success: true,
         usedServiceRole,
+        visitorSource: hasServiceLogs ? "service_logs" : "legacy",
         todayKst,
         days,
         summary: {
           visitors: todayVisitors,
-          loggedInToday: loggedInTodayCount,
-          guestEstimatedToday: Math.max(0, todayVisitors - loggedInTodayCount),
+          loggedInToday,
+          guestEstimatedToday: guestToday,
           signups: todaySignups,
           fortuneViews: todayFortuneViews,
           consultPending,
@@ -487,6 +557,8 @@ export async function GET(request) {
           pendingDepositCount,
           pendingTalismanWork,
           pendingPrescriptions,
+          pendingWithdrawals,
+          securityAlertsToday: todaySecurityAlerts,
         },
         series,
         recentPayments: payments.slice(0, 30),

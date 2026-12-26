@@ -22,7 +22,11 @@ const CORE_MENU = [
   { key: "members", label: "회원 관리", href: "/admin/operations/members", icon: "members" },
   { key: "advisers", label: "도사님 관리", href: "/admin/operations/members?tab=advisers", icon: "spark" },
   { key: "consult", label: "상담 관리", href: "/admin/operations/consult", icon: "consult" },
-  { key: "stats", label: "서비스 통계", href: "/admin/operations/stats", icon: "overview" },
+];
+
+const STATS_SUBMENU = [
+  { key: "logs", label: "로그 정보", href: "/admin/operations/logs" },
+  { key: "ai", label: "AI 풀이", href: "/admin/operations/stats" },
 ];
 
 const FORTUNE_CHAPTERS = [
@@ -203,6 +207,7 @@ export default function OperationsShell({ section, subSection = "", title, acces
   const [openChapter, setOpenChapter] = useState(
     section?.startsWith("fortune-") ? section : "",
   );
+  const [statsOpen, setStatsOpen] = useState(true);
   const [shopOpen, setShopOpen] = useState(true);
   const [talismanOpen, setTalismanOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(true);
@@ -310,6 +315,7 @@ export default function OperationsShell({ section, subSection = "", title, acces
       setShopOpen(true);
       setTalismanOpen(true);
     }
+    if (section === "stats") setStatsOpen(true);
     if (section === "settings") setSettingsOpen(true);
   }, [section]);
 
@@ -332,7 +338,47 @@ export default function OperationsShell({ section, subSection = "", title, acces
           <nav className={styles.nav} aria-label="운영자 메뉴">
             {/* 1. 기본 운영 메뉴 */}
             <p className={styles.sectionLabel}>기본 운영</p>
-            {CORE_MENU.map((item) => (
+            <Link
+              href="/admin/operations"
+              aria-current={section === "overview" ? "page" : undefined}
+            >
+              <OperationsIcon name="overview" />
+              운영 현황
+            </Link>
+
+            {/* 운영 현황 바로 아래: 서비스 통계 > 로그 정보 / AI 풀이 */}
+            <div className={styles.navGroup}>
+              <button
+                type="button"
+                aria-expanded={statsOpen}
+                onClick={() => setStatsOpen((prev) => !prev)}
+                className={`${styles.navGroupButton} ${section === "stats" ? styles.navGroupActive : ""}`}
+              >
+                <span className={styles.navGroupLabel}>
+                  <OperationsIcon name="overview" />
+                  서비스 통계
+                </span>
+                <span className={styles.chevron} aria-hidden="true">
+                  {statsOpen ? "▾" : "▸"}
+                </span>
+              </button>
+
+              {statsOpen && (
+                <div className={styles.subNav}>
+                  {STATS_SUBMENU.map((sub) => (
+                    <Link
+                      key={sub.key}
+                      href={sub.href}
+                      aria-current={section === "stats" && subSection === sub.key ? "page" : undefined}
+                    >
+                      {sub.label}
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {CORE_MENU.filter((item) => item.key !== "overview").map((item) => (
               <Link
                 key={item.key}
                 href={item.key === "consult" ? access.consultLink : item.href}

@@ -5,11 +5,13 @@ import {
   extractErrorMessage,
   verifyAdminSession,
 } from "@/app/lib/logging/supabase-admin";
-import { labelForPath } from "@/app/lib/logging/service-logger";
+import { labelForPath, toKstDateString } from "@/app/lib/logging/service-logger";
 import { archiveExpiredLogs } from "@/app/lib/logging/archive-logs";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function isMissingTableError(error) {
   const code = String(error?.code || "");
@@ -28,6 +30,55 @@ function isPermissionError(error) {
   return code === "42501" || msg.includes("permission denied") || msg.includes("row-level security");
 }
 
+function resolveDateRange(searchParams) {
+  const todayKst = toKstDateString(new Date());
+  const rawStart = (searchParams.get("startDate") || "").trim();
+  const rawEnd = (searchParams.get("endDate") || "").trim();
+
+  if (DATE_RE.test(rawStart) && DATE_RE.test(rawEnd)) {
+    const start = rawStart <= rawEnd ? rawStart : rawEnd;
+    const end = rawStart <= rawEnd ? rawEnd : rawStart;
+    return {
+      startDate: start,
+      endDate: end,
+      sinceIso: new Date(`${start}T00:00:00+09:00`).toISOString(),
+      untilIso: new Date(`${end}T23:59:59.999+09:00`).toISOString(),
+      days: Math.max(
+        1,
+        Math.round(
+          (new Date(`${end}T00:00:00+09:00`).getTime() -
+            new Date(`${start}T00:00:00+09:00`).getTime()) /
+            (24 * 60 * 60 * 1000),
+        ) + 1,
+      ),
+      rangeLabel: start === end ? start : `${start} ~ ${end}`,
+    };
+  }
+
+  const daysParam = (searchParams.get("days") || "today").trim();
+  if (daysParam === "today" || daysParam === "1") {
+    return {
+      startDate: todayKst,
+      endDate: todayKst,
+      sinceIso: new Date(`${todayKst}T00:00:00+09:00`).toISOString(),
+      untilIso: new Date(`${todayKst}T23:59:59.999+09:00`).toISOString(),
+      days: 1,
+      rangeLabel: `오늘 (${todayKst})`,
+    };
+  }
+
+  const numDays = Math.max(1, Math.min(90, Number(daysParam) || 7));
+  const startDate = toKstDateString(new Date(Date.now() - (numDays - 1) * 24 * 60 * 60 * 1000));
+  return {
+    startDate,
+    endDate: todayKst,
+    sinceIso: new Date(`${startDate}T00:00:00+09:00`).toISOString(),
+    untilIso: new Date(`${todayKst}T23:59:59.999+09:00`).toISOString(),
+    days: numDays,
+    rangeLabel: `최근 ${numDays}일 (${startDate} ~ ${todayKst})`,
+  };
+}
+
 export async function GET(request) {
   try {
     const sessionSupabase = await createClient();
@@ -42,13 +93,10 @@ export async function GET(request) {
     let serviceRoleWarning = "";
 
     const { searchParams } = new URL(request.url);
-    const daysParam = searchParams.get("days") || "7";
-    const days = Math.max(1, Math.min(90, Number(daysParam) || 7));
+    const range = resolveDateRange(searchParams);
     const category = (searchParams.get("category") || "all").trim();
     const severity = (searchParams.get("severity") || "all").trim();
     const queryText = (searchParams.get("q") || "").trim();
-
-    const sinceIso = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
 
     const fetchLogs = (client) =>
       client
@@ -56,11 +104,11 @@ export async function GET(request) {
         .select(
           "id, created_at, category, severity, event, session_id, user_id, user_name, user_email, ip_address, device_type, path, prev_path, dwell_ms, user_agent, meta",
         )
-        .gte("created_at", sinceIso)
+        .gte("created_at", range.sinceIso)
+        .lte("created_at", range.untilIso)
         .order("created_at", { ascending: false })
-        .limit(5000);
+        .limit(8000);
 
-    // 1) 기간 내 집계용 로그 조회 (Service Role 키 오류 시 관리자 세션으로 자동 폴백)
     let { data: rawRows, error: aggError } = await fetchLogs(db);
     if (aggError && adminDb) {
       const fallbackRes = await fetchLogs(sessionSupabase);
@@ -103,9 +151,9 @@ export async function GET(request) {
         { status: 500 },
       );
     }
+
     const allRows = Array.isArray(rawRows) ? rawRows : [];
 
-    // 2) 전체 DB 누적 로그 건수 및 아카이브 파일 목록 조회
     const [{ count: totalDbRows }, { data: archives }] = await Promise.all([
       db.from("service_logs").select("id", { count: "exact", head: true }),
       db
@@ -116,7 +164,6 @@ export async function GET(request) {
         .limit(120),
     ]);
 
-    // 3) 마케팅 · 체류시간 · 이동 동선 · 보안 집계
     const serviceMap = new Map();
     const transitionMap = new Map();
     const userMap = new Map();
@@ -128,13 +175,10 @@ export async function GET(request) {
     let totalDwellCount = 0;
     const uniqueSessions = new Set();
     const uniqueUsers = new Set();
+    const loggedInVisitorSet = new Set();
+    const guestVisitorSet = new Set();
 
     for (const row of allRows) {
-      if (row.session_id) uniqueSessions.add(row.session_id);
-      const userKey = row.user_id || `guest:${row.ip_address || row.session_id || "unknown"}`;
-      if (row.category !== "admin") uniqueUsers.add(userKey);
-
-      // IP 집중도 (보안/봇 감시)
       const ip = row.ip_address || "unknown";
       if (!ipMap.has(ip)) {
         ipMap.set(ip, {
@@ -158,8 +202,13 @@ export async function GET(request) {
         }
       }
 
-      // 고객 마케팅 통계는 관리자 페이지 제외
       if (row.category === "admin") continue;
+
+      if (row.session_id) uniqueSessions.add(row.session_id);
+      const userKey = row.user_id || `guest:${row.ip_address || row.session_id || "unknown"}`;
+      uniqueUsers.add(userKey);
+      if (row.user_id) loggedInVisitorSet.add(row.user_id);
+      else guestVisitorSet.add(userKey);
 
       const svcName = labelForPath(row.path);
       if (row.event === "page_enter") {
@@ -177,7 +226,6 @@ export async function GET(request) {
         s.views += 1;
         s.visitors.add(userKey);
 
-        // 서비스 → 서비스 이동 동선 집계
         if (row.prev_path) {
           const fromSvc = labelForPath(row.prev_path);
           if (fromSvc && fromSvc !== svcName && fromSvc !== "관리자") {
@@ -205,7 +253,6 @@ export async function GET(request) {
         s.dwellSamples += 1;
       }
 
-      // 고객별 요약
       if (!userMap.has(userKey)) {
         userMap.set(userKey, {
           userKey,
@@ -238,7 +285,7 @@ export async function GET(request) {
         avgDwellSec: s.dwellSamples > 0 ? Math.round(s.dwellTotalMs / s.dwellSamples / 1000) : 0,
         totalDwellSec: Math.round(s.dwellTotalMs / 1000),
       }))
-      .sort((a, b) => b.views - a.views)
+      .sort((a, b) => b.uniqueVisitors - a.uniqueVisitors || b.views - a.views)
       .slice(0, 15);
 
     const transitions = Array.from(transitionMap.entries())
@@ -284,7 +331,6 @@ export async function GET(request) {
       .sort((a, b) => b.warnCount - a.warnCount || b.count - a.count)
       .slice(0, 15);
 
-    // 4) 실시간 로그 필터링 (최대 200건 반환)
     const lowerQ = queryText.toLowerCase();
     const filteredLogs = allRows
       .filter((row) => {
@@ -302,12 +348,14 @@ export async function GET(request) {
           String(row.session_id || "").toLowerCase().includes(lowerQ)
         );
       })
-      .slice(0, 200)
+      .slice(0, 300)
       .map((row) => ({
         ...row,
         serviceName: labelForPath(row.path),
         prevServiceName: row.prev_path ? labelForPath(row.prev_path) : "",
       }));
+
+    const uniqueVisitorCount = uniqueUsers.size;
 
     return NextResponse.json({
       success: true,
@@ -315,13 +363,20 @@ export async function GET(request) {
       serviceRoleWarning,
       cronConfigured: Boolean(process.env.CRON_SECRET && process.env.SUPABASE_SERVICE_ROLE_KEY),
       summary: {
-        days,
+        days: range.days,
+        startDate: range.startDate,
+        endDate: range.endDate,
+        rangeLabel: range.rangeLabel,
         totalDbRows: totalDbRows ?? allRows.length,
         estimatedDbMb: Number((((totalDbRows ?? allRows.length) * 1.0) / 1024).toFixed(2)),
         periodLogs: allRows.length,
         totalPageViews,
-        uniqueVisitors: uniqueUsers.size,
+        uniqueVisitors: uniqueVisitorCount,
+        loggedInVisitors: loggedInVisitorSet.size,
+        guestVisitors: guestVisitorSet.size,
         uniqueSessions: uniqueSessions.size,
+        avgPagesPerVisitor:
+          uniqueVisitorCount > 0 ? Number((totalPageViews / uniqueVisitorCount).toFixed(1)) : 0,
         avgDwellSec: totalDwellCount > 0 ? Math.round(totalDwellSum / totalDwellCount / 1000) : 0,
         securityAlertCount: securityAlerts.length,
       },
@@ -347,7 +402,6 @@ export async function GET(request) {
   }
 }
 
-// 관리자 수동 압축 보관(아카이브) 실행
 export async function POST(request) {
   try {
     const sessionSupabase = await createClient();
