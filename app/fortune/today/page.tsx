@@ -1130,15 +1130,15 @@ export default function TodayFortunePage() {
 
   return (
     <main className="today-fortune-page min-h-full overflow-x-hidden bg-white text-[#111827]">
-      <div className="mx-auto w-full max-w-[1160px] px-4 pb-16 pt-4 sm:px-8 sm:pt-10">
+      <div className="mx-auto w-full max-w-[1640px] px-0 pb-16 pt-4 sm:px-2 sm:pt-8">
         {/* 공통 상단 헤더 & 날짜 가로 캘린더 바 */}
-        <header id="today-compass-top" className="mb-4 sm:mb-7">
+        <header id="today-compass-top" className="mb-4 sm:mb-8">
           <div className="flex items-end justify-between gap-2.5">
             <div className="min-w-0">
-              <h1 className="break-keep text-[22px] font-black tracking-[-0.035em] text-[#0f1e3a] sm:text-[38px]">
+              <h1 className="break-keep text-[22px] font-black tracking-[-0.035em] text-[#0f1e3a] sm:text-[42px]">
                 오늘의 나침반
               </h1>
-              <p className="mt-0.5 break-keep text-[13px] font-medium text-[#526584] sm:mt-1 sm:text-[18px]">
+              <p className="mt-0.5 break-keep text-[13px] font-medium text-[#526584] sm:mt-2 sm:text-[21px]">
                 하루의 흐름을 읽고, 내 일정을 미리 점쳐보세요.
               </p>
             </div>
@@ -1146,7 +1146,7 @@ export default function TodayFortunePage() {
               type="button"
               onClick={() => setSelectedDate(seoulToday())}
               disabled={planLoading}
-              className="inline-flex h-8 shrink-0 items-center rounded-full border border-[#bfdbfe] bg-[#eff6ff] px-3 text-[12px] font-extrabold text-[#2158dc] transition hover:bg-[#dbeafe] disabled:opacity-50 sm:h-10 sm:px-4 sm:text-[13.5px]"
+              className="inline-flex h-8 shrink-0 items-center rounded-full border border-[#bfdbfe] bg-[#eff6ff] px-3 text-[12px] font-extrabold text-[#2158dc] transition hover:bg-[#dbeafe] disabled:opacity-50 sm:h-12 sm:px-5 sm:text-[17px]"
             >
               오늘{today ? ` (${monthParts(today).month}/${monthParts(today).day})` : ""}
             </button>
@@ -1155,20 +1155,20 @@ export default function TodayFortunePage() {
           {/* 날짜 가로 캘린더 바 (모바일 컴팩트 / PC 카드형) */}
           <section
             id="today-map"
-            className="mt-3.5 scroll-mt-24 border-y border-[#edf2f7] bg-white py-2.5 sm:mt-5 sm:rounded-2xl sm:border sm:border-[#e2eaf6] sm:bg-[#f5f8fd] sm:p-3.5"
+            className="mt-3.5 scroll-mt-24 border-y border-[#edf2f7] bg-white py-2.5 sm:mt-6 sm:rounded-[22px] sm:border sm:border-[#e2eaf6] sm:bg-[#f5f8fd] sm:p-5"
           >
-            <div className="mb-2 flex items-center justify-between gap-2 sm:mb-2.5 sm:px-1">
+            <div className="mb-2 flex items-center justify-between gap-2 sm:mb-3.5 sm:px-1">
               <div className="flex items-center gap-1.5 sm:gap-2">
                 <button
                   type="button"
                   onClick={showPreviousMonth}
                   disabled={planLoading}
                   aria-label="이전 달"
-                  className="grid h-7 w-7 place-items-center rounded-full border border-[#d6e0f0] bg-white text-[#334155] transition hover:border-[#2158dc] hover:text-[#2158dc] disabled:opacity-40 sm:h-8 sm:w-8"
+                  className="grid h-7 w-7 place-items-center rounded-full border border-[#d6e0f0] bg-white text-[#334155] transition hover:border-[#2158dc] hover:text-[#2158dc] disabled:opacity-40 sm:h-10 sm:w-10"
                 >
-                  <ArrowIcon className="h-3.5 w-3.5 rotate-180 sm:h-4 sm:w-4" />
+                  <ArrowIcon className="h-3.5 w-3.5 rotate-180 sm:h-5 sm:w-5" />
                 </button>
-                <strong className="min-w-[90px] text-center text-[14px] font-extrabold text-[#0f1e3a] sm:min-w-[104px] sm:text-[16px]">
+                <strong className="min-w-[90px] text-center text-[14px] font-extrabold text-[#0f1e3a] sm:min-w-[132px] sm:text-[21px]">
                   {selectedDate ? monthTitle(selectedDate) : "날짜 확인 중"}
                 </strong>
                 <button
@@ -1176,12 +1176,12 @@ export default function TodayFortunePage() {
                   onClick={showNextMonth}
                   disabled={nextMonthDisabled || planLoading}
                   aria-label="다음 달"
-                  className="grid h-7 w-7 place-items-center rounded-full border border-[#d6e0f0] bg-white text-[#334155] transition hover:border-[#2158dc] hover:text-[#2158dc] disabled:cursor-not-allowed disabled:opacity-35 sm:h-8 sm:w-8"
+                  className="grid h-7 w-7 place-items-center rounded-full border border-[#d6e0f0] bg-white text-[#334155] transition hover:border-[#2158dc] hover:text-[#2158dc] disabled:cursor-not-allowed disabled:opacity-35 sm:h-10 sm:w-10"
                 >
-                  <ArrowIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                  <ArrowIcon className="h-3.5 w-3.5 sm:h-5 sm:w-5" />
                 </button>
               </div>
-              <span className="hidden text-[12px] font-semibold text-[#64748b] sm:inline">
+              <span className="hidden text-[12px] font-semibold text-[#64748b] sm:inline sm:text-[16px]">
                 날짜를 눌러 지난 기록과 오늘 흐름을 비교해 보세요
               </span>
             </div>
@@ -1206,7 +1206,7 @@ export default function TodayFortunePage() {
                     onClick={() => setSelectedDate(dateValue)}
                     aria-label={`${dateValue}${isRealToday ? " 오늘" : ""}`}
                     aria-current={active ? "date" : undefined}
-                    className={`flex min-w-[42px] shrink-0 flex-col items-center rounded-xl border px-1.5 py-1.5 transition disabled:cursor-not-allowed disabled:opacity-35 sm:min-w-[52px] sm:px-2 sm:py-2 ${
+                    className={`flex min-w-[42px] shrink-0 flex-col items-center rounded-xl border px-1.5 py-1.5 transition disabled:cursor-not-allowed disabled:opacity-35 sm:min-w-[62px] sm:rounded-2xl sm:px-2.5 sm:py-2.5 ${
                       active
                         ? "border-[#2158dc] bg-[#2158dc] text-white shadow-xs"
                         : isRealToday
@@ -1215,7 +1215,7 @@ export default function TodayFortunePage() {
                     }`}
                   >
                     <span
-                      className={`text-[10px] font-bold sm:text-[11px] ${
+                      className={`text-[10px] font-bold sm:text-[14px] ${
                         active
                           ? "text-white/90"
                           : isRealToday
@@ -1225,7 +1225,7 @@ export default function TodayFortunePage() {
                     >
                       {isRealToday ? "오늘" : dow}
                     </span>
-                    <span className="mt-0.5 text-[13.5px] font-black sm:text-[15px]">{day}</span>
+                    <span className="mt-0.5 text-[13.5px] font-black sm:mt-1 sm:text-[19px]">{day}</span>
                   </button>
                 );
               })}
@@ -1237,23 +1237,23 @@ export default function TodayFortunePage() {
 
         {!loading && error && (
           <section className="border-y border-red-100 bg-white py-5 sm:rounded-2xl sm:border sm:p-8 sm:shadow-sm">
-            <h2 className="text-[18px] font-extrabold text-red-600 sm:text-[22px]">
+            <h2 className="text-[18px] font-extrabold text-red-600 sm:text-[26px]">
               오늘의 운세를 불러오지 못했습니다
             </h2>
-            <p className="mt-2 break-words text-[15px] leading-relaxed text-[#5c6678] sm:text-[17px]">
+            <p className="mt-2 break-words text-[15px] leading-relaxed text-[#5c6678] sm:text-[21px]">
               {error}
             </p>
             <div className="mt-4 flex flex-wrap gap-2 sm:mt-5 sm:gap-3">
               <button
                 type="button"
                 onClick={() => void loadFortune(selectedDate)}
-                className="rounded-xl bg-[#2158dc] px-4 py-2 text-[13.5px] font-extrabold text-white transition hover:bg-[#1843ad] sm:px-5 sm:py-3 sm:text-[15px]"
+                className="rounded-xl bg-[#2158dc] px-4 py-2 text-[13.5px] font-extrabold text-white transition hover:bg-[#1843ad] sm:px-6 sm:py-3.5 sm:text-[18px]"
               >
                 다시 시도
               </button>
               <Link
                 href={needsBirthProfile ? "/saju/input" : "/home"}
-                className="rounded-xl border border-[#dce3ed] px-4 py-2 text-[13.5px] font-bold text-[#263149] transition hover:bg-[#f8fafd] sm:px-5 sm:py-3 sm:text-[15px]"
+                className="rounded-xl border border-[#dce3ed] px-4 py-2 text-[13.5px] font-bold text-[#263149] transition hover:bg-[#f8fafd] sm:px-6 sm:py-3.5 sm:text-[18px]"
               >
                 {needsBirthProfile ? "사주정보 입력하기" : "메인으로 돌아가기"}
               </Link>
@@ -1266,7 +1266,7 @@ export default function TodayFortunePage() {
             {/* 메인 탭 바 */}
             <nav
               id="today-content-tabs"
-              className="mb-4 scroll-mt-[72px] overflow-x-auto border-b border-[#e5ebf4] bg-white sm:mb-6 sm:scroll-mt-[110px]"
+              className="mb-4 scroll-mt-[72px] overflow-x-auto border-b border-[#e5ebf4] bg-white sm:mb-8 sm:scroll-mt-[110px]"
               aria-label="오늘의 나침반 세부 메뉴"
             >
               <div
@@ -1290,7 +1290,7 @@ export default function TodayFortunePage() {
                       disabled={item.disabled}
                       aria-disabled={item.disabled || undefined}
                       onClick={() => moveToTodayView(item.id)}
-                      className={`relative flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5 text-center text-[14.5px] tracking-[-0.02em] transition sm:min-h-[54px] sm:gap-2 sm:px-3 sm:py-3.5 sm:text-[18px] ${
+                      className={`relative flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap px-2 py-2.5 text-center text-[14.5px] tracking-[-0.02em] transition sm:min-h-[62px] sm:gap-2.5 sm:px-4 sm:py-4 sm:text-[24px] ${
                         active
                           ? "font-extrabold text-[#2158dc] after:absolute after:inset-x-0 after:bottom-0 after:h-[2.5px] after:bg-[#2158dc] sm:after:h-[3px]"
                           : item.disabled
@@ -1301,7 +1301,7 @@ export default function TodayFortunePage() {
                       <span>{item.label}</span>
                       {item.id === "today-plan" && displayTaskLines.length > 0 && (
                         <span
-                          className={`inline-flex h-4 min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-black sm:h-5 sm:min-w-[20px] sm:px-1.5 sm:text-[12px] ${
+                          className={`inline-flex h-4 min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-black sm:h-7 sm:min-w-[26px] sm:px-2 sm:text-[15px] ${
                             active ? "bg-[#2158dc] text-white" : "bg-[#e2eaf6] text-[#475569]"
                           }`}
                         >
@@ -1327,26 +1327,26 @@ export default function TodayFortunePage() {
               role="tabpanel"
               aria-labelledby="today-fortune-tab"
               hidden={activeTodayView !== "today-fortune"}
-              className="space-y-5 sm:space-y-6"
+              className="space-y-5 sm:space-y-8"
             >
               {/* 10초 요약 히어로 (모바일: 기사 리드문 스타일 / PC: 컬러 카드) */}
               <section
-                className={`border-b border-[#e5ebf4] bg-white pb-5 pt-1 transition-colors sm:rounded-[24px] sm:border sm:p-7 ${dayTheme.cardBg}`}
+                className={`border-b border-[#e5ebf4] bg-white pb-5 pt-1 transition-colors sm:rounded-[24px] sm:border sm:p-9 ${dayTheme.cardBg}`}
                 aria-labelledby="today-flow-title"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                    <span className="text-[12.5px] font-bold text-[#64748b] sm:text-[15.5px] sm:font-extrabold sm:text-[#475569]">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-3">
+                    <span className="text-[12.5px] font-bold text-[#64748b] sm:text-[19px] sm:font-extrabold sm:text-[#475569]">
                       {fullSelectedDateLabel(selectedDate, today)}
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold sm:px-3.5 sm:py-1 sm:text-[13.5px] ${dayTheme.badgeBg}`}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold sm:px-4 sm:py-1.5 sm:text-[17px] ${dayTheme.badgeBg}`}
                     >
                       {verdictText}
                     </span>
                   </div>
                   <div
-                    className={`inline-flex items-center gap-1 rounded-lg border bg-white px-2.5 py-1 text-[11.5px] font-extrabold sm:gap-1.5 sm:rounded-xl sm:px-3 sm:py-1.5 sm:text-[13.5px] ${dayTheme.scoreBorder}`}
+                    className={`inline-flex items-center gap-1 rounded-lg border bg-white px-2.5 py-1 text-[11.5px] font-extrabold sm:gap-2 sm:rounded-xl sm:px-4 sm:py-2 sm:text-[17px] ${dayTheme.scoreBorder}`}
                   >
                     <span>{overallScore}점</span>
                     <span className="text-[#cbd5e1]">·</span>
@@ -1356,40 +1356,40 @@ export default function TodayFortunePage() {
 
                 <h2
                   id="today-flow-title"
-                  className="mt-3 break-keep text-[20px] font-black leading-[1.4] tracking-[-0.03em] text-[#0f1e3a] sm:mt-4 sm:text-[31px] sm:leading-[1.38]"
+                  className="mt-3 break-keep text-[20px] font-black leading-[1.4] tracking-[-0.03em] text-[#0f1e3a] sm:mt-5 sm:text-[34px] sm:leading-[1.36]"
                 >
                   “{headlineText}”
                 </h2>
                 {sceneText && (
-                  <p className="mt-2.5 break-words text-[16.5px] font-normal leading-[1.82] tracking-[-0.015em] text-[#111827] sm:mt-3 sm:break-keep sm:text-[18px] sm:font-medium sm:leading-[1.7] sm:text-[#334155]">
+                  <p className="mt-2.5 break-words text-[16.5px] font-normal leading-[1.82] tracking-[-0.015em] text-[#111827] sm:mt-4 sm:break-keep sm:text-[23px] sm:font-medium sm:leading-[1.82] sm:text-[#334155]">
                     {sceneText}
                   </p>
                 )}
               </section>
 
               {/* 오늘 좋은 일 vs 오늘 조심할 일 (모바일: 좌측 포인트 바 기사형 / PC: 2단 카드) */}
-              <section className="grid grid-cols-1 gap-5 sm:gap-4 md:grid-cols-2">
-                <article className="flex flex-col justify-between border-b border-[#edf2f7] bg-white pb-5 sm:rounded-[22px] sm:border sm:border-[#bbf7d0] sm:bg-[#ecfdf5]/75 sm:p-6">
+              <section className="grid grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2">
+                <article className="flex flex-col justify-between border-b border-[#edf2f7] bg-white pb-5 sm:rounded-[24px] sm:border sm:border-[#bbf7d0] sm:bg-[#ecfdf5]/75 sm:p-8">
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#0e7c53] px-2.5 py-0.5 text-[11.5px] font-extrabold text-white sm:gap-1.5 sm:px-3 sm:py-1 sm:text-[13px]">
-                        <FourLeafCloverIcon className="h-3 w-3 text-white sm:h-3.5 sm:w-3.5" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#0e7c53] px-2.5 py-0.5 text-[11.5px] font-extrabold text-white sm:gap-2 sm:px-4 sm:py-1.5 sm:text-[17px]">
+                        <FourLeafCloverIcon className="h-3 w-3 text-white sm:h-4 sm:w-4" />
                         <span>오늘 좋은 일</span>
                       </span>
-                      <span className="text-[11.5px] font-bold text-[#0e7c53] sm:text-[12.5px]">
+                      <span className="text-[11.5px] font-bold text-[#0e7c53] sm:text-[16.5px]">
                         살아나는 기회
                       </span>
                     </div>
-                    <p className="mt-2.5 break-words text-[16.5px] font-normal leading-[1.82] tracking-[-0.015em] text-[#111827] sm:mt-3.5 sm:break-keep sm:text-[17px] sm:font-semibold sm:leading-[1.68] sm:text-[#0f2e22]">
+                    <p className="mt-2.5 break-words text-[16.5px] font-normal leading-[1.82] tracking-[-0.015em] text-[#111827] sm:mt-5 sm:break-keep sm:text-[23px] sm:font-semibold sm:leading-[1.82] sm:text-[#0f2e22]">
                       {goodSummaryText}
                     </p>
                   </div>
                   {goodDoList.length > 0 && (
-                    <div className="mt-3 border-l-[3px] border-[#0e7c53] pl-3 sm:mt-4 sm:rounded-2xl sm:border sm:border-[#a7f3d0] sm:bg-white/90 sm:p-4">
-                      <div className="text-[12px] font-extrabold tracking-tight text-[#0e7c53] sm:text-[12.5px]">
+                    <div className="mt-3 border-l-[3px] border-[#0e7c53] pl-3 sm:mt-6 sm:rounded-2xl sm:border sm:border-[#a7f3d0] sm:bg-white/90 sm:p-6">
+                      <div className="text-[12px] font-extrabold tracking-tight text-[#0e7c53] sm:text-[17px]">
                         하면 좋은 것 (Do)
                       </div>
-                      <ul className="mt-1.5 space-y-1.5 text-[15px] font-medium leading-[1.65] text-[#1f2937] sm:mt-2 sm:space-y-2 sm:font-semibold">
+                      <ul className="mt-1.5 space-y-1.5 text-[15px] font-medium leading-[1.65] text-[#1f2937] sm:mt-3 sm:space-y-3 sm:text-[21px] sm:font-semibold sm:leading-[1.72]">
                         {goodDoList.map((action, idx) => (
                           <li key={idx} className="flex items-start gap-1.5 sm:gap-2">
                             <span className="mt-0.5 font-black text-[#0e7c53]">✓</span>
@@ -1405,16 +1405,16 @@ export default function TodayFortunePage() {
                         type="button"
                         onClick={() => setGoodBasisOpen((prev) => !prev)}
                         aria-expanded={goodBasisOpen}
-                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#a7f3d0] bg-white px-2.5 text-[12px] font-bold text-[#0e7c53] transition hover:bg-[#ecfdf5] sm:h-auto sm:px-3 sm:py-1.5 sm:text-[13px]"
+                        className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#a7f3d0] bg-white px-2.5 text-[12px] font-bold text-[#0e7c53] transition hover:bg-[#ecfdf5] sm:h-auto sm:rounded-xl sm:px-4 sm:py-2.5 sm:text-[17px]"
                       >
-                        <ScrollBookIcon className="h-3.5 w-3.5" />
+                        <ScrollBookIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                         <span>이렇게 풀이했어요 (명리 근거)</span>
-                        <span className="text-[10.5px] sm:text-[11px]">
+                        <span className="text-[10.5px] sm:text-[14px]">
                           {goodBasisOpen ? "접기 ▲" : "보기 ▼"}
                         </span>
                       </button>
                       {goodBasisOpen && (
-                        <div className="mt-2.5 border-l-[3px] border-[#0e7c53] bg-[#f4fbf8] px-3.5 py-2.5 text-[14px] leading-[1.72] text-[#1f3b2e] sm:rounded-xl sm:border sm:border-[#bbf7d0] sm:bg-white/95 sm:px-4 sm:py-3">
+                        <div className="mt-2.5 border-l-[3px] border-[#0e7c53] bg-[#f4fbf8] px-3.5 py-2.5 text-[14px] leading-[1.72] text-[#1f3b2e] sm:mt-3.5 sm:rounded-xl sm:border sm:border-[#bbf7d0] sm:bg-white/95 sm:px-5 sm:py-4 sm:text-[20px] sm:leading-[1.82]">
                           {goodBasisText}
                         </div>
                       )}
@@ -1422,27 +1422,27 @@ export default function TodayFortunePage() {
                   )}
                 </article>
 
-                <article className="flex flex-col justify-between border-b border-[#edf2f7] bg-white pb-5 sm:rounded-[22px] sm:border sm:border-[#fed7aa] sm:bg-[#fff7ed]/85 sm:p-6">
+                <article className="flex flex-col justify-between border-b border-[#edf2f7] bg-white pb-5 sm:rounded-[24px] sm:border sm:border-[#fed7aa] sm:bg-[#fff7ed]/85 sm:p-8">
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-[#b44b1a] px-2.5 py-0.5 text-[11.5px] font-extrabold text-white sm:gap-1.5 sm:px-3 sm:py-1 sm:text-[13px]">
-                        <CautionTriangleIcon className="h-3 w-3 text-white sm:h-3.5 sm:w-3.5" />
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#b44b1a] px-2.5 py-0.5 text-[11.5px] font-extrabold text-white sm:gap-2 sm:px-4 sm:py-1.5 sm:text-[17px]">
+                        <CautionTriangleIcon className="h-3 w-3 text-white sm:h-4 sm:w-4" />
                         <span>오늘 조심할 일</span>
                       </span>
-                      <span className="text-[11.5px] font-bold text-[#9b2b48] sm:text-[12.5px]">
+                      <span className="text-[11.5px] font-bold text-[#9b2b48] sm:text-[16.5px]">
                         피해야 할 지뢰
                       </span>
                     </div>
-                    <p className="mt-2.5 break-words text-[16.5px] font-normal leading-[1.82] tracking-[-0.015em] text-[#111827] sm:mt-3.5 sm:break-keep sm:text-[17px] sm:font-semibold sm:leading-[1.68] sm:text-[#431407]">
+                    <p className="mt-2.5 break-words text-[16.5px] font-normal leading-[1.82] tracking-[-0.015em] text-[#111827] sm:mt-5 sm:break-keep sm:text-[23px] sm:font-semibold sm:leading-[1.82] sm:text-[#431407]">
                       {cautionSummaryText}
                     </p>
                   </div>
                   {cautionDontList.length > 0 && (
-                    <div className="mt-3 border-l-[3px] border-[#b44b1a] pl-3 sm:mt-4 sm:rounded-2xl sm:border sm:border-[#fdba74]/70 sm:bg-white/90 sm:p-4">
-                      <div className="text-[12px] font-extrabold tracking-tight text-[#9b2b48] sm:text-[12.5px]">
+                    <div className="mt-3 border-l-[3px] border-[#b44b1a] pl-3 sm:mt-6 sm:rounded-2xl sm:border sm:border-[#fdba74]/70 sm:bg-white/90 sm:p-6">
+                      <div className="text-[12px] font-extrabold tracking-tight text-[#9b2b48] sm:text-[17px]">
                         피해야 할 것 (Don&apos;t)
                       </div>
-                      <ul className="mt-1.5 space-y-1.5 text-[15px] font-medium leading-[1.65] text-[#1f2937] sm:mt-2 sm:space-y-2 sm:font-semibold">
+                      <ul className="mt-1.5 space-y-1.5 text-[15px] font-medium leading-[1.65] text-[#1f2937] sm:mt-3 sm:space-y-3 sm:text-[21px] sm:font-semibold sm:leading-[1.72]">
                         {cautionDontList.map((action, idx) => (
                           <li key={idx} className="flex items-start gap-1.5 sm:gap-2">
                             <span className="mt-0.5 font-black text-[#b44b1a]">✕</span>
@@ -1456,54 +1456,54 @@ export default function TodayFortunePage() {
               </section>
 
               {/* 오늘의 작은 제안 & 행운 포인트 */}
-              <section className="grid grid-cols-1 gap-3 border-b border-[#edf2f7] bg-white pb-5 sm:gap-3.5 sm:rounded-[22px] sm:border sm:border-[#e2eaf6] sm:bg-[#f5f8fd] sm:p-5 md:grid-cols-[minmax(0,1fr)_auto]">
+              <section className="grid grid-cols-1 gap-3 border-b border-[#edf2f7] bg-white pb-5 sm:gap-6 sm:rounded-[24px] sm:border sm:border-[#e2eaf6] sm:bg-[#f5f8fd] sm:p-7 md:grid-cols-[minmax(0,1fr)_auto]">
                 <div className="flex items-start gap-3 sm:gap-3.5">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#2158dc] text-white sm:h-11 sm:w-11 sm:rounded-2xl sm:shadow-xs">
-                    <LightbulbIcon className="h-4 w-4 sm:h-5 sm:w-5" />
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-[#2158dc] text-white sm:h-14 sm:w-14 sm:rounded-2xl sm:shadow-xs">
+                    <LightbulbIcon className="h-4 w-4 sm:h-7 sm:w-7" />
                   </span>
                   <div className="min-w-0">
-                    <div className="text-[11.5px] font-extrabold text-[#2158dc] sm:text-[12.5px]">
+                    <div className="text-[11.5px] font-extrabold text-[#2158dc] sm:text-[16.5px]">
                       오늘의 작은 제안
                     </div>
-                    <p className="mt-0.5 break-words text-[15.5px] font-bold leading-[1.65] text-[#0f1e3a] sm:break-keep sm:text-[16.5px] sm:leading-snug">
+                    <p className="mt-0.5 break-words text-[15.5px] font-bold leading-[1.65] text-[#0f1e3a] sm:mt-1 sm:break-keep sm:text-[22px] sm:leading-[1.55]">
                       {fortune.dailyInsight?.prescription ||
                         fortune.overall?.advice ||
                         "오늘 핵심 1가지만 또렷하게 챙겨보세요."}
                     </p>
                     {fortune.recommendedActivity && (
-                      <p className="mt-1 break-words text-[13.5px] font-medium text-[#526584] sm:break-keep sm:font-semibold">
+                      <p className="mt-1 break-words text-[13.5px] font-medium text-[#526584] sm:mt-2 sm:break-keep sm:text-[18.5px] sm:font-semibold">
                         추천 행동: {fortune.recommendedActivity}
                       </p>
                     )}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-4 pt-1 md:border-l md:border-[#e2eaf6] md:pl-5 md:pt-0">
+                <div className="flex items-center gap-4 pt-1 sm:gap-6 md:border-l md:border-[#e2eaf6] md:pl-7 md:pt-0">
                   <div className="flex items-center gap-2 sm:gap-2.5">
                     <span
                       aria-hidden="true"
-                      className="h-7 w-7 shrink-0 rounded-full border border-black/10 shadow-inner sm:h-10 sm:w-10"
+                      className="h-7 w-7 shrink-0 rounded-full border border-black/10 shadow-inner sm:h-12 sm:w-12"
                       style={{ backgroundColor: luckyColorSwatch(fortune.luckyColor) }}
                     />
                     <div>
-                      <div className="text-[11px] font-bold text-[#64748b] sm:text-[11.5px]">
+                      <div className="text-[11px] font-bold text-[#64748b] sm:text-[15px]">
                         행운의 색
                       </div>
-                      <div className="text-[14px] font-extrabold text-[#0f1e3a] sm:text-[15.5px]">
+                      <div className="text-[14px] font-extrabold text-[#0f1e3a] sm:text-[20px]">
                         {fortune.luckyColor || "-"}
                       </div>
                     </div>
                   </div>
-                  <div className="h-6 w-px bg-[#dce5f2] sm:h-8" />
+                  <div className="h-6 w-px bg-[#dce5f2] sm:h-10" />
                   <div className="flex items-center gap-2 sm:gap-2.5">
-                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-[#0f1e3a] bg-white text-[14px] font-black text-[#0f1e3a] sm:h-10 sm:w-10 sm:text-[18px]">
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-[#0f1e3a] bg-white text-[14px] font-black text-[#0f1e3a] sm:h-12 sm:w-12 sm:text-[22px]">
                       {fortune.luckyNumbers?.[0] ?? "-"}
                     </span>
                     <div>
-                      <div className="text-[11px] font-bold text-[#64748b] sm:text-[11.5px]">
+                      <div className="text-[11px] font-bold text-[#64748b] sm:text-[15px]">
                         행운의 숫자
                       </div>
-                      <div className="text-[12.5px] font-extrabold text-[#0f1e3a] sm:text-[13.5px]">
+                      <div className="text-[12.5px] font-extrabold text-[#0f1e3a] sm:text-[17px]">
                         오늘의 수
                       </div>
                     </div>
@@ -1513,19 +1513,19 @@ export default function TodayFortunePage() {
 
               {/* 일정 점보기 바로가기 CTA */}
               {canShowPlanTab && (
-                <section className="flex items-center justify-between gap-3 rounded-xl border border-[#dbeafe] bg-[#f5f9ff] px-3.5 py-3 sm:rounded-2xl sm:border-[#bfdbfe] sm:bg-gradient-to-r sm:from-[#eff6ff] sm:to-[#f5f8fd] sm:px-6 sm:py-5">
+                <section className="flex items-center justify-between gap-3 rounded-xl border border-[#dbeafe] bg-[#f5f9ff] px-3.5 py-3 sm:rounded-[22px] sm:border-[#bfdbfe] sm:bg-gradient-to-r sm:from-[#eff6ff] sm:to-[#f5f8fd] sm:px-8 sm:py-6">
                   <div className="min-w-0">
-                    <strong className="block text-[14px] font-black text-[#0f1e3a] sm:text-[17px]">
+                    <strong className="block text-[14px] font-black text-[#0f1e3a] sm:text-[22px]">
                       오늘 일정이 있으신가요?
                     </strong>
-                    <p className="mt-0.5 break-keep text-[12.5px] font-medium text-[#475569] sm:text-[14.5px]">
+                    <p className="mt-0.5 break-keep text-[12.5px] font-medium text-[#475569] sm:mt-1 sm:text-[18.5px]">
                       오늘 스케줄을 적고, 지금 해도 좋을지 미리 점쳐보세요.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={() => moveToTodayView("today-plan", true)}
-                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#2158dc] px-3 text-[12.5px] font-extrabold text-white shadow-xs transition hover:bg-[#1843ad] sm:h-11 sm:gap-1.5 sm:rounded-xl sm:px-5 sm:text-[14.5px]"
+                    className="inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-[#2158dc] px-3 text-[12.5px] font-extrabold text-white shadow-xs transition hover:bg-[#1843ad] sm:h-[52px] sm:gap-2 sm:rounded-xl sm:px-6 sm:text-[18px]"
                   >
                     <span>일정 점보기 →</span>
                   </button>
@@ -1534,15 +1534,15 @@ export default function TodayFortunePage() {
 
               {/* 5대 분야 강약 스코어 바 (모바일 컴팩트 가로 칩) */}
               <section className="pt-1">
-                <div className="mb-2.5 flex items-center justify-between gap-2 sm:mb-3">
-                  <h3 className="text-[16px] font-black tracking-tight text-[#0f1e3a] sm:text-[20px]">
+                <div className="mb-2.5 flex items-center justify-between gap-2 sm:mb-4">
+                  <h3 className="text-[16px] font-black tracking-tight text-[#0f1e3a] sm:text-[27px]">
                     분야별 오늘의 강약
                   </h3>
-                  <span className="text-[11.5px] font-semibold text-[#64748b] sm:text-[12.5px]">
+                  <span className="text-[11.5px] font-semibold text-[#64748b] sm:text-[16.5px]">
                     누르면 상세로 이동
                   </span>
                 </div>
-                <div className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:gap-2.5 sm:overflow-visible sm:pb-0 [scrollbar-width:thin]">
+                <div className="flex gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-5 sm:gap-4 sm:overflow-visible sm:pb-0 [scrollbar-width:thin]">
                   {DETAIL_SECTIONS.map((item) => {
                     const sec = fortune[item.key];
                     const score = Math.round(Number(sec?.score ?? 70));
@@ -1553,27 +1553,27 @@ export default function TodayFortunePage() {
                         key={item.key}
                         type="button"
                         onClick={() => jumpToSection(item.key)}
-                        className={`flex min-w-[96px] shrink-0 flex-col items-start rounded-xl border p-2.5 text-left transition hover:-translate-y-0.5 sm:min-w-0 sm:rounded-2xl sm:p-3.5 sm:hover:shadow-xs ${st.chipClass}`}
+                        className={`flex min-w-[96px] shrink-0 flex-col items-start rounded-xl border p-2.5 text-left transition hover:-translate-y-0.5 sm:min-w-0 sm:rounded-2xl sm:p-5 sm:hover:shadow-xs ${st.chipClass}`}
                       >
                         <div className="flex w-full items-center justify-between gap-1">
-                          <span className="truncate text-[11.5px] font-extrabold text-[#0f1e3a] sm:text-[13px]">
+                          <span className="truncate text-[11.5px] font-extrabold text-[#0f1e3a] sm:text-[18px]">
                             {item.label}
                           </span>
                           <span
-                            className={`shrink-0 rounded px-1 py-0.5 text-[10px] font-extrabold sm:rounded-md sm:border sm:px-1.5 sm:text-[11px] ${st.badgeClass}`}
+                            className={`shrink-0 rounded px-1 py-0.5 text-[10px] font-extrabold sm:rounded-lg sm:border sm:px-2.5 sm:py-1 sm:text-[14.5px] ${st.badgeClass}`}
                           >
                             {st.label}
                           </span>
                         </div>
                         <div className="mt-1.5 flex items-baseline gap-0.5 sm:mt-2 sm:gap-1">
-                          <strong className="text-[18px] font-black leading-none text-[#0f1e3a] sm:text-[22px]">
+                          <strong className="text-[18px] font-black leading-none text-[#0f1e3a] sm:text-[30px]">
                             {score}
                           </strong>
-                          <span className="text-[10.5px] font-bold text-[#64748b] sm:text-[11.5px]">
+                          <span className="text-[10.5px] font-bold text-[#64748b] sm:text-[16px]">
                             점
                           </span>
                         </div>
-                        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/80 sm:mt-2 sm:h-1.5">
+                        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/80 sm:mt-3 sm:h-2">
                           <div
                             className={`h-full rounded-full ${st.barClass}`}
                             style={{ width: `${Math.max(10, Math.min(100, score))}%` }}
@@ -1587,14 +1587,14 @@ export default function TodayFortunePage() {
 
               {/* 분야별 상세 풀이 (모바일: 양옆 테두리 없는 기사형 아티클 / PC: 카드 아코디언) */}
               <section className="pt-1">
-                <div className="mb-2 flex items-center justify-between border-b-2 border-[#0f1e3a] pb-2 sm:mb-3 sm:border-b-0 sm:pb-0">
-                  <h3 className="text-[16px] font-black tracking-tight text-[#0f1e3a] sm:text-[20px]">
+                <div className="mb-2 flex items-center justify-between border-b-2 border-[#0f1e3a] pb-2 sm:mb-4 sm:border-b-0 sm:pb-0">
+                  <h3 className="text-[16px] font-black tracking-tight text-[#0f1e3a] sm:text-[27px]">
                     분야별 상세 풀이
                   </h3>
                   <button
                     type="button"
                     onClick={toggleAllAccordions}
-                    className="rounded-lg px-2 py-1 text-[12px] font-bold text-[#2158dc] hover:bg-[#eff6ff] sm:px-0 sm:py-0 sm:text-[13px] sm:hover:bg-transparent sm:hover:underline"
+                    className="rounded-lg px-2 py-1 text-[12px] font-bold text-[#2158dc] hover:bg-[#eff6ff] sm:px-0 sm:py-0 sm:text-[17px] sm:hover:bg-transparent sm:hover:underline"
                   >
                     {openFortuneSections.length === DETAIL_SECTIONS.length
                       ? "전체 접기"
@@ -1602,7 +1602,7 @@ export default function TodayFortunePage() {
                   </button>
                 </div>
 
-                <div className="divide-y divide-[#e5ebf4] sm:space-y-3 sm:divide-y-0">
+                <div className="divide-y divide-[#e5ebf4] sm:space-y-4 sm:divide-y-0">
                   {DETAIL_SECTIONS.map((item) => {
                     const sec = fortune[item.key];
                     const score = Math.round(Number(sec?.score ?? 70));
@@ -1627,26 +1627,26 @@ export default function TodayFortunePage() {
                           type="button"
                           onClick={() => toggleAccordion(item.key)}
                           aria-expanded={isOpen}
-                          className="grid w-full grid-cols-[1fr_auto] items-center gap-x-2 gap-y-0.5 px-0 py-3.5 text-left transition sm:grid-cols-[128px_minmax(0,1fr)_auto] sm:gap-x-3 sm:px-5 sm:py-4 sm:hover:bg-[#fafcff]"
+                          className="grid w-full grid-cols-[1fr_auto] items-center gap-x-2 gap-y-0.5 px-0 py-3.5 text-left transition sm:grid-cols-[180px_minmax(0,1fr)_auto] sm:gap-x-4 sm:px-7 sm:py-5 sm:hover:bg-[#fafcff]"
                         >
                           <div className="flex items-center gap-2">
-                            <span className="text-[15.5px] font-black text-[#0f1e3a] sm:text-[16px]">
+                            <span className="text-[15.5px] font-black text-[#0f1e3a] sm:text-[21px]">
                               {item.label}
                             </span>
                           </div>
                           <div className="order-3 col-span-2 min-w-0 sm:order-none sm:col-span-1">
-                            <span className="block truncate text-[13.5px] font-semibold text-[#526584] sm:text-[16px] sm:font-bold sm:text-[#475569]">
+                            <span className="block truncate text-[13.5px] font-semibold text-[#526584] sm:text-[21px] sm:font-bold sm:text-[#475569]">
                               {sec?.title || item.label}
                             </span>
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
                             <span
-                              className={`rounded-full border px-2 py-0.5 text-[11px] font-extrabold sm:px-2.5 sm:text-[12.5px] ${st.badgeClass}`}
+                              className={`rounded-full border px-2 py-0.5 text-[11px] font-extrabold sm:px-3.5 sm:py-1 sm:text-[16px] ${st.badgeClass}`}
                             >
                               {score}점 · {st.label}
                             </span>
                             <span
-                              className={`inline-block text-[16px] font-bold text-[#2158dc] transition-transform sm:text-[18px] ${
+                              className={`inline-block text-[16px] font-bold text-[#2158dc] transition-transform sm:text-[22px] ${
                                 isOpen ? "rotate-180" : ""
                               }`}
                               aria-hidden="true"
@@ -1657,9 +1657,9 @@ export default function TodayFortunePage() {
                         </button>
 
                         {isOpen && (
-                          <div className="px-0 pb-6 pt-2 sm:border-t sm:border-[#edf2f9] sm:px-6 sm:pb-6 sm:pt-4">
+                          <div className="px-0 pb-6 pt-2 sm:border-t sm:border-[#edf2f9] sm:px-8 sm:pb-8 sm:pt-6">
                             {/* 모바일 뉴스 기사 스타일 본문 (흰 바탕, 진한 글씨, 양옆 꽉 찬 자연스러운 줄바꿈) */}
-                            <div className="space-y-4 text-[16.5px] font-normal leading-[1.82] tracking-[-0.015em] text-[#111827] sm:space-y-3 sm:text-[16.5px] sm:leading-[1.78] sm:text-[#334155]">
+                            <div className="space-y-4 text-[16.5px] font-normal leading-[1.82] tracking-[-0.015em] text-[#111827] sm:space-y-4 sm:text-[23px] sm:leading-[1.85] sm:text-[#334155]">
                               {paragraphs.length > 0 ? (
                                 paragraphs.map((p, idx) => (
                                   <p key={idx} className="break-words sm:break-keep">
@@ -1672,29 +1672,29 @@ export default function TodayFortunePage() {
                                 </p>
                               )}
                               {sec?.detail?.flow && (
-                                <p className="break-words text-[15.5px] font-medium leading-[1.75] text-[#374151] sm:break-keep sm:text-[15.5px] sm:font-semibold sm:text-[#526584]">
+                                <p className="break-words text-[15.5px] font-medium leading-[1.75] text-[#374151] sm:break-keep sm:text-[21px] sm:font-semibold sm:leading-[1.8] sm:text-[#526584]">
                                   {sec.detail.flow}
                                 </p>
                               )}
                             </div>
 
                             {(goodActions.length > 0 || avoidActions.length > 0) && (
-                              <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                                <div className="border-l-[3px] border-[#0e7c53] pl-3 sm:rounded-xl sm:border sm:border-[#bbf7d0] sm:bg-[#ecfdf5]/60 sm:p-3.5">
-                                  <div className="text-[12px] font-extrabold text-[#0e7c53] sm:text-[12.5px]">
+                              <div className="mt-4 grid grid-cols-1 gap-3 sm:mt-6 sm:gap-5 sm:grid-cols-2">
+                                <div className="border-l-[3px] border-[#0e7c53] pl-3 sm:rounded-2xl sm:border sm:border-[#bbf7d0] sm:bg-[#ecfdf5]/60 sm:p-5">
+                                  <div className="text-[12px] font-extrabold text-[#0e7c53] sm:text-[16.5px]">
                                     하면 좋은 행동
                                   </div>
-                                  <p className="mt-1 break-words text-[15px] font-medium leading-[1.68] text-[#1f2937] sm:break-keep sm:text-[14.5px] sm:font-semibold sm:text-[#0f2e22]">
+                                  <p className="mt-1 break-words text-[15px] font-medium leading-[1.68] text-[#1f2937] sm:mt-2 sm:break-keep sm:text-[19.5px] sm:font-semibold sm:leading-[1.72] sm:text-[#0f2e22]">
                                     {goodActions.length > 0
                                       ? goodActions.join(" · ")
                                       : "오늘 정한 핵심 1가지를 차분히 챙겨보세요."}
                                   </p>
                                 </div>
-                                <div className="border-l-[3px] border-[#b44b1a] pl-3 sm:rounded-xl sm:border sm:border-[#fed7aa] sm:bg-[#fff7ed]/70 sm:p-3.5">
-                                  <div className="text-[12px] font-extrabold text-[#b44b1a] sm:text-[12.5px]">
+                                <div className="border-l-[3px] border-[#b44b1a] pl-3 sm:rounded-2xl sm:border sm:border-[#fed7aa] sm:bg-[#fff7ed]/70 sm:p-5">
+                                  <div className="text-[12px] font-extrabold text-[#b44b1a] sm:text-[16.5px]">
                                     피하면 좋은 행동
                                   </div>
-                                  <p className="mt-1 break-words text-[15px] font-medium leading-[1.68] text-[#1f2937] sm:break-keep sm:text-[14.5px] sm:font-semibold sm:text-[#431407]">
+                                  <p className="mt-1 break-words text-[15px] font-medium leading-[1.68] text-[#1f2937] sm:mt-2 sm:break-keep sm:text-[19.5px] sm:font-semibold sm:leading-[1.72] sm:text-[#431407]">
                                     {avoidActions.length > 0
                                       ? avoidActions.join(" · ")
                                       : "확인하지 않은 내용을 서둘러 확정하지 마세요."}
@@ -1708,16 +1708,16 @@ export default function TodayFortunePage() {
                                 <button
                                   type="button"
                                   onClick={() => toggleReason(item.key)}
-                                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#dce5f2] bg-[#f7f9fc] px-2.5 text-[12px] font-bold text-[#475569] transition hover:border-[#2158dc] hover:text-[#2158dc] sm:h-auto sm:px-3 sm:py-1.5 sm:text-[13px]"
+                                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[#dce5f2] bg-[#f7f9fc] px-2.5 text-[12px] font-bold text-[#475569] transition hover:border-[#2158dc] hover:text-[#2158dc] sm:h-auto sm:rounded-xl sm:px-4 sm:py-2.5 sm:text-[17px]"
                                 >
-                                  <ScrollBookIcon className="h-3.5 w-3.5" />
+                                  <ScrollBookIcon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                                   <span>이렇게 풀이했어요 (명리 근거)</span>
-                                  <span className="text-[10.5px] sm:text-[11px]">
+                                  <span className="text-[10.5px] sm:text-[14px]">
                                     {reasonOpen ? "접기 ▲" : "보기 ▼"}
                                   </span>
                                 </button>
                                 {reasonOpen && (
-                                  <div className="mt-2.5 border-l-[3px] border-[#2158dc] bg-[#f7f9fc] px-3.5 py-2.5 text-[14.5px] leading-[1.72] text-[#374151] sm:rounded-xl sm:px-4 sm:py-3 sm:text-[14px] sm:text-[#475569]">
+                                  <div className="mt-2.5 border-l-[3px] border-[#2158dc] bg-[#f7f9fc] px-3.5 py-2.5 text-[14.5px] leading-[1.72] text-[#374151] sm:mt-3.5 sm:rounded-xl sm:px-5 sm:py-4 sm:text-[20px] sm:leading-[1.82] sm:text-[#475569]">
                                     {sec.detail.reason}
                                   </div>
                                 )}
@@ -1740,27 +1740,27 @@ export default function TodayFortunePage() {
               role="tabpanel"
               aria-labelledby="today-plan-tab"
               hidden={activeTodayView !== "today-plan"}
-              className="space-y-5 sm:space-y-6"
+              className="space-y-5 sm:space-y-8"
             >
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="border-l-[3.5px] border-[#2158dc] pl-3 text-[18px] font-black tracking-tight text-[#0f1e3a] sm:border-l-[4px] sm:pl-3.5 sm:text-[26px]">
+                  <h2 className="border-l-[3.5px] border-[#2158dc] pl-3 text-[18px] font-black tracking-tight text-[#0f1e3a] sm:border-l-[5px] sm:pl-4 sm:text-[32px]">
                     오늘 일정 점보기
                   </h2>
                   <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold sm:px-3 sm:py-1 sm:text-[12.5px] ${dayTheme.planPill}`}
+                    className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-extrabold sm:px-4 sm:py-1.5 sm:text-[16.5px] ${dayTheme.planPill}`}
                   >
                     {verdictText}
                   </span>
                 </div>
-                <p className="mt-1.5 break-words text-[14px] leading-relaxed text-[#526584] sm:mt-2 sm:break-keep sm:text-[17px]">
+                <p className="mt-1.5 break-words text-[14px] leading-relaxed text-[#526584] sm:mt-2.5 sm:break-keep sm:text-[21px]">
                   오늘 예정된 일정을 적으면 흐름에 맞춰{" "}
                   <strong>진행할 일, 신중할 일, 미루면 좋은 일</strong>을 짚어드립니다.
                 </p>
               </div>
 
               {/* 상단 일정 입력 영역 */}
-              <section className="rounded-xl border border-[#bfdbfe] bg-white p-3.5 shadow-2xs sm:rounded-[22px] sm:border-2 sm:p-6 sm:shadow-[0_8px_24px_rgba(33,88,220,0.07)]">
+              <section className="rounded-xl border border-[#bfdbfe] bg-white p-3.5 shadow-2xs sm:rounded-[24px] sm:border-2 sm:p-7 sm:shadow-[0_8px_24px_rgba(33,88,220,0.07)]">
                 <form
                   onSubmit={handleAddFormSubmit}
                   className="flex flex-col items-stretch gap-2 sm:flex-row sm:gap-2.5"
@@ -1779,12 +1779,12 @@ export default function TodayFortunePage() {
                       if (planError) setPlanError("");
                     }}
                     placeholder="오늘 할 일 입력 (예: 팀장님 면담, 큰 결제)"
-                    className="min-w-0 flex-1 rounded-lg border border-[#cfdcf0] bg-[#f8fafd] px-3.5 py-2.5 text-[14.5px] font-semibold text-[#0f1e3a] outline-none transition placeholder:text-[#94a3b8] focus:border-[#2158dc] focus:bg-white focus:ring-2 focus:ring-[#bfdbfe] disabled:opacity-60 sm:rounded-xl sm:px-4 sm:py-3.5 sm:text-[17px]"
+                    className="min-w-0 flex-1 rounded-lg border border-[#cfdcf0] bg-[#f8fafd] px-3.5 py-2.5 text-[14.5px] font-semibold text-[#0f1e3a] outline-none transition placeholder:text-[#94a3b8] focus:border-[#2158dc] focus:bg-white focus:ring-2 focus:ring-[#bfdbfe] disabled:opacity-60 sm:rounded-xl sm:px-5 sm:py-4 sm:text-[20px]"
                   />
                   <button
                     type="submit"
                     disabled={planLoading || !newTaskInput.trim()}
-                    className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#2158dc] px-4 text-[14px] font-extrabold text-white shadow-xs transition hover:bg-[#1843ad] disabled:cursor-not-allowed disabled:opacity-50 sm:h-auto sm:rounded-xl sm:px-6 sm:text-[16px]"
+                    className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg bg-[#2158dc] px-4 text-[14px] font-extrabold text-white shadow-xs transition hover:bg-[#1843ad] disabled:cursor-not-allowed disabled:opacity-50 sm:h-auto sm:rounded-xl sm:px-7 sm:text-[19px]"
                   >
                     <span>{pendingAddedTask ? "점보는 중..." : "+ 추가 · 점보기"}</span>
                   </button>
@@ -1792,7 +1792,7 @@ export default function TodayFortunePage() {
 
                 {/* 빠른 예시 칩 */}
                 <div className="mt-3 flex flex-wrap items-center gap-1.5 sm:mt-3.5 sm:gap-2">
-                  <span className="text-[11.5px] font-bold text-[#64748b] sm:text-[12.5px]">
+                  <span className="text-[11.5px] font-bold text-[#64748b] sm:text-[16px]">
                     빠른 추가:
                   </span>
                   {QUICK_PLAN_CHIPS.map((chip) => (
@@ -1801,21 +1801,21 @@ export default function TodayFortunePage() {
                       type="button"
                       disabled={planLoading}
                       onClick={() => void addTaskWithAnalysis(chip.text)}
-                      className="rounded-full border border-[#dce6f7] bg-[#f5f8fd] px-2.5 py-1 text-[12px] font-bold text-[#172f57] transition hover:border-[#2158dc] hover:bg-[#eff6ff] hover:text-[#2158dc] disabled:opacity-40 sm:px-3 sm:py-1.5 sm:text-[13px]"
+                      className="rounded-full border border-[#dce6f7] bg-[#f5f8fd] px-2.5 py-1 text-[12px] font-bold text-[#172f57] transition hover:border-[#2158dc] hover:bg-[#eff6ff] hover:text-[#2158dc] disabled:opacity-40 sm:px-4 sm:py-2 sm:text-[16.5px]"
                     >
                       {chip.label}
                     </button>
                   ))}
                 </div>
 
-                <div className="mt-3 border-t border-[#edf2f9] pt-2.5 text-[12px] font-semibold text-[#64748b] sm:mt-3.5 sm:pt-3 sm:text-[13px]">
+                <div className="mt-3 border-t border-[#edf2f9] pt-2.5 text-[12px] font-semibold text-[#64748b] sm:mt-4 sm:pt-3.5 sm:text-[16px]">
                   현재 {displayTaskLines.length} / 10개 등록됨 · 새 일정만 추가로 분석됩니다.
                 </div>
 
                 {planError && (
                   <p
                     role="alert"
-                    className="mt-2.5 rounded-lg bg-[#fff4f1] px-3.5 py-2.5 text-[13px] font-bold text-[#b94b35] sm:rounded-xl sm:px-4 sm:py-3 sm:text-[14px]"
+                    className="mt-2.5 rounded-lg bg-[#fff4f1] px-3.5 py-2.5 text-[13px] font-bold text-[#b94b35] sm:rounded-xl sm:px-5 sm:py-3.5 sm:text-[17px]"
                   >
                     {planError}
                   </p>
@@ -1824,38 +1824,38 @@ export default function TodayFortunePage() {
 
               {/* 오늘 일정 한눈에 요약 & 추천 진행 순서 */}
               {displayTaskLines.length > 0 && planAnalysis && (
-                <section className="border-y border-[#e5ebf4] bg-white py-4 sm:rounded-[22px] sm:border sm:border-[#dce6f7] sm:bg-[#f5f8fd] sm:p-6">
+                <section className="border-y border-[#e5ebf4] bg-white py-4 sm:rounded-[24px] sm:border sm:border-[#dce6f7] sm:bg-[#f5f8fd] sm:p-8">
                   <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-5">
                     <div>
-                      <div className="text-[12px] font-extrabold text-[#2158dc] sm:text-[13px]">
+                      <div className="text-[12px] font-extrabold text-[#2158dc] sm:text-[17px]">
                         오늘 일정 한눈에 요약
                       </div>
-                      <p className="mt-1 break-words text-[15.5px] font-medium leading-[1.72] text-[#111827] sm:mt-1.5 sm:break-keep sm:text-[17px] sm:font-bold sm:text-[#0f1e3a]">
+                      <p className="mt-1 break-words text-[15.5px] font-medium leading-[1.72] text-[#111827] sm:mt-2 sm:break-keep sm:text-[22px] sm:font-bold sm:leading-[1.68] sm:text-[#0f1e3a]">
                         {planAnalysis.summary}
                       </p>
                       <div className="mt-3 flex flex-wrap gap-1.5 sm:gap-2">
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#a7f3d0] bg-[#edf8f3] px-2.5 py-0.5 text-[11.5px] font-extrabold text-[#177a55] sm:px-3 sm:py-1 sm:text-[13px]">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#a7f3d0] bg-[#edf8f3] px-2.5 py-0.5 text-[11.5px] font-extrabold text-[#177a55] sm:px-4 sm:py-1.5 sm:text-[16px]">
                           <span className="h-1.5 w-1.5 rounded-full bg-[#177a55] sm:h-2 sm:w-2" />
                           진행 좋음 {planCounts.good}
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#fde2b8] bg-[#fff7e9] px-2.5 py-0.5 text-[11.5px] font-extrabold text-[#a56014] sm:px-3 sm:py-1 sm:text-[13px]">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#fde2b8] bg-[#fff7e9] px-2.5 py-0.5 text-[11.5px] font-extrabold text-[#a56014] sm:px-4 sm:py-1.5 sm:text-[16px]">
                           <span className="h-1.5 w-1.5 rounded-full bg-[#a56014] sm:h-2 sm:w-2" />
                           신중 진행 {planCounts.care}
                         </span>
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[#e2d4f0] bg-[#f7f1fb] px-2.5 py-0.5 text-[11.5px] font-extrabold text-[#73548f] sm:px-3 sm:py-1 sm:text-[13px]">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[#e2d4f0] bg-[#f7f1fb] px-2.5 py-0.5 text-[11.5px] font-extrabold text-[#73548f] sm:px-4 sm:py-1.5 sm:text-[16px]">
                           <span className="h-1.5 w-1.5 rounded-full bg-[#73548f] sm:h-2 sm:w-2" />
                           조정 권장 {planCounts.later}
                         </span>
                       </div>
                     </div>
 
-                    <div className="rounded-xl bg-[#f7f9fc] p-3.5 sm:rounded-2xl sm:border sm:border-[#e2eaf6] sm:bg-white sm:p-4">
+                    <div className="rounded-xl bg-[#f7f9fc] p-3.5 sm:rounded-2xl sm:border sm:border-[#e2eaf6] sm:bg-white sm:p-5">
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
-                        <span className="inline-flex items-center gap-1 text-[12px] font-extrabold text-[#0f1e3a] sm:gap-1.5 sm:text-[13px]">
+                        <span className="inline-flex items-center gap-1 text-[12px] font-extrabold text-[#0f1e3a] sm:gap-2 sm:text-[17px]">
                           <CompassIcon className="h-3.5 w-3.5 text-[#2158dc] sm:h-4 sm:w-4" />
                           <span>추천 진행 순서</span>
                         </span>
-                        <span className="text-[11px] font-semibold text-[#64748b] sm:text-[11.5px]">
+                        <span className="text-[11px] font-semibold text-[#64748b] sm:text-[15px]">
                           유리한 일부터 먼저 배치
                         </span>
                       </div>
@@ -1869,12 +1869,12 @@ export default function TodayFortunePage() {
                                 className="inline-flex max-w-full items-center gap-1"
                               >
                                 <span
-                                  className={`inline-flex max-w-full items-center gap-1 rounded-lg border px-2 py-1 text-[12px] font-bold sm:gap-1.5 sm:rounded-xl sm:px-2.5 sm:py-1.5 sm:text-[13px] ${st.wrap}`}
+                                  className={`inline-flex max-w-full items-center gap-1 rounded-lg border px-2 py-1 text-[12px] font-bold sm:gap-2 sm:rounded-xl sm:px-3.5 sm:py-2 sm:text-[16px] ${st.wrap}`}
                                 >
                                   <span className="font-black">
                                     {CIRCLED_NUMS[idx] || idx + 1}
                                   </span>
-                                  <span className="max-w-[140px] truncate sm:max-w-[160px]">
+                                  <span className="max-w-[140px] truncate sm:max-w-[220px]">
                                     {row.task}
                                   </span>
                                 </span>
@@ -1899,7 +1899,7 @@ export default function TodayFortunePage() {
               {deletedPlan && (
                 <div
                   role="status"
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#bfdbfe] bg-[#eff6ff] px-3.5 py-2.5 text-[13px] font-bold text-[#1d4ed8] sm:rounded-2xl sm:px-4 sm:py-3.5 sm:text-[14.5px]"
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#bfdbfe] bg-[#eff6ff] px-3.5 py-2.5 text-[13px] font-bold text-[#1d4ed8] sm:rounded-2xl sm:px-6 sm:py-4 sm:text-[18px]"
                 >
                   <span className="break-keep">
                     ‘{deletedPlan.removedLabel}’ 일정을 삭제했습니다.
@@ -1908,7 +1908,7 @@ export default function TodayFortunePage() {
                     type="button"
                     disabled={planLoading || editingTaskIndex !== null}
                     onClick={() => void undoDelete()}
-                    className="rounded-lg border border-[#93c5fd] bg-white px-3 py-1 text-[12px] font-extrabold text-[#1d4ed8] transition hover:bg-[#dbeafe] disabled:opacity-40 sm:rounded-xl sm:px-4 sm:py-1.5 sm:text-[13.5px]"
+                    className="rounded-lg border border-[#93c5fd] bg-white px-3 py-1 text-[12px] font-extrabold text-[#1d4ed8] transition hover:bg-[#dbeafe] disabled:opacity-40 sm:rounded-xl sm:px-5 sm:py-2 sm:text-[16.5px]"
                   >
                     ↺ 되돌리기
                   </button>
@@ -1918,20 +1918,20 @@ export default function TodayFortunePage() {
               {/* 일정별 점보기 결과 리스트 (모바일: 양옆 테두리 없는 깔끔한 리스트 / PC: 2단 테이블 카드) */}
               <section className="bg-white sm:overflow-hidden sm:rounded-[22px] sm:border sm:border-[#dce6f7] sm:shadow-[0_10px_28px_rgba(15,30,58,0.05)]">
                 <div className="hidden grid-cols-[42%_58%] border-b border-[#e2eaf6] bg-[#f8fafd] md:grid">
-                  <div className="px-6 py-3.5 text-[15px] font-black text-[#0f1e3a]">
+                  <div className="px-7 py-4 text-[19px] font-black text-[#0f1e3a]">
                     오늘 할 일
                   </div>
-                  <div className="border-l border-[#e2eaf6] px-6 py-3.5 text-[15px] font-black text-[#0f1e3a]">
+                  <div className="border-l border-[#e2eaf6] px-7 py-4 text-[19px] font-black text-[#0f1e3a]">
                     오늘의 흐름 점보기 결과
                   </div>
                 </div>
 
                 {displayTaskLines.length === 0 ? (
                   <div className="py-10 text-center sm:px-6 sm:py-12">
-                    <p className="text-[15px] font-bold text-[#475569] sm:text-[16px]">
+                    <p className="text-[15px] font-bold text-[#475569] sm:text-[20px]">
                       아직 등록된 오늘 일정이 없습니다.
                     </p>
-                    <p className="mt-1 text-[13px] text-[#64748b] sm:text-[14px]">
+                    <p className="mt-1 text-[13px] text-[#64748b] sm:mt-2 sm:text-[17px]">
                       위 입력창에 일정을 적거나 빠른 추가 칩을 눌러 점을 쳐보세요.
                     </p>
                   </div>
@@ -1955,8 +1955,8 @@ export default function TodayFortunePage() {
                           className="grid grid-cols-1 md:grid-cols-[42%_58%]"
                         >
                           {/* 좌측: 순번 + 일정 내용 + 수정/삭제 */}
-                          <div className="flex items-start gap-2.5 px-0 pb-3 pt-4 sm:gap-3 sm:px-6 sm:py-5">
-                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#edf3ff] text-[12px] font-black text-[#2158dc] sm:h-8 sm:w-8 sm:text-[14px]">
+                          <div className="flex items-start gap-2.5 px-0 pb-3 pt-4 sm:gap-4 sm:px-7 sm:py-6">
+                            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-[#edf3ff] text-[12px] font-black text-[#2158dc] sm:h-10 sm:w-10 sm:text-[17px]">
                               {idx + 1}
                             </span>
                             <div className="min-w-0 flex-1">
@@ -1983,14 +1983,14 @@ export default function TodayFortunePage() {
                                       }
                                       if (e.key === "Escape") cancelTaskEdit();
                                     }}
-                                    className="w-full rounded-lg border border-[#2158dc] bg-[#f8fbff] px-3 py-1.5 text-[14.5px] font-bold text-[#0f1e3a] outline-none ring-2 ring-[#bfdbfe] sm:rounded-xl sm:py-2 sm:text-[15.5px]"
+                                    className="w-full rounded-lg border border-[#2158dc] bg-[#f8fbff] px-3 py-1.5 text-[14.5px] font-bold text-[#0f1e3a] outline-none ring-2 ring-[#bfdbfe] sm:rounded-xl sm:px-4 sm:py-2.5 sm:text-[19px]"
                                   />
                                   <div className="mt-2 flex flex-wrap gap-1.5 sm:mt-2.5 sm:gap-2">
                                     <button
                                       type="button"
                                       disabled={planLoading}
                                       onClick={() => void saveTaskEdit(idx)}
-                                      className="h-8 rounded-lg bg-[#2158dc] px-3 text-[12.5px] font-extrabold text-white transition hover:bg-[#1843ad] disabled:opacity-40 sm:h-9 sm:px-3.5 sm:text-[13.5px]"
+                                      className="h-8 rounded-lg bg-[#2158dc] px-3 text-[12.5px] font-extrabold text-white transition hover:bg-[#1843ad] disabled:opacity-40 sm:h-10 sm:px-4 sm:text-[16px]"
                                     >
                                       적용
                                     </button>
@@ -1998,7 +1998,7 @@ export default function TodayFortunePage() {
                                       type="button"
                                       disabled={planLoading}
                                       onClick={cancelTaskEdit}
-                                      className="h-8 rounded-lg border border-[#cbd5e1] bg-white px-3 text-[12.5px] font-bold text-[#475569] transition hover:bg-[#f8fafd] sm:h-9 sm:px-3.5 sm:text-[13.5px]"
+                                      className="h-8 rounded-lg border border-[#cbd5e1] bg-white px-3 text-[12.5px] font-bold text-[#475569] transition hover:bg-[#f8fafd] sm:h-10 sm:px-4 sm:text-[16px]"
                                     >
                                       취소
                                     </button>
@@ -2006,7 +2006,7 @@ export default function TodayFortunePage() {
                                 </>
                               ) : (
                                 <div className="flex items-start justify-between gap-2 md:block">
-                                  <p className="break-words text-[15.5px] font-extrabold leading-snug text-[#0f1e3a] sm:text-[18px]">
+                                  <p className="break-words text-[15.5px] font-extrabold leading-snug text-[#0f1e3a] sm:text-[21px]">
                                     {task}
                                   </p>
                                   <div className="flex shrink-0 items-center gap-1.5 md:mt-3 md:gap-2">
@@ -2014,7 +2014,7 @@ export default function TodayFortunePage() {
                                       type="button"
                                       disabled={planLoading || editingTaskIndex !== null}
                                       onClick={() => beginTaskEdit(idx)}
-                                      className="h-7 rounded-md border border-[#c7dafc] bg-[#f4f8ff] px-2.5 text-[12px] font-bold text-[#2158dc] transition hover:bg-[#e6efff] disabled:opacity-40 sm:h-8 sm:rounded-lg sm:px-3 sm:text-[13px]"
+                                      className="h-7 rounded-md border border-[#c7dafc] bg-[#f4f8ff] px-2.5 text-[12px] font-bold text-[#2158dc] transition hover:bg-[#e6efff] disabled:opacity-40 sm:h-10 sm:rounded-lg sm:px-4 sm:text-[16px]"
                                     >
                                       수정
                                     </button>
@@ -2022,7 +2022,7 @@ export default function TodayFortunePage() {
                                       type="button"
                                       disabled={planLoading || editingTaskIndex !== null}
                                       onClick={() => void deleteTask(idx)}
-                                      className="h-7 rounded-md border border-[#f1d5d2] bg-white px-2.5 text-[12px] font-bold text-[#b44b1a] transition hover:bg-[#fff4f2] disabled:opacity-40 sm:h-8 sm:rounded-lg sm:px-3 sm:text-[13px]"
+                                      className="h-7 rounded-md border border-[#f1d5d2] bg-white px-2.5 text-[12px] font-bold text-[#b44b1a] transition hover:bg-[#fff4f2] disabled:opacity-40 sm:h-10 sm:rounded-lg sm:px-4 sm:text-[16px]"
                                     >
                                       삭제
                                     </button>
@@ -2035,13 +2035,13 @@ export default function TodayFortunePage() {
                           {/* 우측: 점보기 분석 결과 (기사형 본문) */}
                           <div
                             id={idx === 0 ? "today-plan-analysis" : undefined}
-                            className="scroll-mt-24 px-0 pb-4 pt-1 sm:px-6 sm:py-5 md:border-l md:border-dashed md:border-[#dfe6f0]"
+                            className="scroll-mt-24 px-0 pb-4 pt-1 sm:px-7 sm:py-6 md:border-l md:border-dashed md:border-[#dfe6f0]"
                           >
                             {isRowLoading ? (
                               <div
                                 role="status"
                                 aria-live="polite"
-                                className="flex items-center gap-2 py-1 text-[14px] font-bold text-[#2158dc] sm:text-[15px]"
+                                className="flex items-center gap-2 py-1 text-[14px] font-bold text-[#2158dc] sm:text-[18px]"
                               >
                                 <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#2158dc] border-t-transparent sm:h-4 sm:w-4" />
                                 <span>오늘 흐름과 일정을 맞춰 점보는 중...</span>
@@ -2049,17 +2049,17 @@ export default function TodayFortunePage() {
                             ) : matched && st ? (
                               <>
                                 <span
-                                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-extrabold sm:px-3 sm:py-1 sm:text-[13px] ${st.wrap}`}
+                                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-extrabold sm:px-4 sm:py-1.5 sm:text-[16px] ${st.wrap}`}
                                 >
                                   <span className={`h-1.5 w-1.5 rounded-full sm:h-2 sm:w-2 ${st.dot}`} />
                                   {matched.label}
                                 </span>
                                 {isEditing && (
-                                  <p className="mt-2 text-[12px] font-semibold text-[#8b601e] sm:text-[13px]">
+                                  <p className="mt-2 text-[12px] font-semibold text-[#8b601e] sm:text-[16px]">
                                     수정 중입니다. 적용을 누르면 다시 점쳐 드립니다.
                                   </p>
                                 )}
-                                <p className="mt-2 break-words text-[15.5px] font-normal leading-[1.78] tracking-[-0.015em] text-[#111827] sm:mt-3 sm:break-keep sm:text-[16.5px] sm:font-medium sm:text-[#334155]">
+                                <p className="mt-2 break-words text-[15.5px] font-normal leading-[1.78] tracking-[-0.015em] text-[#111827] sm:mt-3.5 sm:break-keep sm:text-[21px] sm:font-medium sm:leading-[1.82] sm:text-[#334155]">
                                   {matched.item.reason}
                                 </p>
                               </>
@@ -2078,7 +2078,7 @@ export default function TodayFortunePage() {
             </section>
 
             {/* 하단 자정 안내 배너 (모바일 2줄 컴팩트 / PC 가로형 유지) */}
-            <section className="mt-5 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 rounded-xl border border-[#dbeafe] bg-[#f7f9ff] px-3 py-2.5 sm:mt-8 sm:flex sm:items-center sm:justify-between sm:gap-3 sm:rounded-2xl sm:border-[#c7dafc] sm:bg-gradient-to-r sm:from-[#f3f7ff] sm:to-[#f8f6ff] sm:px-6 sm:py-5">
+            <section className="mt-5 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1.5 rounded-xl border border-[#dbeafe] bg-[#f7f9ff] px-3 py-2.5 sm:mt-10 sm:flex sm:items-center sm:justify-between sm:gap-4 sm:rounded-[22px] sm:border-[#c7dafc] sm:bg-gradient-to-r sm:from-[#f3f7ff] sm:to-[#f8f6ff] sm:px-8 sm:py-6">
               {/* 모바일 1줄: 아이콘 + 제목 + 자정 오픈 배지 */}
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white text-[#2158dc] shadow-2xs sm:hidden">
                 <CalendarIcon className="h-3.5 w-3.5" />
@@ -2097,25 +2097,25 @@ export default function TodayFortunePage() {
 
               {/* PC(sm 이상) 기존 레이아웃 유지 */}
               <div className="hidden min-w-0 items-center gap-3.5 sm:flex">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-white text-[#2158dc] shadow-2xs">
-                  <CalendarIcon className="h-5 w-5" />
+                <span className="grid h-[52px] w-[52px] shrink-0 place-items-center rounded-2xl bg-white text-[#2158dc] shadow-2xs">
+                  <CalendarIcon className="h-6 w-6" />
                 </span>
                 <div className="min-w-0">
-                  <strong className="block text-[16px] font-extrabold text-[#0f1e3a]">
+                  <strong className="block text-[21px] font-extrabold text-[#0f1e3a]">
                     내일의 운세는 자정부터 열려요
                   </strong>
-                  <p className="mt-0.5 text-[13.5px] font-medium text-[#526584]">
+                  <p className="mt-1 text-[17px] font-medium text-[#526584]">
                     한국 시간(KST) 기준 자정에 새 일진으로 풀이됩니다.
                   </p>
                 </div>
               </div>
-              <span className="hidden shrink-0 items-center gap-1.5 rounded-xl border border-[#d6e0f0] bg-white px-4 py-2 text-[13.5px] font-extrabold text-[#475569] sm:inline-flex">
+              <span className="hidden shrink-0 items-center gap-2 rounded-xl border border-[#d6e0f0] bg-white px-5 py-2.5 text-[16.5px] font-extrabold text-[#475569] sm:inline-flex">
                 <LockIcon className="h-3.5 w-3.5" />
                 <span>자정 오픈</span>
               </span>
             </section>
 
-            <p className="mx-auto mt-4 max-w-3xl text-center text-[11.5px] leading-relaxed text-[#7c8ca3] sm:mt-5 sm:text-[12.5px]">
+            <p className="mx-auto mt-4 max-w-4xl text-center text-[11.5px] leading-relaxed text-[#7c8ca3] sm:mt-7 sm:text-[15.5px]">
               이 운세는 만세력 계산에 따른 명리학적 경향을 일상 언어로 풀어낸 참고 정보입니다.
               건강·투자·법률·계약 등 중요한 결정은 객관적인 정보와 전문가 판단을 함께 확인해
               주세요.
