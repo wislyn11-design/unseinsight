@@ -399,18 +399,17 @@ function LoginPageContent() {
           {mode === "login" && (
             <div>
               <div className="text-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src="/brand/unseinsight-starlight.png"
-                  width={321}
-                  height={88}
-                  alt="운세인사이트"
-                  className="mx-auto h-[46px] w-auto object-contain"
-                />
-                <h1 className="mt-3.5 text-[24px] font-extrabold tracking-[-0.03em] text-slate-900">
-                  운세인사이트 로그인
+                <h1 className="flex justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src="/brand/unseinsight-starlight.png"
+                    width={321}
+                    height={88}
+                    alt="운세인사이트 로그인"
+                    className="h-[34px] w-auto object-contain"
+                  />
                 </h1>
-                <p className="mt-1.5 text-[15px] text-slate-500">
+                <p className="mt-3 text-[15px] text-slate-500">
                   간편 로그인 또는 이메일로 바로 시작하세요.
                 </p>
               </div>

@@ -514,21 +514,17 @@ export function LoginModal({ open, onClose, nextPath }) {
         {mode === "login" && (
           <div>
             <div className="text-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/brand/unseinsight-starlight.png"
-                width={321}
-                height={88}
-                alt="운세인사이트"
-                className="mx-auto h-[44px] w-auto object-contain"
-              />
-              <h2
-                id="auth-modal-title"
-                className="mt-3.5 text-[23px] font-extrabold tracking-[-0.03em] text-slate-900"
-              >
-                운세인사이트 로그인
+              <h2 id="auth-modal-title" className="flex justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/brand/unseinsight-starlight.png"
+                  width={321}
+                  height={88}
+                  alt="운세인사이트 로그인"
+                  className="h-[32px] w-auto object-contain"
+                />
               </h2>
-              <p className="mt-1 text-[14.5px] text-slate-500">
+              <p className="mt-3 text-[14.5px] text-slate-500">
                 간편 로그인 또는 이메일로 바로 시작하세요.
               </p>
             </div>
@@ -1029,11 +1025,6 @@ export function LoginModal({ open, onClose, nextPath }) {
           </p>
         )}
 
-        {mode === "login" && (
-          <p className="mt-4 text-center text-xs leading-relaxed text-slate-400">
-            로그인 시 서비스 이용약관 및 개인정보처리방침에 동의하게 됩니다.
-          </p>
-        )}
       </div>
     </div>,
     document.body,
