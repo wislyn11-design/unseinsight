@@ -317,12 +317,12 @@ export default function AdminBillingPage() {
   const monthlyCsvHref = `/api/admin/billing?${buildQueryParams({ download: "monthly_csv" }).toString()}`;
 
   const rangeLabel = data?.range?.label || `오늘 (${getTodayKstString()})`;
-  const todayNet = summary?.todayNetProfit ?? 0;
-  const monthNet = summary?.monthNetProfit ?? 0;
+  const todayRevenue = summary?.todayRevenue ?? 0;
+  const monthRevenue = summary?.monthRevenue ?? 0;
   const rangeNet = summary?.rangeNetProfit ?? 0;
 
-  const todayCardTheme = profitCardStyle(todayNet, false);
-  const monthCardTheme = profitCardStyle(monthNet, true);
+  const todayCardTheme = profitCardStyle(todayRevenue, false);
+  const monthCardTheme = profitCardStyle(monthRevenue, false);
 
   return (
     <OperationsShell section="billing" title="결제 · 매출 관리" access={access}>
@@ -610,7 +610,7 @@ export default function AdminBillingPage() {
               gap: "14px",
             }}
           >
-            {/* 1. 오늘 수익 */}
+            {/* 1. 오늘 수익 (입금 총금액) */}
             <div
               style={{
                 padding: "20px 22px",
@@ -620,7 +620,7 @@ export default function AdminBillingPage() {
               }}
             >
               <div style={{ fontSize: "17.5px", fontWeight: 800, color: todayCardTheme.titleColor }}>
-                오늘 수익 ({data.todayKst})
+                오늘 수익
               </div>
               <div
                 style={{
@@ -631,14 +631,14 @@ export default function AdminBillingPage() {
                   lineHeight: 1.2,
                 }}
               >
-                {formatSignedWon(todayNet)}
+                {formatSignedWon(todayRevenue)}
               </div>
               <div style={{ marginTop: "7px", fontSize: "14.5px", color: "#52607a", fontWeight: 600 }}>
-                오늘 입금 {formatWon(summary.todayRevenue)}
+                오늘 결제 완료 {numberFormat.format(summary.todayPaidCount)}건
               </div>
             </div>
 
-            {/* 2. 월별 수익 */}
+            {/* 2. 월별 수익 (이번 달 입금 총금액) */}
             <div
               style={{
                 padding: "20px 22px",
@@ -659,14 +659,14 @@ export default function AdminBillingPage() {
                   lineHeight: 1.2,
                 }}
               >
-                {formatSignedWon(monthNet)}
+                {formatSignedWon(monthRevenue)}
               </div>
               <div style={{ marginTop: "7px", fontSize: "14.5px", color: "#52607a", fontWeight: 600 }}>
-                이번 달 입금 {formatWon(summary.monthRevenue)}
+                이번 달 결제 완료 {numberFormat.format(summary.monthPaidCount)}건
               </div>
             </div>
 
-            {/* 3. 오늘 API 비용 */}
+            {/* 3. 오늘 API 비용 (파란색, - 부호 없이 표시) */}
             <div
               style={{
                 padding: "20px 22px",
@@ -687,14 +687,14 @@ export default function AdminBillingPage() {
                   lineHeight: 1.2,
                 }}
               >
-                {summary.todayApiCost > 0 ? `-${formatWon(summary.todayApiCost)}` : "0원"}
+                {summary.todayApiCost > 0 ? `약 ${formatWon(summary.todayApiCost)}` : "0원"}
               </div>
               <div style={{ marginTop: "7px", fontSize: "14.5px", color: "#52607a", fontWeight: 600 }}>
                 오늘 AI 생성 {numberFormat.format(summary.todayApiGenCount)}건
               </div>
             </div>
 
-            {/* 4. 월별 API 비용 */}
+            {/* 4. 월별 API 비용 (파란색, - 부호 없이 표시) */}
             <div
               style={{
                 padding: "20px 22px",
@@ -715,7 +715,7 @@ export default function AdminBillingPage() {
                   lineHeight: 1.2,
                 }}
               >
-                {summary.monthApiCost > 0 ? `-${formatWon(summary.monthApiCost)}` : "0원"}
+                {summary.monthApiCost > 0 ? `약 ${formatWon(summary.monthApiCost)}` : "0원"}
               </div>
               <div style={{ marginTop: "7px", fontSize: "14.5px", color: "#52607a", fontWeight: 600 }}>
                 이번 달 AI 생성 {numberFormat.format(summary.monthApiGenCount)}건
@@ -1118,7 +1118,7 @@ export default function AdminBillingPage() {
                 <span>
                   기간 API 비용:{" "}
                   <strong style={{ color: summary.rangeApiCost > 0 ? "#1d4ed8" : "#132240" }}>
-                    {summary.rangeApiCost > 0 ? `-${formatWon(summary.rangeApiCost)}` : "0원"}
+                    {summary.rangeApiCost > 0 ? `약 ${formatWon(summary.rangeApiCost)}` : "0원"}
                   </strong>
                 </span>
                 <span>
@@ -1280,7 +1280,7 @@ export default function AdminBillingPage() {
                           {numberFormat.format(m.apiGenCount)}건
                         </td>
                         <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 800, color: m.apiCost > 0 ? "#1d4ed8" : "#132240" }}>
-                          {m.apiCost > 0 ? `-${formatWon(m.apiCost)}` : "0원"}
+                          {m.apiCost > 0 ? `약 ${formatWon(m.apiCost)}` : "0원"}
                         </td>
                         <td
                           style={{
@@ -1323,7 +1323,7 @@ export default function AdminBillingPage() {
                       {numberFormat.format(monthlyTotals.apiGenCount)}건
                     </td>
                     <td style={{ padding: "14px 10px", textAlign: "right", color: monthlyTotals.apiCost > 0 ? "#1d4ed8" : "#132240" }}>
-                      {monthlyTotals.apiCost > 0 ? `-${formatWon(monthlyTotals.apiCost)}` : "0원"}
+                      {monthlyTotals.apiCost > 0 ? `약 ${formatWon(monthlyTotals.apiCost)}` : "0원"}
                     </td>
                     <td style={{ padding: "14px 10px", textAlign: "right", color: profitColor(monthlyTotals.netProfit), fontSize: "19px" }}>
                       {formatSignedWon(monthlyTotals.netProfit)}
@@ -1373,7 +1373,7 @@ export default function AdminBillingPage() {
                         {numberFormat.format(y.apiGenCount)}건
                       </td>
                       <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 800, color: y.apiCost > 0 ? "#1d4ed8" : "#132240" }}>
-                        {y.apiCost > 0 ? `-${formatWon(y.apiCost)}` : "0원"}
+                        {y.apiCost > 0 ? `약 ${formatWon(y.apiCost)}` : "0원"}
                       </td>
                       <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 800, color: profitColor(y.netProfit) }}>
                         {formatSignedWon(y.netProfit)}
@@ -1408,7 +1408,7 @@ export default function AdminBillingPage() {
                       {numberFormat.format(yearlyTotals.apiGenCount)}건
                     </td>
                     <td style={{ padding: "14px 10px", textAlign: "right", color: yearlyTotals.apiCost > 0 ? "#1d4ed8" : "#132240" }}>
-                      {yearlyTotals.apiCost > 0 ? `-${formatWon(yearlyTotals.apiCost)}` : "0원"}
+                      {yearlyTotals.apiCost > 0 ? `약 ${formatWon(yearlyTotals.apiCost)}` : "0원"}
                     </td>
                     <td style={{ padding: "14px 10px", textAlign: "right", color: profitColor(yearlyTotals.netProfit), fontSize: "19px" }}>
                       {formatSignedWon(yearlyTotals.netProfit)}
@@ -1434,7 +1434,7 @@ export default function AdminBillingPage() {
             badges={[
               { text: `조회기간: ${rangeLabel}`, tone: "blue" },
               {
-                text: `기간 총 ${summary.rangeApiCost > 0 ? `-${formatWon(summary.rangeApiCost)}` : "0원"} (${numberFormat.format(summary.rangeApiGenCount)}건)`,
+                text: `기간 총 ${summary.rangeApiCost > 0 ? `약 ${formatWon(summary.rangeApiCost)}` : "0원"} (${numberFormat.format(summary.rangeApiGenCount)}건)`,
                 tone: "muted",
               },
             ]}
@@ -1463,7 +1463,7 @@ export default function AdminBillingPage() {
                       <strong style={{ color: "#132240" }}>{item.service}</strong>
                       <span style={{ color: "#344054", fontWeight: 600 }}>
                         신규 <strong>{numberFormat.format(item.count)}건</strong> ·{" "}
-                        <strong style={{ color: "#1d4ed8" }}>-{formatWon(item.costKrw)}</strong> ({item.sharePercent}%)
+                        <strong style={{ color: "#1d4ed8" }}>약 {formatWon(item.costKrw)}</strong> ({item.sharePercent}%)
                       </span>
                     </div>
                     <div
@@ -1500,7 +1500,7 @@ export default function AdminBillingPage() {
                 >
                   <span style={{ color: "#132240" }}>조회기간({rangeLabel}) API 비용 합계</span>
                   <span style={{ color: "#1d4ed8" }}>
-                    신규 {numberFormat.format(summary.rangeApiGenCount)}건 · -{formatWon(summary.rangeApiCost)}
+                    신규 {numberFormat.format(summary.rangeApiGenCount)}건 · 약 {formatWon(summary.rangeApiCost)}
                   </span>
                 </div>
               </div>

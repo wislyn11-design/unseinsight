@@ -28,11 +28,56 @@ function formatWon(n) {
   return numberFormat.format(Math.round(Number(n) || 0)) + "원";
 }
 
+function getTodayKstString() {
+  return new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 function formatSignedWon(n) {
   const v = Math.round(Number(n) || 0);
   if (v > 0) return "+" + numberFormat.format(v) + "원";
   if (v < 0) return "-" + numberFormat.format(Math.abs(v)) + "원";
   return "0원";
+}
+
+function formatRevenueWon(n) {
+  const v = Math.round(Number(n) || 0);
+  if (v > 0) return "+" + numberFormat.format(v) + "원";
+  if (v < 0) return "-" + numberFormat.format(Math.abs(v)) + "원";
+  return "0원";
+}
+
+// 수익(+) 빨간색 · 손실(-) 파란색 · 0원 기본색
+function profitColor(n) {
+  const v = Math.round(Number(n) || 0);
+  if (v > 0) return "#dc2626";
+  if (v < 0) return "#1d4ed8";
+  return "#132240";
+}
+
+function profitCardStyle(n, emphasize = false) {
+  const v = Math.round(Number(n) || 0);
+  if (v > 0) {
+    return {
+      border: emphasize ? "2px solid #dc2626" : "1.5px solid #fca5a5",
+      backgroundColor: "#fef2f2",
+      titleColor: "#b91c1c",
+      valueColor: "#dc2626",
+    };
+  }
+  if (v < 0) {
+    return {
+      border: emphasize ? "2px solid #1d4ed8" : "1.5px solid #93c5fd",
+      backgroundColor: "#eff6ff",
+      titleColor: "#1e40af",
+      valueColor: "#1d4ed8",
+    };
+  }
+  return {
+    border: emphasize ? "1.5px solid #cbd5e1" : "1px solid #dce5f3",
+    backgroundColor: "#ffffff",
+    titleColor: "#344054",
+    valueColor: "#132240",
+  };
 }
 
 function formatDateTime(iso) {
@@ -230,8 +275,14 @@ export default function OperationsPage() {
   const todayVisitedMembers = (data?.recentVisitors || []).filter((v) => v.visitedToday).length;
   const securityAlertsToday = summary?.securityAlertsToday || 0;
 
-  const todayNetProfit = summary?.todayNetProfit ?? 0;
+  const todayDisplayDate = data?.todayKst || getTodayKstString();
+  const todayRevenue = summary?.todayRevenue ?? 0;
+  const monthRevenue = summary?.monthRevenue ?? 0;
+  const todayApiCost = summary?.todayApiCost ?? 0;
+  const monthApiCost = summary?.monthApiCost ?? 0;
   const monthNetProfit = summary?.monthNetProfit ?? 0;
+  const todayRevenueTheme = profitCardStyle(todayRevenue, false);
+  const monthRevenueTheme = profitCardStyle(monthRevenue, false);
 
   return (
     <OperationsShell section="overview" title="운영 현황" access={access}>
@@ -499,7 +550,7 @@ export default function OperationsPage() {
           })}
         </div>
 
-        {/* 2. 수익 · API 비용 손익 요약 (오늘 / 이번 달 — 항상 표시) */}
+        {/* 2. 수익 및 비용 현황 (오늘 날짜 기준 · 수익 먼저, 비용 다음) */}
         <section
           className={styles.panel}
           style={{
@@ -519,14 +570,9 @@ export default function OperationsPage() {
               marginBottom: "16px",
             }}
           >
-            <div>
-              <h2 style={{ margin: 0, fontSize: "22px", fontWeight: 800, color: "#132240" }}>
-                수익 · AI API 비용 요약 ({data?.currentMonthKst || "이번 달"} 기준)
-              </h2>
-              <p style={{ margin: "4px 0 0", fontSize: "16px", color: "#52607a", fontWeight: 500 }}>
-                순수익 = 결제 완료 입금액(수익) − AI API 추정 총비용
-              </p>
-            </div>
+            <h2 style={{ margin: 0, fontSize: "22px", fontWeight: 800, color: "#132240" }}>
+              수익 및 비용 현황 ({todayDisplayDate})
+            </h2>
             <Link
               href="/admin/operations/billing"
               style={{
@@ -547,124 +593,137 @@ export default function OperationsPage() {
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))",
+              gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))",
               gap: "14px",
             }}
           >
-            {/* 오늘 API 총비용 */}
+            {/* 1. 오늘 수익 (입금 합계) */}
+            <Link
+              href="/admin/operations/billing"
+              style={{
+                display: "block",
+                padding: "20px 22px",
+                borderRadius: "16px",
+                border: todayRevenueTheme.border,
+                backgroundColor: todayRevenueTheme.backgroundColor,
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <div style={{ fontSize: "17px", fontWeight: 800, color: todayRevenueTheme.titleColor }}>
+                오늘 수익
+              </div>
+              <div
+                style={{
+                  marginTop: "8px",
+                  fontSize: "34px",
+                  fontWeight: 800,
+                  color: todayRevenueTheme.valueColor,
+                  lineHeight: 1.2,
+                }}
+              >
+                {summary ? formatRevenueWon(todayRevenue) : "—"}
+              </div>
+              <div style={{ marginTop: "7px", fontSize: "15px", color: "#52607a", fontWeight: 600 }}>
+                {summary ? `오늘 결제 완료 ${numberFormat.format(summary.todayPaidCount)}건` : "집계 중"}
+              </div>
+            </Link>
+
+            {/* 2. 월별 수익 (이번 달 입금 합계) */}
+            <Link
+              href="/admin/operations/billing"
+              style={{
+                display: "block",
+                padding: "20px 22px",
+                borderRadius: "16px",
+                border: monthRevenueTheme.border,
+                backgroundColor: monthRevenueTheme.backgroundColor,
+                textDecoration: "none",
+                color: "inherit",
+              }}
+            >
+              <div style={{ fontSize: "17px", fontWeight: 800, color: monthRevenueTheme.titleColor }}>
+                월별 수익
+              </div>
+              <div
+                style={{
+                  marginTop: "8px",
+                  fontSize: "34px",
+                  fontWeight: 800,
+                  color: monthRevenueTheme.valueColor,
+                  lineHeight: 1.2,
+                }}
+              >
+                {summary ? formatRevenueWon(monthRevenue) : "—"}
+              </div>
+              <div style={{ marginTop: "7px", fontSize: "15px", color: "#52607a", fontWeight: 600 }}>
+                {summary
+                  ? `${data?.currentMonthKst || "이번 달"} 결제 완료 ${numberFormat.format(summary.monthPaidCount)}건`
+                  : "집계 중"}
+              </div>
+            </Link>
+
+            {/* 3. 오늘 API 비용 (파란색, - 부호 없이 표시) */}
             <Link
               href="/admin/operations/logs"
               style={{
                 display: "block",
                 padding: "20px 22px",
                 borderRadius: "16px",
-                border: "1px solid #fed7aa",
-                backgroundColor: "#fffaf5",
+                border: "1.5px solid #93c5fd",
+                backgroundColor: "#f8fbff",
                 textDecoration: "none",
                 color: "inherit",
               }}
             >
-              <div style={{ fontSize: "17px", fontWeight: 800, color: "#9a3412" }}>오늘 API 총비용</div>
-              <div style={{ marginTop: "8px", fontSize: "34px", fontWeight: 800, color: "#c2410c", lineHeight: 1.2 }}>
-                {summary ? "약 " + formatWon(summary.todayApiCost) : "—"}
+              <div style={{ fontSize: "17px", fontWeight: 800, color: "#1e40af" }}>
+                오늘 API 비용
               </div>
-              <div style={{ marginTop: "7px", fontSize: "15.5px", color: "#52607a", fontWeight: 600 }}>
+              <div
+                style={{
+                  marginTop: "8px",
+                  fontSize: "34px",
+                  fontWeight: 800,
+                  color: todayApiCost > 0 ? "#1d4ed8" : "#132240",
+                  lineHeight: 1.2,
+                }}
+              >
+                {summary ? (todayApiCost > 0 ? "약 " + formatWon(todayApiCost) : "0원") : "—"}
+              </div>
+              <div style={{ marginTop: "7px", fontSize: "15px", color: "#52607a", fontWeight: 600 }}>
                 {summary ? `오늘 AI 신규 생성 ${numberFormat.format(summary.todayApiGenCount)}건` : "집계 중"}
               </div>
             </Link>
 
-            {/* 이번 달 누적 API 총비용 */}
+            {/* 4. 월별 API 비용 (파란색, - 부호 없이 표시) */}
             <Link
               href="/admin/operations/billing"
               style={{
                 display: "block",
                 padding: "20px 22px",
                 borderRadius: "16px",
-                border: "1px solid #fed7aa",
-                backgroundColor: "#fffaf5",
+                border: "1.5px solid #93c5fd",
+                backgroundColor: "#f8fbff",
                 textDecoration: "none",
                 color: "inherit",
               }}
             >
-              <div style={{ fontSize: "17px", fontWeight: 800, color: "#9a3412" }}>
-                월별 누적 API 총비용 ({data?.currentMonthKst || "이번 달"})
+              <div style={{ fontSize: "17px", fontWeight: 800, color: "#1e40af" }}>
+                월별 API 비용 ({data?.currentMonthKst || "이번 달"})
               </div>
-              <div style={{ marginTop: "8px", fontSize: "34px", fontWeight: 800, color: "#c2410c", lineHeight: 1.2 }}>
-                {summary ? "약 " + formatWon(summary.monthApiCost) : "—"}
+              <div
+                style={{
+                  marginTop: "8px",
+                  fontSize: "34px",
+                  fontWeight: 800,
+                  color: monthApiCost > 0 ? "#1d4ed8" : "#132240",
+                  lineHeight: 1.2,
+                }}
+              >
+                {summary ? (monthApiCost > 0 ? "약 " + formatWon(monthApiCost) : "0원") : "—"}
               </div>
-              <div style={{ marginTop: "7px", fontSize: "15.5px", color: "#52607a", fontWeight: 600 }}>
+              <div style={{ marginTop: "7px", fontSize: "15px", color: "#52607a", fontWeight: 600 }}>
                 {summary ? `이번 달 AI 신규 생성 ${numberFormat.format(summary.monthApiGenCount)}건` : "집계 중"}
-              </div>
-            </Link>
-
-            {/* 오늘 수익 (입금 - API 비용) */}
-            <Link
-              href="/admin/operations/billing"
-              style={{
-                display: "block",
-                padding: "20px 22px",
-                borderRadius: "16px",
-                border: todayNetProfit >= 0 ? "1.5px solid #abefc6" : "1.5px solid #fecaca",
-                backgroundColor: todayNetProfit >= 0 ? "#f4fbf7" : "#fef2f2",
-                textDecoration: "none",
-                color: "inherit",
-              }}
-            >
-              <div style={{ fontSize: "17px", fontWeight: 800, color: todayNetProfit >= 0 ? "#067647" : "#b42318" }}>
-                오늘 수익 (입금 − API 비용)
-              </div>
-              <div
-                style={{
-                  marginTop: "8px",
-                  fontSize: "34px",
-                  fontWeight: 800,
-                  color: todayNetProfit >= 0 ? "#067647" : "#b42318",
-                  lineHeight: 1.2,
-                }}
-              >
-                {summary ? formatSignedWon(todayNetProfit) : "—"}
-              </div>
-              <div style={{ marginTop: "7px", fontSize: "15px", color: "#475467", fontWeight: 600 }}>
-                {summary
-                  ? `입금 ${formatWon(summary.todayRevenue)} − API ${formatWon(summary.todayApiCost)}`
-                  : "집계 중"}
-              </div>
-            </Link>
-
-            {/* 이번 달 수익 (월별 입금 - 월별 API 비용) */}
-            <Link
-              href="/admin/operations/billing"
-              style={{
-                display: "block",
-                padding: "20px 22px",
-                borderRadius: "16px",
-                border: monthNetProfit >= 0 ? "2px solid #067647" : "2px solid #b42318",
-                backgroundColor: monthNetProfit >= 0 ? "#ecfdf3" : "#fef2f2",
-                textDecoration: "none",
-                color: "inherit",
-              }}
-            >
-              <div style={{ fontSize: "17px", fontWeight: 800, color: monthNetProfit >= 0 ? "#067647" : "#b42318" }}>
-                월별 수익 ({data?.currentMonthKst || "이번 달"} 순수익)
-              </div>
-              <div
-                style={{
-                  marginTop: "8px",
-                  fontSize: "34px",
-                  fontWeight: 800,
-                  color: monthNetProfit >= 0 ? "#067647" : "#b42318",
-                  lineHeight: 1.2,
-                }}
-              >
-                {summary ? formatSignedWon(monthNetProfit) : "—"}
-              </div>
-              <div style={{ marginTop: "7px", fontSize: "15px", color: "#344054", fontWeight: 600 }}>
-                {summary
-                  ? `입금 ${formatWon(summary.monthRevenue)} − API ${formatWon(summary.monthApiCost)}` +
-                    (summary.monthMarginPercent !== null && summary.monthMarginPercent !== undefined
-                      ? ` · 수익률 ${summary.monthMarginPercent}%`
-                      : "")
-                  : "집계 중"}
               </div>
             </Link>
           </div>
@@ -771,7 +830,7 @@ export default function OperationsPage() {
           badges={[
             {
               text: `이번 달 순수익 ${formatSignedWon(monthNetProfit)}`,
-              tone: monthNetProfit >= 0 ? "green" : "danger",
+              tone: monthNetProfit > 0 ? "danger" : monthNetProfit < 0 ? "blue" : "muted",
             },
             { text: `이번 달 API 약 ${formatWon(summary?.monthApiCost || 0)}`, tone: "warn" },
           ]}
@@ -849,21 +908,21 @@ export default function OperationsPage() {
                       <td style={{ padding: "14px 10px", textAlign: "right", color: "#475467" }}>
                         {numberFormat.format(m.paidCount)}건
                       </td>
-                      <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 800, color: "#132240" }}>
+                      <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 800, color: m.revenue > 0 ? "#dc2626" : "#132240" }}>
                         {formatWon(m.revenue)}
                       </td>
                       <td style={{ padding: "14px 10px", textAlign: "right", color: "#475467" }}>
                         {numberFormat.format(m.apiGenCount)}건
                       </td>
-                      <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 800, color: "#c2410c" }}>
-                        약 {formatWon(m.apiCost)}
+                      <td style={{ padding: "14px 10px", textAlign: "right", fontWeight: 800, color: m.apiCost > 0 ? "#1d4ed8" : "#132240" }}>
+                        {m.apiCost > 0 ? "약 " + formatWon(m.apiCost) : "0원"}
                       </td>
                       <td
                         style={{
                           padding: "14px 10px",
                           textAlign: "right",
                           fontWeight: 800,
-                          color: m.netProfit >= 0 ? "#067647" : "#b42318",
+                          color: profitColor(m.netProfit),
                         }}
                       >
                         {formatSignedWon(m.netProfit)}
