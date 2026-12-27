@@ -194,9 +194,8 @@ export async function GET(request) {
         const res = await db
           .from("service_access_blocks")
           .select("id, created_at, updated_at, target_type, target_value, display_label, reason, active")
-          .eq("active", true)
           .order("updated_at", { ascending: false })
-          .limit(300);
+          .limit(500);
         if (res?.error) return { ready: false, rows: [] };
         return { ready: true, rows: Array.isArray(res?.data) ? res.data : [] };
       } catch {
@@ -242,8 +241,16 @@ export async function GET(request) {
       fetchAccessBlocks(),
     ]);
 
-    const activeBlocks = blocksResult.rows;
+    const allRuleRows = blocksResult.rows;
     const blocksTableReady = blocksResult.ready;
+    const activeBlocks = allRuleRows.filter((r) => r.active === true);
+    const accessAllows = allRuleRows
+      .filter((r) => r.active === false && String(r.reason || "").startsWith("[정상허용]"))
+      .map((r) => ({
+        ...r,
+        reason: String(r.reason || "").replace(/^\[정상허용\]\s*/u, "").trim() || "관리자 이상감지 해제",
+      }));
+
     const blockedIpSet = new Set();
     const blockedEmailSet = new Set();
     const blockedUserIdSet = new Set();
@@ -255,6 +262,19 @@ export async function GET(request) {
       else if (b.target_type === "email") blockedEmailSet.add(val);
       else if (b.target_type === "user_id") blockedUserIdSet.add(val);
       else if (b.target_type === "name") blockedNameSet.add(val);
+    }
+
+    const allowedIpSet = new Set();
+    const allowedEmailSet = new Set();
+    const allowedUserIdSet = new Set();
+    const allowedNameSet = new Set();
+    for (const a of accessAllows) {
+      const val = String(a.target_value || "").trim().toLowerCase();
+      if (!val) continue;
+      if (a.target_type === "ip") allowedIpSet.add(val);
+      else if (a.target_type === "email") allowedEmailSet.add(val);
+      else if (a.target_type === "user_id") allowedUserIdSet.add(val);
+      else if (a.target_type === "name") allowedNameSet.add(val);
     }
 
     // 회원(user_id)별 기간 내 추정 AI API 비용 집계
@@ -358,6 +378,7 @@ export async function GET(request) {
         ipMap.set(ip, {
           ip,
           count: 0,
+          nonAdminCount: 0,
           pageViews: 0,
           totalDwellMs: 0,
           shortHitCount: 0,
@@ -408,11 +429,14 @@ export async function GET(request) {
       }
       if (row.created_at && row.created_at < ipStat.firstSeen) ipStat.firstSeen = row.created_at;
       if (row.created_at && row.created_at > ipStat.lastSeen) ipStat.lastSeen = row.created_at;
-      // 로그인된 관리자의 정상 관리자 화면 조작은 폭주(DDoS) 집계에서 제외
+      // 로그인된 관리자의 정상 관리자 화면 조작은 폭주(DDoS)·과다요청 집계에서 제외
       const isAuthedAdminWork = row.category === "admin" && Boolean(row.user_id);
-      if (row.created_at && !isAuthedAdminWork) {
-        const minKey = String(row.created_at).slice(0, 16);
-        ipStat.minuteBuckets.set(minKey, (ipStat.minuteBuckets.get(minKey) || 0) + 1);
+      if (!isAuthedAdminWork) {
+        ipStat.nonAdminCount += 1;
+        if (row.created_at) {
+          const minKey = String(row.created_at).slice(0, 16);
+          ipStat.minuteBuckets.set(minKey, (ipStat.minuteBuckets.get(minKey) || 0) + 1);
+        }
       }
       if (row.category !== "admin") {
         const ipSvcName = labelForPath(row.path);
@@ -665,9 +689,18 @@ export async function GET(request) {
           if (cnt > maxBurstPerMin) maxBurstPerMin = cnt;
         }
 
+        const hasMemberEmail = Boolean(u.userEmail && String(u.userEmail).includes("@"));
+        const isVisitorAllowlisted =
+          ipAddresses.some((addr) => allowedIpSet.has(String(addr).toLowerCase())) ||
+          Boolean(u.userEmail && allowedEmailSet.has(u.userEmail.toLowerCase())) ||
+          Boolean(u.userId && allowedUserIdSet.has(String(u.userId).toLowerCase())) ||
+          Boolean(u.userName && u.userName !== "비회원" && allowedNameSet.has(u.userName.toLowerCase()));
+
         const risk = analyzeVisitorRisk({
           identity,
           isMember,
+          hasMemberEmail,
+          isAllowlisted: isVisitorAllowlisted,
           pageViews: u.pageViews,
           totalDwellSec,
           rawEventCount: u.rawEventCount,
@@ -763,12 +796,23 @@ export async function GET(request) {
         pageViews: item.pageViews,
       });
 
+      const userNames = Array.from(item.users).slice(0, 5);
+      const userEmails = Array.from(item.emails).slice(0, 5);
+      const hasMemberEmail = userEmails.some((e) => String(e || "").includes("@"));
+      const isAllowlisted =
+        allowedIpSet.has(String(ipStr || "").toLowerCase()) ||
+        userEmails.some((e) => allowedEmailSet.has(String(e || "").toLowerCase())) ||
+        userNames.some((n) => allowedNameSet.has(String(n || "").toLowerCase())) ||
+        Array.from(item.accountIds).some((uid) => allowedUserIdSet.has(String(uid || "").toLowerCase()));
+
       const risk = analyzeVisitorRisk({
         identity,
         isMember: isMemberIp,
+        hasMemberEmail,
+        isAllowlisted,
         pageViews: item.pageViews,
         totalDwellSec,
-        rawEventCount: item.count,
+        rawEventCount: item.nonAdminCount,
         warnCount: item.warnCount,
         criticalCount: item.criticalCount,
         attackProbeCount: item.attackProbeCount,
@@ -786,8 +830,6 @@ export async function GET(request) {
         shortHitCount: item.shortHitCount,
       });
 
-      const userNames = Array.from(item.users).slice(0, 5);
-      const userEmails = Array.from(item.emails).slice(0, 5);
       const isBlocked = blockedIpSet.has(String(ipStr || "").toLowerCase());
 
       return {
@@ -807,6 +849,7 @@ export async function GET(request) {
         identity,
         risk,
         isBlocked,
+        isAllowlisted,
         firstSeen: item.firstSeen,
         lastSeen: item.lastSeen,
       };
@@ -901,9 +944,11 @@ export async function GET(request) {
         dangerCount: visitorDetails.filter((v) => v.risk?.level === "danger").length,
         botCount: visitorDetails.filter((v) => v.identity?.isBot).length,
         blockedCount: activeBlocks.length,
+        allowedCount: accessAllows.length,
       },
       blocksTableReady,
       accessBlocks: activeBlocks,
+      accessAllows,
       suspiciousIps,
       visitorDetails,
       serviceStats,

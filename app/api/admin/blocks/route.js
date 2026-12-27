@@ -15,6 +15,17 @@ export const runtime = "nodejs";
 export const maxDuration = 30;
 
 const ALLOWED_TYPES = new Set(["ip", "email", "user_id", "name"]);
+const ALLOW_REASON_PREFIX = "[정상허용]";
+
+function isAllowRow(row) {
+  return row && row.active === false && String(row.reason || "").startsWith(ALLOW_REASON_PREFIX);
+}
+
+function stripAllowPrefix(reason) {
+  return String(reason || "")
+    .replace(/^\[정상허용\]\s*/u, "")
+    .trim();
+}
 
 function isMissingBlocksTable(error) {
   const code = String(error?.code || "");
@@ -55,9 +66,8 @@ export async function GET() {
       client
         .from("service_access_blocks")
         .select("id, created_at, updated_at, target_type, target_value, display_label, reason, active, blocked_by")
-        .order("active", { ascending: false })
         .order("updated_at", { ascending: false })
-        .limit(300);
+        .limit(400);
 
     let { data, error } = await run(ctx.db);
     if (error && ctx.adminDb) {
@@ -83,10 +93,16 @@ export async function GET() {
       throw error;
     }
 
-    return NextResponse.json({ success: true, blocks: data || [] });
+    const rows = Array.isArray(data) ? data : [];
+    const blocks = rows.filter((r) => r.active === true);
+    const allows = rows
+      .filter((r) => isAllowRow(r))
+      .map((r) => ({ ...r, reason: stripAllowPrefix(r.reason) || "관리자 이상감지 해제" }));
+
+    return NextResponse.json({ success: true, blocks, allows });
   } catch (error) {
     return NextResponse.json(
-      { success: false, error: extractErrorMessage(error, "차단 목록을 불러오지 못했습니다.") },
+      { success: false, error: extractErrorMessage(error, "차단·허용 목록을 불러오지 못했습니다.") },
       { status: 500 },
     );
   }
@@ -98,45 +114,57 @@ export async function POST(request) {
     if (!ctx.ok) return ctx.response;
 
     const body = await request.json().catch(() => null);
+    const actionType = String(body?.actionType || "block").trim().toLowerCase() === "allow" ? "allow" : "block";
     const targetType = String(body?.targetType || "").trim().toLowerCase();
     const targetValue = String(body?.targetValue || "").trim();
     const displayLabel = String(body?.displayLabel || "").trim().slice(0, 120) || null;
-    const reason = String(body?.reason || "관리자 수동 차단").trim().slice(0, 240);
+    const rawReason = String(
+      body?.reason || (actionType === "allow" ? "관리자 정상 확인 (이상감지 해제)" : "관리자 수동 차단"),
+    )
+      .trim()
+      .slice(0, 220);
+
+    const storedReason =
+      actionType === "allow"
+        ? `${ALLOW_REASON_PREFIX} ${stripAllowPrefix(rawReason) || "관리자 정상 확인"}`
+        : stripAllowPrefix(rawReason) || "관리자 수동 차단";
+    const nextActive = actionType === "block";
 
     if (!ALLOWED_TYPES.has(targetType)) {
       return NextResponse.json(
-        { success: false, error: "차단 유형은 IP, 이메일(아이디), 회원 UID, 이름 중 하나여야 합니다." },
+        { success: false, error: "대상 유형은 IP, 이메일(아이디), 회원 UID, 이름 중 하나여야 합니다." },
         { status: 400 },
       );
     }
     if (!targetValue || targetValue.length > 160) {
       return NextResponse.json(
-        { success: false, error: "차단할 대상 값을 정확히 입력해 주세요." },
+        { success: false, error: "대상 값을 정확히 입력해 주세요." },
         { status: 400 },
       );
     }
 
-    // 관리자 본인 실수 차단 방지
-    const adminIp = extractClientIp(request);
-    const adminName = extractUserDisplayName(ctx.user, "");
-    const lowerVal = targetValue.toLowerCase();
-    if (
-      (targetType === "ip" && adminIp && lowerVal === adminIp.toLowerCase()) ||
-      (targetType === "user_id" && lowerVal === String(ctx.user.id || "").toLowerCase()) ||
-      (targetType === "email" && ctx.user.email && lowerVal === ctx.user.email.toLowerCase()) ||
-      (targetType === "name" && adminName && lowerVal === adminName.toLowerCase())
-    ) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: "실수 방지를 위해 현재 로그인한 관리자 본인의 IP·아이디·이름은 차단할 수 없습니다.",
-        },
-        { status: 400 },
-      );
+    // 차단(block)일 때만 관리자 본인 실수 차단 방지 (정상 허용 allow는 본인 IP/이메일도 등록 가능)
+    if (actionType === "block") {
+      const adminIp = extractClientIp(request);
+      const adminName = extractUserDisplayName(ctx.user, "");
+      const lowerVal = targetValue.toLowerCase();
+      if (
+        (targetType === "ip" && adminIp && lowerVal === adminIp.toLowerCase()) ||
+        (targetType === "user_id" && lowerVal === String(ctx.user.id || "").toLowerCase()) ||
+        (targetType === "email" && ctx.user.email && lowerVal === ctx.user.email.toLowerCase()) ||
+        (targetType === "name" && adminName && lowerVal === adminName.toLowerCase())
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: "실수 방지를 위해 현재 로그인한 관리자 본인의 IP·아이디·이름은 차단할 수 없습니다.",
+          },
+          { status: 400 },
+        );
+      }
     }
 
     const doUpsert = async (client) => {
-      // 기존 동일 대상 조회 (대소문자 무시)
       const { data: existing, error: selErr } = await client
         .from("service_access_blocks")
         .select("id")
@@ -152,8 +180,8 @@ export async function POST(request) {
           .update({
             target_value: targetValue,
             display_label: displayLabel,
-            reason,
-            active: true,
+            reason: storedReason,
+            active: nextActive,
             blocked_by: ctx.user.id,
             updated_at: new Date().toISOString(),
           })
@@ -168,8 +196,8 @@ export async function POST(request) {
           target_type: targetType,
           target_value: targetValue,
           display_label: displayLabel,
-          reason,
-          active: true,
+          reason: storedReason,
+          active: nextActive,
           blocked_by: ctx.user.id,
         })
         .select()
@@ -202,18 +230,18 @@ export async function POST(request) {
 
     await recordServiceLog(request, {
       category: "security",
-      severity: "warn",
-      event: "admin.block_added",
+      severity: actionType === "block" ? "warn" : "info",
+      event: actionType === "block" ? "admin.block_added" : "admin.anomaly_dismissed",
       user: ctx.user,
       path: "/api/admin/blocks",
-      meta: { targetType, targetValue, reason },
+      meta: { actionType, targetType, targetValue, reason: storedReason },
       supabaseClient: ctx.sessionSupabase,
     });
 
-    return NextResponse.json({ success: true, block: data });
+    return NextResponse.json({ success: true, actionType, block: data });
   } catch (error) {
     return NextResponse.json(
-      { success: false, error: extractErrorMessage(error, "차단 등록 중 오류가 발생했습니다.") },
+      { success: false, error: extractErrorMessage(error, "차단·허용 등록 중 오류가 발생했습니다.") },
       { status: 500 },
     );
   }
@@ -228,10 +256,11 @@ export async function DELETE(request) {
     const idParam = searchParams.get("id");
     const targetType = (searchParams.get("targetType") || "").trim().toLowerCase();
     const targetValue = (searchParams.get("targetValue") || "").trim();
+    const mode = (searchParams.get("mode") || "block").trim().toLowerCase();
 
     if (!idParam && (!ALLOWED_TYPES.has(targetType) || !targetValue)) {
       return NextResponse.json(
-        { success: false, error: "해제할 차단 항목 정보가 부족합니다." },
+        { success: false, error: "해제할 대상 정보가 부족합니다." },
         { status: 400 },
       );
     }
@@ -273,17 +302,17 @@ export async function DELETE(request) {
     await recordServiceLog(request, {
       category: "security",
       severity: "info",
-      event: "admin.block_removed",
+      event: mode === "allow" ? "admin.anomaly_restored" : "admin.block_removed",
       user: ctx.user,
       path: "/api/admin/blocks",
-      meta: { id: idParam || null, targetType: targetType || null, targetValue: targetValue || null },
+      meta: { id: idParam || null, targetType: targetType || null, targetValue: targetValue || null, mode },
       supabaseClient: ctx.sessionSupabase,
     });
 
     return NextResponse.json({ success: true });
   } catch (error) {
     return NextResponse.json(
-      { success: false, error: extractErrorMessage(error, "차단 해제 중 오류가 발생했습니다.") },
+      { success: false, error: extractErrorMessage(error, "해제 처리 중 오류가 발생했습니다.") },
       { status: 500 },
     );
   }

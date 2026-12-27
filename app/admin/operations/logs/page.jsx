@@ -109,6 +109,8 @@ function eventLabel(ev) {
     "auth.session_timeout": "관리자 30분 미활동 자동 로그아웃",
     "admin.block_added": "관리자 접속 차단 등록",
     "admin.block_removed": "관리자 접속 차단 해제",
+    "admin.anomaly_dismissed": "이상감지 해제 (정상 허용)",
+    "admin.anomaly_restored": "이상감지 해제 취소 (재감시)",
   };
   return map[ev] || ev;
 }
@@ -166,6 +168,9 @@ export default function AdminServiceLogsPage() {
   const [manualBlockType, setManualBlockType] = useState("ip");
   const [manualBlockValue, setManualBlockValue] = useState("");
   const [manualBlockReason, setManualBlockReason] = useState("");
+  const [manualAllowType, setManualAllowType] = useState("email");
+  const [manualAllowValue, setManualAllowValue] = useState("");
+  const [manualAllowReason, setManualAllowReason] = useState("");
   const [ipInfoMap, setIpInfoMap] = useState({});
   const [ipLookupBusy, setIpLookupBusy] = useState("");
 
@@ -440,6 +445,111 @@ export default function AdminServiceLogsPage() {
     }
   };
 
+  const handleDismissAnomaly = async ({ targetType, targetValue, displayLabel, reason }) => {
+    const cleanVal = String(targetValue || "").trim();
+    if (!cleanVal || blockBusyKey) return;
+    const typeText = blockTargetTypeLabel(targetType);
+    if (
+      !window.confirm(
+        `${typeText} [${cleanVal}]을(를) 문제없는 정상 대상으로 해제하시겠습니까?
+해제하면 앞으로 이상 IP 감지 목록에 표시되지 않습니다.`,
+      )
+    ) {
+      return;
+    }
+
+    setBlockBusyKey(`allow:${targetType}:${cleanVal}`);
+    setBlockNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/admin/blocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionType: "allow",
+          targetType,
+          targetValue: cleanVal,
+          displayLabel: displayLabel || cleanVal,
+          reason: reason || "관리자 정상 확인 (이상감지 해제)",
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "이상감지 해제 처리에 실패했습니다.");
+      }
+      setBlockNotice(`이상감지 해제 완료: ${typeText} [${cleanVal}]을(를) 정상 허용 목록에 등록했습니다.`);
+      await loadLogs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "이상감지 해제 중 오류가 발생했습니다.");
+    } finally {
+      setBlockBusyKey("");
+    }
+  };
+
+  const handleManualAllowSubmit = async (e) => {
+    e.preventDefault();
+    const val = manualAllowValue.trim();
+    if (!val || blockBusyKey) return;
+    setBlockBusyKey("manual-allow");
+    setBlockNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/admin/blocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionType: "allow",
+          targetType: manualAllowType,
+          targetValue: val,
+          displayLabel: val,
+          reason: manualAllowReason.trim() || "관리자 수동 정상 허용",
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "정상 허용 등록에 실패했습니다.");
+      }
+      setBlockNotice(`정상 허용 등록 완료: ${blockTargetTypeLabel(manualAllowType)} [${val}]`);
+      setManualAllowValue("");
+      setManualAllowReason("");
+      await loadLogs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "정상 허용 등록 중 오류가 발생했습니다.");
+    } finally {
+      setBlockBusyKey("");
+    }
+  };
+
+  const handleDeleteAllowById = async (allowRow) => {
+    if (blockBusyKey) return;
+    if (
+      !window.confirm(
+        `${blockTargetTypeLabel(allowRow.target_type)} [${allowRow.target_value}]의 정상 허용을 취소하고 다시 이상감지 대상에 포함하시겠습니까?`,
+      )
+    ) {
+      return;
+    }
+    setBlockBusyKey(`del-allow-${allowRow.id}`);
+    setBlockNotice("");
+    setError("");
+    try {
+      const res = await fetch(
+        `/api/admin/blocks?id=${encodeURIComponent(allowRow.id)}&mode=allow`,
+        { method: "DELETE" },
+      );
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        throw new Error(json?.error || "정상 허용 취소에 실패했습니다.");
+      }
+      setBlockNotice(`정상 허용 취소 완료: ${allowRow.target_value} (다시 감시 대상에 포함됨)`);
+      await loadLogs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "정상 허용 취소 중 오류가 발생했습니다.");
+    } finally {
+      setBlockBusyKey("");
+    }
+  };
+
   const handleLookupIpInfo = async (ip) => {
     const cleanIp = String(ip || "").trim();
     if (!cleanIp || cleanIp === "unknown" || ipLookupBusy) return;
@@ -500,6 +610,7 @@ export default function AdminServiceLogsPage() {
   const dangerIpCount = suspiciousIps.filter((i) => i.risk?.level === "danger").length;
   const watchIpCount = suspiciousIps.filter((i) => i.risk?.level === "watch").length;
   const activeBlocksList = data?.accessBlocks || [];
+  const activeAllowsList = data?.accessAllows || [];
   const suspiciousVisitors = allVisitors.filter(
     (v) => v.risk?.level === "danger" || v.risk?.level === "watch",
   );
@@ -1812,6 +1923,9 @@ export default function AdminServiceLogsPage() {
                 text: `차단 중 ${activeBlocksList.length}건`,
                 tone: activeBlocksList.length > 0 ? "danger" : "muted",
               },
+              ...(activeAllowsList.length > 0
+                ? [{ text: `정상 허용 ${activeAllowsList.length}건`, tone: "green" }]
+                : []),
             ]}
             open={openSections.anomaly}
             onToggle={() => toggleSection("anomaly")}
@@ -1841,7 +1955,7 @@ export default function AdminServiceLogsPage() {
                   자동 감지된 이상 · 의심 IP 리스트
                 </h3>
                 <span style={{ fontSize: "15px", color: "#52607a", fontWeight: 600 }}>
-                  실전 10대 감지 기준: 공격 툴(sqlmap 등) · .env/wp-admin 스캔 · SQLi/XSS · 로그인 실패 3회+ · 비회원 /admin 3회+/다중탐색 · 1분 20회+ 폭주 · 1초 미만 반복 15회+ · 스크래핑 · UA 위장(4종+) · 다중계정(4개+) · AI 과다(30건+)
+                  감지 기준: 공격 툴 · .env/wp-admin 스캔 · SQLi/XSS · 로그인 실패 3회+ · 비회원 /admin 3회+ · 1분 20회+ 폭주 · 스크래핑 · UA 위장 (※ 등록 회원 이메일·관리자 정상 작업·정상 허용 목록 자동 제외)
                 </span>
               </div>
 
@@ -1873,7 +1987,7 @@ export default function AdminServiceLogsPage() {
                         <th style={{ padding: "13px 10px" }}>어떤 IP로 보이는지 · 이상 감지 이유 (자동 분석)</th>
                         <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>의심 IP · 출처(국가/통신사)</th>
                         <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>요청 패턴 · 시도 경로</th>
-                        <th style={{ padding: "13px 10px", textAlign: "center", whiteSpace: "nowrap", minWidth: "160px" }}>즉시 차단 체크</th>
+                        <th style={{ padding: "13px 10px", textAlign: "center", whiteSpace: "nowrap", minWidth: "175px" }}>차단 · 이상감지 해제</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -2169,6 +2283,33 @@ export default function AdminServiceLogsPage() {
                                     아이디도 차단
                                   </button>
                                 )}
+
+                                <button
+                                  type="button"
+                                  disabled={Boolean(blockBusyKey)}
+                                  onClick={() =>
+                                    void handleDismissAnomaly({
+                                      targetType: primaryEmail ? "email" : "ip",
+                                      targetValue: primaryEmail || item.ip,
+                                      displayLabel: primaryEmail
+                                        ? `${primaryName || primaryEmail} (${item.ip})`
+                                        : `${item.identity?.label || "정상 IP"} (${item.ip})`,
+                                      reason: "관리자 확인 완료 (문제없는 정상 접속)",
+                                    })
+                                  }
+                                  style={{
+                                    padding: "7px 11px",
+                                    borderRadius: "8px",
+                                    border: "1.5px solid #16a34a",
+                                    backgroundColor: "#ecfdf3",
+                                    color: "#067647",
+                                    fontSize: "14.5px",
+                                    fontWeight: 800,
+                                    cursor: blockBusyKey ? "wait" : "pointer",
+                                  }}
+                                >
+                                  {primaryEmail ? "✓ 이메일 이상감지 해제" : "✓ 이상감지 해제 (정상)"}
+                                </button>
                               </div>
                             </td>
                           </tr>
@@ -2349,6 +2490,186 @@ export default function AdminServiceLogsPage() {
                               }}
                             >
                               차단 해제
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* C) 이상감지 해제 (정상 허용) 목록 및 직접 등록 */}
+            <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1.5px solid #e4ecf7" }}>
+              <h3 style={{ margin: "0 0 10px", fontSize: "20px", fontWeight: 800, color: "#067647" }}>
+                이상감지 해제 (정상 허용) 관리 ({activeAllowsList.length}건)
+              </h3>
+              <p style={{ margin: "0 0 12px", fontSize: "15.5px", color: "#52607a", fontWeight: 500 }}>
+                등록된 회원 이메일은 자동으로 이상감지에서 제외되며, 비회원 IP나 특정 이메일도 아래에서 정상 허용으로
+                해제하거나 다시 감시 대상으로 복구할 수 있습니다.
+              </p>
+              <form
+                onSubmit={handleManualAllowSubmit}
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                  gap: "10px",
+                  padding: "16px 18px",
+                  borderRadius: "14px",
+                  backgroundColor: "#f4fbf7",
+                  border: "1px solid #ccebd8",
+                  marginBottom: "16px",
+                }}
+              >
+                <select
+                  value={manualAllowType}
+                  onChange={(e) => setManualAllowType(e.target.value)}
+                  aria-label="정상 허용 유형"
+                  style={{
+                    height: "48px",
+                    padding: "0 14px",
+                    borderRadius: "10px",
+                    border: "1px solid #abefc6",
+                    fontSize: "16.5px",
+                    fontWeight: 700,
+                    backgroundColor: "#ffffff",
+                  }}
+                >
+                  <option value="email">이메일(아이디) 정상 허용</option>
+                  <option value="ip">IP 주소 정상 허용</option>
+                  <option value="name">회원 이름 정상 허용</option>
+                </select>
+                <input
+                  type="text"
+                  required
+                  value={manualAllowValue}
+                  onChange={(e) => setManualAllowValue(e.target.value)}
+                  placeholder={
+                    manualAllowType === "email"
+                      ? "예: user@example.com"
+                      : manualAllowType === "ip"
+                        ? "예: 39.120.97.232"
+                        : "예: 정상 허용할 이름"
+                  }
+                  style={{
+                    flex: "1 1 220px",
+                    height: "48px",
+                    padding: "0 14px",
+                    borderRadius: "10px",
+                    border: "1px solid #abefc6",
+                    fontSize: "16.5px",
+                    backgroundColor: "#ffffff",
+                  }}
+                />
+                <input
+                  type="text"
+                  value={manualAllowReason}
+                  onChange={(e) => setManualAllowReason(e.target.value)}
+                  placeholder="사유 (예: 관리자·테스트 기기 / 정상 고객)"
+                  style={{
+                    flex: "1 1 220px",
+                    height: "48px",
+                    padding: "0 14px",
+                    borderRadius: "10px",
+                    border: "1px solid #abefc6",
+                    fontSize: "16.5px",
+                    backgroundColor: "#ffffff",
+                  }}
+                />
+                <button
+                  type="submit"
+                  disabled={Boolean(blockBusyKey)}
+                  style={{
+                    height: "48px",
+                    padding: "0 22px",
+                    borderRadius: "10px",
+                    border: 0,
+                    backgroundColor: "#067647",
+                    color: "#ffffff",
+                    fontSize: "16.5px",
+                    fontWeight: 800,
+                    cursor: "pointer",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  {blockBusyKey === "manual-allow" ? "등록 중..." : "정상 허용 등록"}
+                </button>
+              </form>
+
+              {activeAllowsList.length === 0 ? (
+                <div
+                  style={{
+                    padding: "18px",
+                    textAlign: "center",
+                    borderRadius: "12px",
+                    backgroundColor: "#f8fafd",
+                    color: "#667085",
+                    fontSize: "16px",
+                  }}
+                >
+                  수동으로 정상 허용 등록된 항목이 없습니다. (회원 이메일 주소는 규칙에 따라 자동 제외됩니다.)
+                </div>
+              ) : (
+                <div style={{ overflowX: "auto", width: "100%" }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17px" }}>
+                    <thead>
+                      <tr style={{ borderBottom: "2px solid #ccebd8", textAlign: "left", color: "#067647" }}>
+                        <th style={{ padding: "12px 10px" }}>허용 구분</th>
+                        <th style={{ padding: "12px 10px" }}>정상 허용 대상</th>
+                        <th style={{ padding: "12px 10px" }}>해제 사유</th>
+                        <th style={{ padding: "12px 10px" }}>등록 일시 (KST)</th>
+                        <th style={{ padding: "12px 10px", textAlign: "right" }}>관리</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {activeAllowsList.map((a) => (
+                        <tr key={a.id} style={{ borderBottom: "1px solid #eef5f0" }}>
+                          <td style={{ padding: "12px 10px", whiteSpace: "nowrap" }}>
+                            <span
+                              style={{
+                                padding: "4px 10px",
+                                borderRadius: "999px",
+                                backgroundColor: "#ecfdf3",
+                                color: "#067647",
+                                border: "1px solid #abefc6",
+                                fontSize: "14px",
+                                fontWeight: 800,
+                              }}
+                            >
+                              {blockTargetTypeLabel(a.target_type)}
+                            </span>
+                          </td>
+                          <td style={{ padding: "12px 10px", fontFamily: "monospace", fontWeight: 800, color: "#132240" }}>
+                            {a.target_value}
+                            {a.display_label && a.display_label !== a.target_value && (
+                              <span style={{ marginLeft: "8px", fontFamily: "inherit", fontSize: "14.5px", color: "#667085", fontWeight: 600 }}>
+                                ({a.display_label})
+                              </span>
+                            )}
+                          </td>
+                          <td style={{ padding: "12px 10px", color: "#344054" }}>{a.reason}</td>
+                          <td style={{ padding: "12px 10px", fontFamily: "monospace", fontSize: "15px", color: "#52607a", whiteSpace: "nowrap" }}>
+                            {formatDateTimeFull(a.updated_at || a.created_at)}
+                          </td>
+                          <td style={{ padding: "12px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
+                            <button
+                              type="button"
+                              disabled={Boolean(blockBusyKey)}
+                              onClick={() => void handleDeleteAllowById(a)}
+                              style={{
+                                padding: "8px 15px",
+                                borderRadius: "8px",
+                                border: "1px solid #cdd8ec",
+                                backgroundColor: "#ffffff",
+                                color: "#475467",
+                                fontSize: "15px",
+                                fontWeight: 800,
+                                cursor: "pointer",
+                              }}
+                            >
+                              해제 취소 (재감시)
                             </button>
                           </td>
                         </tr>

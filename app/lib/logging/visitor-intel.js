@@ -184,6 +184,8 @@ export function identifyVisitorSource({
 export function analyzeVisitorRisk({
   identity,
   isMember = false,
+  hasMemberEmail = false,
+  isAllowlisted = false,
   pageViews = 0,
   totalDwellSec = 0,
   rawEventCount = 0,
@@ -203,6 +205,28 @@ export function analyzeVisitorRisk({
   maxBurstPerMin = 0,
   shortHitCount = 0,
 } = {}) {
+  // 관리자가 '이상감지 해제(정상 허용)'한 대상은 즉시 정상 처리
+  if (isAllowlisted) {
+    return {
+      level: "normal",
+      score: 0,
+      tags: [],
+      reasons: [],
+      exemptReason: "관리자 정상 허용(이상감지 해제)",
+    };
+  }
+
+  // 등록된 회원 이메일 주소로 로그인한 접속은 이상감지 대상에서 제외
+  if (hasMemberEmail) {
+    return {
+      level: "normal",
+      score: 0,
+      tags: [],
+      reasons: [],
+      exemptReason: "등록 회원 이메일 제외",
+    };
+  }
+
   const reasons = [];
   const tags = [];
   let score = 0;
