@@ -6,6 +6,8 @@ import { useMemo, useState, useRef } from "react";
 import type { User } from "@supabase/supabase-js";
 import * as chartStorage from "@/app/lib/saju/chart-storage";
 import SeolhwaVideoStage, { SeolhwaIdleBanner } from "./SeolhwaVideoStage";
+import SajuTable from "@/app/components/saju/SajuTable";
+import { enrichDaeunSinsal } from "@/app/lib/saju/transit-sinsal-adapter";
 
 type ConcernKey = "tojeong" | "wealth" | "career" | "love" | "saju";
 
@@ -316,7 +318,7 @@ const OHAENG_META: Array<{ key: string; label: string; color: string; bg: string
 type Props = {
   currentUser: User | null;
   onRequireLogin: (concernHref: string) => void;
-  onShowFullManseryeok: (formData: any) => void;
+  onShowFullManseryeok?: (formData: any) => void;
 };
 
 type Step = 1 | 2 | 3 | 4 | 5;
@@ -324,7 +326,7 @@ type Step = 1 | 2 | 3 | 4 | 5;
 export default function SeolhwaMobileFunnel({
   currentUser,
   onRequireLogin,
-  onShowFullManseryeok,
+  onShowFullManseryeok: _onShowFullManseryeok,
 }: Props) {
   const router = useRouter();
   const [step, setStep] = useState<Step>(1);
@@ -369,6 +371,27 @@ export default function SeolhwaMobileFunnel({
       };
     });
   }, [sajuData]);
+
+  const enrichedSajuForTable = useMemo(() => {
+    if (!sajuData) return null;
+    try {
+      return enrichDaeunSinsal(sajuData, submittedForm?.gender || gender);
+    } catch {
+      return sajuData;
+    }
+  }, [sajuData, submittedForm, gender]);
+
+  const tableForm = useMemo(() => {
+    if (!submittedForm) return null;
+    const isUnknownHour =
+      submittedForm.hour === "" ||
+      submittedForm.hour === undefined ||
+      Number(submittedForm.hour) === -1;
+    return {
+      ...submittedForm,
+      hour: isUnknownHour ? -1 : submittedForm.hour,
+    };
+  }, [submittedForm]);
 
   const handleSelectConcern = (option: ConcernOption) => {
     setSelectedConcern(option);
@@ -510,6 +533,71 @@ export default function SeolhwaMobileFunnel({
         .seolhwa-breathe { animation: seolhwaBreathe 11s ease-in-out infinite alternate; }
         .seolhwa-fade-up { animation: seolhwaFadeUp 0.42s ease-out both; }
         .seolhwa-snow { animation: seolhwaSnow 7s linear infinite; }
+        .seolhwa-inline-manseryeok .saju-original-table {
+          min-width: 0 !important;
+          max-width: 100% !important;
+          border-radius: 16px !important;
+          color: #141D2F;
+        }
+        .seolhwa-inline-manseryeok .saju-profile-header {
+          padding: 16px 14px !important;
+          gap: 12px !important;
+        }
+        .seolhwa-inline-manseryeok .saju-profile-header__avatar {
+          width: 46px !important;
+          height: 46px !important;
+        }
+        .seolhwa-inline-manseryeok .saju-profile-header__name {
+          font-size: 19px !important;
+        }
+        .seolhwa-inline-manseryeok .saju-profile-header__badge {
+          font-size: 12.5px !important;
+        }
+        .seolhwa-inline-manseryeok .saju-profile-header__line {
+          font-size: 14.5px !important;
+        }
+        .seolhwa-inline-manseryeok .saju-original-table .saju-original-table__pillars {
+          min-width: 0 !important;
+          width: 100% !important;
+          border-radius: 0 !important;
+        }
+        .seolhwa-inline-manseryeok .saju-original-table [style*="grid-template-columns"] {
+          grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+        }
+        .seolhwa-inline-manseryeok .saju-original-table [style*="grid-template-columns"] > div {
+          min-width: 0;
+          overflow-wrap: anywhere;
+        }
+        .seolhwa-inline-manseryeok .saju-original-table__pillars [style*="font-size"],
+        .seolhwa-inline-manseryeok .saju-original-table > div:not(.saju-profile-header) [style*="font-size"] {
+          font-size: 13px !important;
+          line-height: 1.48 !important;
+        }
+        .seolhwa-inline-manseryeok .saju-original-table__pillars > div > div {
+          padding: 7px 2px !important;
+        }
+        .seolhwa-inline-manseryeok .saju-original-table [style*="width: 84"],
+        .seolhwa-inline-manseryeok .saju-original-table [style*="width:84"] {
+          box-sizing: border-box;
+          width: 46px !important;
+          max-width: 100% !important;
+          height: 46px !important;
+          font-size: 27px !important;
+          border-radius: 8px !important;
+        }
+        .seolhwa-inline-manseryeok .saju-original-table [style*="dashed"][style*="height"] {
+          font-size: 12px !important;
+        }
+        .seolhwa-inline-manseryeok .saju-original-table .saju-original-table__sinsal-heading {
+          flex-wrap: wrap;
+          gap: 8px !important;
+          padding: 12px !important;
+        }
+        .seolhwa-inline-manseryeok .saju-original-table button {
+          min-height: 40px;
+          flex-shrink: 0;
+          font-size: 12px !important;
+        }
       `}</style>
 
       {step === 1 && (
@@ -1009,16 +1097,24 @@ export default function SeolhwaMobileFunnel({
                     </span>
                   </button>
 
-                  {submittedForm && (
-                    <button
-                      type="button"
-                      onClick={() => onShowFullManseryeok(submittedForm)}
-                      className="mt-3 block w-full py-1.5 text-center text-[13.5px] font-semibold text-white/80 underline underline-offset-4 active:text-white"
-                    >
-                      만세력 원국표 먼저 자세히 보기
-                    </button>
-                  )}
                 </section>
+
+                {enrichedSajuForTable && tableForm && (
+                  <section
+                    aria-label="입력한 사주 만세력 원국표"
+                    className="seolhwa-inline-manseryeok mt-1"
+                  >
+                    <div className="mb-2.5 flex items-center justify-between px-1">
+                      <h3 className="text-[16.5px] font-extrabold tracking-[-0.02em] text-[#141D2F]">
+                        {displayName}님의 만세력 원국표
+                      </h3>
+                      <span className="text-[12px] font-semibold text-[#667085]">
+                        정통 사주팔자 원국
+                      </span>
+                    </div>
+                    <SajuTable saju={enrichedSajuForTable} form={tableForm} />
+                  </section>
+                )}
               </div>
             )}
           </main>
