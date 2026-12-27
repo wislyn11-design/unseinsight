@@ -11,7 +11,6 @@ import {
   KeyRound,
   Mail,
   Search,
-  Sparkles,
   UserPlus,
   X,
 } from "lucide-react"
@@ -515,9 +514,14 @@ export function LoginModal({ open, onClose, nextPath }) {
         {mode === "login" && (
           <div>
             <div className="text-center">
-              <span className="mx-auto grid h-[50px] w-[50px] place-items-center rounded-full bg-[#edf3ff] text-[#2158dc]">
-                <Sparkles className="h-6 w-6" aria-hidden="true" />
-              </span>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/unseinsight-starlight.png"
+                width={321}
+                height={88}
+                alt="운세인사이트"
+                className="mx-auto h-[44px] w-auto object-contain"
+              />
               <h2
                 id="auth-modal-title"
                 className="mt-3.5 text-[23px] font-extrabold tracking-[-0.03em] text-slate-900"
