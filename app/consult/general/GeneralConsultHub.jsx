@@ -9,6 +9,7 @@ import { LoginModal } from "@/app/components/layout/login-modal";
 import { loadActiveSajuChart } from "@/app/lib/saju/chart-storage";
 import Consult from "../Consult";
 import CustomerConsultWorkspace from "../CustomerConsultWorkspace";
+import GuestServicePreview from "@/app/components/fortune/GuestServicePreview";
 
 // 부적쇼핑몰(/store) 및 공식 상단 헤더와 100% 동일한 와이드 기준선
 const WIDE_CONTAINER_STYLE = {
@@ -902,7 +903,11 @@ export default function GeneralConsultHub() {
         />
 
         <div style={{ minWidth: 0, flex: 1 }}>
-          {viewMode === "list" ? (
+          {uid === null ? (
+            <main style={{ ...WIDE_CONTAINER_STYLE, paddingTop: "20px", paddingBottom: "84px" }}>
+              <GuestServicePreview serviceKey="consult" nextPath="/consult/general" />
+            </main>
+          ) : viewMode === "list" ? (
         <main>
           {/* 1. 한옥 사주 상담 파노라마 히어로 배너 (좌측 타이틀·설명·2개 버튼 / 우측 한옥 일러스트) */}
           <section className="consult-hanok-hero">

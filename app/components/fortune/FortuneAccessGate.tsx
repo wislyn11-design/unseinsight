@@ -8,6 +8,8 @@ import {
   saveActiveSajuChart,
   type StoredSajuChart,
 } from "@/app/lib/saju/chart-storage";
+import { createClient } from "@/app/lib/supabase/client";
+import GuestServicePreview, { resolveGuestServiceKey } from "./GuestServicePreview";
 
 type FortuneAccessGateProps = Readonly<{
   children: ReactNode;
@@ -18,11 +20,13 @@ const GUARDED_ROUTES = [
   "/fortune/manseryeok",
   "/fortune/saju",
   "/fortune/wealth",
+  "/fortune/career",
   "/fortune/children",
   "/fortune/health",
   "/fortune/love",
   "/fortune/compatibility",
   "/fortune/tojeong",
+  "/fortune/oracle",
 ] as const;
 
 function isGuardedRoute(pathname: string) {
@@ -31,11 +35,24 @@ function isGuardedRoute(pathname: string) {
   );
 }
 
+function isManseryeokRoute(pathname: string) {
+  return pathname === "/fortune/manseryeok" || pathname.startsWith("/fortune/manseryeok/");
+}
+
+function isChartOptionalWhenLoggedIn(pathname: string) {
+  return (
+    isManseryeokRoute(pathname) ||
+    pathname === "/fortune/oracle" ||
+    pathname.startsWith("/fortune/oracle/")
+  );
+}
+
 export default function FortuneAccessGate({ children }: FortuneAccessGateProps) {
-  const pathname = usePathname();
+  const pathname = usePathname() || "";
   const router = useRouter();
+  const [supabase] = useState(() => createClient());
   const guarded = useMemo(() => isGuardedRoute(pathname), [pathname]);
-  const [status, setStatus] = useState<"checking" | "ready" | "auth_required" | "error">(
+  const [status, setStatus] = useState<"checking" | "ready" | "guest_preview" | "error">(
     guarded ? "checking" : "ready",
   );
   const [retryCount, setRetryCount] = useState(0);
@@ -62,22 +79,13 @@ export default function FortuneAccessGate({ children }: FortuneAccessGateProps) 
         if (controller.signal.aborted) return;
 
         if (response.status === 401) {
-          const guestInputRoutes = [
-            "/fortune/today",
-            "/fortune/saju",
-            "/fortune/wealth",
-            "/fortune/children",
-          ];
-          if (
-            guestInputRoutes.some(
-              (route) => pathname === route || pathname.startsWith(`${route}/`),
-            )
-          ) {
-            router.replace(`/saju/input?next=${encodeURIComponent(pathname)}`);
+          // 만세력: 로그아웃 상태에서도 바로 사주 입력창이 나오도록 통과
+          if (isManseryeokRoute(pathname)) {
+            setStatus("ready");
             return;
           }
-          // 오류를 던지지 않고 로그인 안내 팝업 상태로 전환
-          setStatus("auth_required");
+          // 나머지 운세 서비스: 설화 영상으로 튕기지 않고 각 서비스 소개 + '간단 로그인이 필요한 서비스입니다' + 로그인 버튼 표시
+          setStatus("guest_preview");
           return;
         }
 
@@ -91,6 +99,10 @@ export default function FortuneAccessGate({ children }: FortuneAccessGateProps) 
         }
 
         if (data.entry === null) {
+          if (isChartOptionalWhenLoggedIn(pathname)) {
+            setStatus("ready");
+            return;
+          }
           const next = encodeURIComponent(pathname);
           router.replace(`/saju/input?next=${next}`);
           return;
@@ -142,58 +154,25 @@ export default function FortuneAccessGate({ children }: FortuneAccessGateProps) 
     };
 
     window.addEventListener(ACTIVE_SAJU_CLEARED_EVENT, recheckSavedSaju);
-    return () =>
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+        recheckSavedSaju();
+      }
+    });
+
+    return () => {
       window.removeEventListener(ACTIVE_SAJU_CLEARED_EVENT, recheckSavedSaju);
-  }, [guarded, pathname]);
+      subscription.unsubscribe();
+    };
+  }, [guarded, pathname, supabase]);
 
   if (!guarded || (checkedPath === pathname && status === "ready")) return children;
 
-  if (checkedPath === pathname && status === "auth_required") {
-    return (
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="fortune-login-modal-title"
-        className="fixed inset-0 z-50 flex items-center justify-center bg-[#0E1B33]/55 px-5 backdrop-blur-sm"
-      >
-        <div className="w-full max-w-sm rounded-3xl border border-[#dce5f5] bg-white px-7 py-8 text-center shadow-2xl">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EEF4FF] text-[22px]">
-            🔒
-          </div>
-          <h2
-            id="fortune-login-modal-title"
-            className="text-[19px] font-extrabold text-[#172444]"
-          >
-            로그인이 필요합니다
-          </h2>
-          <p className="mt-2.5 text-[15px] leading-relaxed text-[#5B677E]">
-            로그인 후 다시 이용해 주세요.
-          </p>
-          <div className="mt-6 flex flex-col gap-2.5">
-            <button
-              type="button"
-              onClick={() => router.replace("/home")}
-              className="w-full rounded-xl bg-[#2e63df] px-5 py-3.5 text-[15px] font-bold text-white shadow-sm transition active:scale-[0.98]"
-            >
-              메인에서 로그인하기
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (typeof window !== "undefined" && window.history.length > 1) {
-                  router.back();
-                } else {
-                  router.replace("/home");
-                }
-              }}
-              className="w-full rounded-xl border border-[#ccd8ee] bg-white px-5 py-3 text-[14px] font-semibold text-[#475467] transition active:bg-[#F8FAFC]"
-            >
-              이전으로 돌아가기
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+  if (checkedPath === pathname && status === "guest_preview") {
+    const serviceKey = resolveGuestServiceKey(pathname) || "saju";
+    return <GuestServicePreview serviceKey={serviceKey} nextPath={pathname} />;
   }
 
   if (checkedPath === pathname && status === "error") {

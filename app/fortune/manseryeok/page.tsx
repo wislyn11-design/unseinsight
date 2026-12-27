@@ -8,6 +8,10 @@ import SajuTable from "@/app/components/saju/SajuTable";
 import SeunSinsalView from "@/app/components/saju/SeunSinsalView";
 import WolunSinsalView from "@/app/components/saju/WolunSinsalView";
 import SajuBirthForm, { type SajuBirthEntry, type SajuBirthInitialValue } from "@/app/components/saju/SajuBirthForm";
+import { SajuForm } from "@/app/components/saju/InputForm";
+import { ManseryeokResult } from "@/app/components/saju/ManseryeokResult";
+import { LoginModal } from "@/app/components/layout/login-modal";
+import { createClient } from "@/app/lib/supabase/client";
 import {
   clearActiveSajuChart,
   createStoredSajuChart,
@@ -22,7 +26,7 @@ import {
 } from "@/app/lib/saju/chart-storage";
 import { enrichDaeunSinsal } from "@/app/lib/saju/transit-sinsal-adapter";
 
-type PageStatus = "loading" | "ready" | "error";
+type PageStatus = "loading" | "guest" | "ready" | "error";
 
 function normalizeGender(value: string) {
   const normalized = value.trim().toLowerCase();
@@ -81,9 +85,22 @@ export default function ManseryeokPage() {
   const [switchingId, setSwitchingId] = useState("");
   const [editing, setEditing] = useState<SavedSajuSummary | null>(null);
   const [pendingDelete, setPendingDelete] = useState<SavedSajuSummary | null>(null);
+  const [supabase] = useState(() => createClient());
+  const [guestSajuInput, setGuestSajuInput] = useState<Record<string, unknown> | null>(null);
+  const [guestUser, setGuestUser] = useState<unknown>(null);
+  const [guestLoginOpen, setGuestLoginOpen] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const formSectionRef = useRef<HTMLElement | null>(null);
   const chartSectionRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setGuestUser(session?.user ?? null);
+    });
+    return () => subscription.unsubscribe();
+  }, [supabase]);
 
   useEffect(() => {
     let cancelled = false;
@@ -93,6 +110,17 @@ export default function ManseryeokPage() {
       try {
         setStatus("loading");
         setErrorMessage("");
+
+        const {
+          data: { user },
+        } = await supabase.auth.getUser();
+        if (cancelled) return;
+        setGuestUser(user ?? null);
+
+        if (!user) {
+          setStatus("guest");
+          return;
+        }
 
         const [listData, activeChart] = await Promise.all([
           loadSajuChartList(controller.signal),
@@ -132,7 +160,7 @@ export default function ManseryeokPage() {
       cancelled = true;
       controller.abort();
     };
-  }, []);
+  }, [supabase]);
 
   const selfExists = useMemo(() => list.some((item) => item.isPrimary), [list]);
 
@@ -276,6 +304,61 @@ export default function ManseryeokPage() {
           </p>
         </div>
       </section>
+    );
+  }
+
+  if (status === "guest") {
+    return (
+      <div className="min-h-[calc(100vh-74px)] w-full min-w-0 max-w-full bg-white pb-20">
+        {guestSajuInput ? (
+          <ManseryeokResult
+            data={guestSajuInput}
+            currentUser={guestUser as never}
+            nextPath="/home"
+            onReset={() => {
+              setGuestSajuInput(null);
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+            onRequireLogin={() => setGuestLoginOpen(true)}
+          />
+        ) : (
+          <section className="mx-auto w-full max-w-[780px] px-4 pb-16 pt-6 sm:px-6 sm:pt-10">
+            <div className="text-center">
+              <span className="inline-flex items-center rounded-full border border-[#c7dafc] bg-[#edf3ff] px-4 py-1.5 text-[13.5px] font-extrabold text-[#1843ad]">
+                정통 만세력 · 사주팔자 계산
+              </span>
+              <h1 className="mt-4 break-keep text-[26px] font-black tracking-[-0.03em] text-[#10203e] sm:text-[36px]">
+                생년월일과 태어난 시간을 입력해 주세요
+              </h1>
+              <p className="mt-2.5 break-keep text-[15px] leading-relaxed text-[#526584] sm:text-[17.5px]">
+                만세력 원국과 대운·세운·월운을 바로 확인하고, 순서에 따라 무료 사주풀이까지 이어서 보실 수 있습니다.
+              </p>
+            </div>
+
+            <SajuForm
+              onSubmitData={(sajuData: Record<string, unknown>) => {
+                setGuestSajuInput(sajuData);
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
+            />
+
+            <div className="mt-6 text-center">
+              <Link
+                href="/login?next=%2Ffortune%2Fmanseryeok"
+                className="text-[14.5px] font-bold text-[#2158dc] underline underline-offset-4 hover:text-[#1843ad]"
+              >
+                이미 회원이신가요? 로그인하고 저장된 만세력 보기 →
+              </Link>
+            </div>
+          </section>
+        )}
+        {/* @ts-ignore */}
+        <LoginModal
+          open={guestLoginOpen}
+          onClose={() => setGuestLoginOpen(false)}
+          nextPath="/home?login=complete"
+        />
+      </div>
     );
   }
 
