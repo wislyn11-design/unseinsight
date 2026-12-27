@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Sparkles, UserPlus } from "lucide-react";
+import { UserPlus } from "lucide-react";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
   SAJU_LIST_UPDATED_EVENT,

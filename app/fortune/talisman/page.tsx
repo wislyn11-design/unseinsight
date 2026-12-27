@@ -11,7 +11,6 @@ import {
   Download,
   ShieldCheck,
   Smartphone,
-  Sparkles,
 } from "lucide-react";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
@@ -279,7 +278,7 @@ export default function LivingTalismanExperiencePage() {
           <div>
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fdf3df] px-3.5 py-1 text-[13.5px] font-extrabold text-[#8a540d]">
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-current opacity-85" aria-hidden="true" />
                 토정비결 월별 액운 방어 · 살아있는 디지털 부적
               </span>
               <span className="rounded-full bg-[#edf3ff] px-3 py-1 text-[13px] font-bold text-[#1843ad]">

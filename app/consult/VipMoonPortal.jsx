@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Lock, Moon, Send, Sparkles, X } from "lucide-react";
+import { Lock, Moon, Send, X } from "lucide-react";
 import { createClient } from "@/app/lib/supabase/client";
 import { LoginModal } from "@/app/components/layout/login-modal";
 import DraggableMessengerFrame from "./DraggableMessengerFrame";
@@ -592,7 +592,7 @@ export default function VipMoonPortal({
                   disabled={submitting}
                   className="inline-flex h-12 flex-[2] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-[#e5b85c] to-[#f6d98c] text-[16.5px] font-black text-[#111f3c] shadow-lg transition hover:brightness-105 disabled:opacity-60"
                 >
-                  <Sparkles className="h-4 w-4" />
+                  <Moon className="h-4 w-4" aria-hidden="true" />
                   <span>{submitting ? "비밀번호 확인 중..." : "VIP 상담 연결하기"}</span>
                 </button>
               </div>

@@ -9,7 +9,6 @@ import {
   Download,
   ExternalLink,
   Smartphone,
-  Sparkles,
 } from "lucide-react";
 import { SiteHeader } from "@/app/components/layout/site-header";
 import { createClient } from "@/app/lib/supabase/client";
@@ -549,7 +548,7 @@ export default function MyPage() {
                     className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-[15px] font-extrabold text-[#10203e] hover:bg-[#eef4ff]"
                   >
                     <span className="flex items-center gap-1.5">
-                      <Sparkles className="h-4 w-4 text-[#9a6311]" />
+                      <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-[#9a6311]" aria-hidden="true" />
                       디지털 부적
                     </span>
                     {openGroups.talisman ? (
