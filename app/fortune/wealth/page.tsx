@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
   loadActiveSajuChart,
@@ -668,7 +668,7 @@ export default function WealthFortunePage() {
       <section className={styles.followupSection} aria-label="이어서 나눈 질문과 답변">
         <div className={styles.cardHeader} style={{ marginBottom: 0 }}>
           <h2 className={styles.cardTitle}>
-            <Sparkles size={19} color="#0d5445" aria-hidden="true" />
+            <MessageCircle size={19} color="#0d5445" aria-hidden="true" />
             <span>이어서 나눈 재물 질문과 답변</span>
           </h2>
           {followups.length > 0 && (
@@ -738,7 +738,6 @@ export default function WealthFortunePage() {
         <header className={styles.hero}>
           <div className={styles.heroTopRow}>
             <span className={styles.heroBadge}>
-              <Sparkles size={15} aria-hidden="true" />
               <span>운세인사이트 · 평생·타이밍·진단 재물운</span>
             </span>
             {pillarsLabel && <span className={styles.pillarsBadge}>{pillarsLabel}</span>}
@@ -1560,7 +1559,7 @@ export default function WealthFortunePage() {
           <section id="wealth-consult" className={styles.followupSection} aria-label="내 돈 고민 상담">
             <div className={styles.cardHeader} style={{ marginBottom: 0 }}>
               <h2 className={styles.cardTitle}>
-                <Sparkles size={19} color="#0d5445" aria-hidden="true" />
+                <MessageCircle size={19} color="#0d5445" aria-hidden="true" />
                 <span>내 돈 고민 상담</span>
               </h2>
               {followups.length > 0 && (

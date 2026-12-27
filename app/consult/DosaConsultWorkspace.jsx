@@ -18,7 +18,6 @@ import {
   RefreshCw,
   Search,
   Send,
-  Sparkles,
 } from "lucide-react";
 import { SiteHeader } from "@/app/components/layout/site-header";
 import { LoginModal } from "@/app/components/layout/login-modal";
@@ -1310,7 +1309,7 @@ const badge = isDropped
             <section className="min-w-0 rounded-[28px] border border-[#dce6f7] bg-white p-6 shadow-[0_16px_40px_rgba(17,31,60,0.06)] sm:p-8">
               {!selectedRoomId || (!currentRoom && !loadingDetail) ? (
                 <div className="py-20 text-center">
-                  <Sparkles className="mx-auto h-12 w-12 text-[#94a3b8]" />
+                  <MessageCircle className="mx-auto h-12 w-12 text-[#94a3b8]" aria-hidden="true" />
                   <h2 className="mt-4 text-[24px] font-extrabold text-[#111f3c]">
                     왼쪽에서 상담할 고객을 선택해 주세요
                   </h2>
@@ -1375,7 +1374,7 @@ const badge = isDropped
                           href="/admin/operations/talisman?tab=studio"
                           className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-[#d6e0f0] bg-white px-4 text-[16px] font-bold text-[#334155] hover:bg-[#f8fafd]"
                         >
-                          <Sparkles className="h-4 w-4 text-[#8c2d45]" />
+                          <span className="h-2 w-2 rounded-full bg-[#8c2d45]" aria-hidden="true" />
                           맞춤 부적 제안
                         </Link>
                       )}
@@ -1523,7 +1522,7 @@ const badge = isDropped
                       <div>
                         <div className="flex flex-wrap items-center gap-2.5">
                           <h2 className="flex items-center gap-2 text-[22px] font-black text-[#111f3c]">
-                            <Sparkles className="h-5 w-5 text-[#2158dc]" />
+                            <FileText className="h-5 w-5 text-[#2158dc]" aria-hidden="true" />
                             고객 만세력 전체 결과 · 운세 가이드
                           </h2>
                           {sajuModel?.dayMasterLabel && (

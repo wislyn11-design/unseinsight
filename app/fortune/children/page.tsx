@@ -584,7 +584,6 @@ export default function ChildrenFortunePage() {
           <div className={styles.heroTopRow}>
             <div className={styles.heroBadgeGroup}>
               <span className={styles.heroBadge}>
-                <Sparkles size={15} aria-hidden="true" />
                 <span>정통 명리 자녀운</span>
               </span>
               <span className={styles.stageBadge}>

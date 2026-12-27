@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, Sparkles } from "lucide-react";
+import { ChevronDown, MessageCircle } from "lucide-react";
 import FortuneMinimalChatBar from "@/app/components/fortune/FortuneMinimalChatBar";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
@@ -1270,7 +1270,7 @@ export default function Tojeong2027Page() {
                   color: "#132240",
                 }}
               >
-                <Sparkles size={17} color="#2158dc" aria-hidden="true" />
+                <MessageCircle size={17} color="#2158dc" aria-hidden="true" />
                 <span>질문과 맞춤 풀이</span>
               </h3>
               {qaMessages.length > 0 && (
@@ -1350,7 +1350,7 @@ export default function Tojeong2027Page() {
             pinAndFocusChat(selectionTip.sectionKey, selectionTip.sectionLabel, selectionTip.text)
           }
         >
-          <Sparkles size={13} aria-hidden="true" />
+          <MessageCircle size={13} aria-hidden="true" />
           <span>선택한 문장 질문하기</span>
         </button>
       )}

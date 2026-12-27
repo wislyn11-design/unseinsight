@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
   loadActiveSajuChart,
@@ -695,7 +695,6 @@ export default function CareerFortunePage() {
         <header className={styles.hero}>
           <div className={styles.heroTopRow}>
             <span className={styles.heroBadge}>
-              <Sparkles size={14} aria-hidden="true" />
               <span>운세인사이트 · 대화형 커리어 사주</span>
             </span>
             {pillarsLabel && <span className={styles.pillarsBadge}>{pillarsLabel}</span>}
@@ -1177,7 +1176,7 @@ export default function CareerFortunePage() {
             {(followups.length > 0 || followupSending) && (
               <section className={styles.followupSection} aria-label="이어서 나눈 질문과 답변">
                 <h2 className={styles.cardTitle}>
-                  <Sparkles size={18} color="#2158dc" aria-hidden="true" />
+                  <MessageCircle size={18} color="#2158dc" aria-hidden="true" />
                   <span>이어서 나눈 질문과 맞춤 답변</span>
                 </h2>
                 <div className={styles.followupList}>
@@ -1235,7 +1234,7 @@ export default function CareerFortunePage() {
           <section className={styles.followupSection} aria-label="내 일 고민 상담">
             <div className={styles.cardHeader} style={{ marginBottom: 0 }}>
               <h2 className={styles.cardTitle}>
-                <Sparkles size={18} color="#2158dc" aria-hidden="true" />
+                <MessageCircle size={18} color="#2158dc" aria-hidden="true" />
                 <span>내 일 고민 상담</span>
               </h2>
               <button

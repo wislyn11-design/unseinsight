@@ -13,7 +13,6 @@ import {
   Lock,
   MessageCircle,
   Send,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { createClient } from "@/app/lib/supabase/client";
@@ -1148,7 +1147,7 @@ export default function CustomerConsultWorkspace({ activeCounselor = null }) {
             <div className="space-y-7 py-10 text-center">
               <div>
                 <span className="mx-auto grid h-16 w-16 place-items-center rounded-3xl bg-[#edf3ff] text-[#2158dc]">
-                  <Sparkles className="h-8 w-8" />
+                  <MessageCircle className="h-8 w-8" aria-hidden="true" />
                 </span>
                 <h2 className="mt-5 text-[26px] font-black tracking-tight text-[#111f3c]">
                   왼쪽에서 상담할 도사님을 선택해 주세요

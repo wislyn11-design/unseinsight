@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, Lock, Sparkles } from "lucide-react";
+import { ArrowRight, Lock } from "lucide-react";
 
 export type GuestServiceKey =
   | "today"
@@ -475,7 +475,6 @@ export default function GuestServicePreview({
             fontWeight: 800,
           }}
         >
-          <Sparkles size={15} aria-hidden="true" />
           <span>{meta.badge}</span>
         </span>
 
