@@ -392,7 +392,7 @@ function analyzeSingleChartCore(saju, gender) {
       sipseong: `${gSip} / ${jSip}`,
       elements: [EL_HAN[gEl], EL_HAN[jEl]],
       bringsFavorable: matchedFav.length > 0,
-      bringsChildStar,
+      bringsChildStar: matchedChildStar,
     };
   });
 

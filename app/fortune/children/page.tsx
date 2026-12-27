@@ -937,7 +937,7 @@ export default function ChildrenFortunePage() {
 
                     {Array.isArray(directionReport.environments) && directionReport.environments.length > 0 && (
                       <div style={{ marginTop: "18px" }}>
-                        <div style={{ fontSize: "15.5px", fontWeight: 800, color: "#3d5a53", marginBottom: "10px" }}>
+                        <div style={{ fontSize: "15.5px", fontWeight: 800, color: "#66443a", marginBottom: "10px" }}>
                           {directionReport.environmentTitle || "잘 맞는 환경 · 활동 키워드"}
                         </div>
                         <div className={styles.chipRow}>
@@ -1147,7 +1147,7 @@ export default function ChildrenFortunePage() {
                             <div className={styles.yearKeyword}>{y.keyword}</div>
                             <p className={styles.yearSummary}>{y.summary}</p>
                             {y.focusTip && (
-                              <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#0d4f41", marginTop: "auto" }}>
+                              <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#a3422b", marginTop: "auto" }}>
                                 → {y.focusTip}
                               </div>
                             )}
@@ -1399,8 +1399,8 @@ export default function ChildrenFortunePage() {
                     <div key={idx} className={styles.aiAnswerBubble}>
                       {msg.text}
                       {msg.reason && (
-                        <details style={{ marginTop: "12px", paddingTop: "10px", borderTop: "1px dashed #d8e7e1", fontSize: "14.5px", color: "#3f5c55" }}>
-                          <summary style={{ cursor: "pointer", fontWeight: 700, color: "#0d5445" }}>
+                        <details style={{ marginTop: "12px", paddingTop: "10px", borderTop: "1px dashed #edd7cb", fontSize: "14.5px", color: "#66443a" }}>
+                          <summary style={{ cursor: "pointer", fontWeight: 700, color: "#9a3e28" }}>
                             이렇게 풀이했어요 (명리 근거)
                           </summary>
                           <p style={{ margin: "6px 0 0", lineHeight: 1.65 }}>{msg.reason}</p>
@@ -1488,7 +1488,7 @@ export default function ChildrenFortunePage() {
           onSubmit={(text) => void sendFollowup(text)}
           sending={followupSending}
           minLength={2}
-          accent="emerald"
+          accent="coral"
           placeholder={`${displayName}의 자녀운이나 고민을 편하게 물어보세요`}
           pinnedLabel={pinnedSection ?? undefined}
           onClearPin={pinnedSection ? () => setPinnedSection(null) : undefined}

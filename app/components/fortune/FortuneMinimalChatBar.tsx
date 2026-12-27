@@ -19,7 +19,7 @@ export type FortuneMinimalChatBarProps = {
   sending?: boolean;
   minLength?: number;
   maxLength?: number;
-  accent?: "blue" | "navy" | "emerald";
+  accent?: "blue" | "navy" | "emerald" | "coral";
   pinnedLabel?: string;
   quotedText?: string;
   onClearPin?: () => void;
@@ -101,7 +101,9 @@ export default function FortuneMinimalChatBar({
       ? "#0f1e3d"
       : accent === "emerald"
         ? "#0a3d33"
-        : "#2158dc";
+        : accent === "coral"
+          ? "#9a3e28"
+          : "#2158dc";
 
   const buttonBg = !canSend ? "#cbd5e1" : accentBg;
 
@@ -110,14 +112,18 @@ export default function FortuneMinimalChatBar({
       ? "#1e3a70"
       : accent === "emerald"
         ? "#0f5244"
-        : "#2158dc";
+        : accent === "coral"
+          ? "#b84d33"
+          : "#2158dc";
 
   const focusRing =
     accent === "navy"
       ? "rgba(15, 30, 61, 0.12)"
       : accent === "emerald"
         ? "rgba(10, 61, 51, 0.13)"
-        : "rgba(33, 88, 220, 0.1)";
+        : accent === "coral"
+          ? "rgba(154, 62, 40, 0.14)"
+          : "rgba(33, 88, 220, 0.1)";
 
   return (
     <div
