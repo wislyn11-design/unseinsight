@@ -153,9 +153,10 @@ const MENUS: MenuItem[] = [
 ];
 
 const CHILDREN_SUBMENUS = [
-  { label: "자녀사주", hash: "children-saju" },
-  { label: "출산 계획", hash: "children-birth", disabled: true },
-  { label: "아기 이름 짓기", hash: "children-naming", disabled: true },
+  { label: "자녀 인연 · 타고난 기질", hash: "children-nature" },
+  { label: "성장 · 삶의 방향", hash: "children-direction" },
+  { label: "앞으로의 운 · 타이밍", hash: "children-timing" },
+  { label: "부모 관계 · 소통 상담", hash: "children-relation" },
 ] as const;
 
 const WEALTH_SUBMENUS = [
@@ -504,6 +505,7 @@ function SidebarBody({
   const [activeTodayHash, setActiveTodayHash] = useState("today-fortune");
   const [activeCareerHash, setActiveCareerHash] = useState("career-lifetime");
   const [activeWealthHash, setActiveWealthHash] = useState("wealth-lifetime");
+  const [activeChildrenHash, setActiveChildrenHash] = useState("children-nature");
   const [activeSajuHash, setActiveSajuHash] = useState("#saju-life-map");
   const [openSajuGroups, setOpenSajuGroups] = useState<Set<number>>(() => new Set());
 
@@ -691,6 +693,31 @@ function SidebarBody({
       window.removeEventListener("wealth:active-section", onWealthSection);
     };
   }, [wealthActive]);
+
+  useEffect(() => {
+    if (!childrenActive) return;
+    const syncChildrenHash = () => {
+      const hash = window.location.hash.replace("#", "");
+      setActiveChildrenHash(
+        CHILDREN_SUBMENUS.some((item) => item.hash === hash) ? hash : "children-nature",
+      );
+    };
+    const onChildrenSection = (event: Event) => {
+      const hash = (event as CustomEvent<{ hash?: string }>).detail?.hash || "";
+      if (CHILDREN_SUBMENUS.some((item) => item.hash === hash)) {
+        setActiveChildrenHash(hash);
+      }
+    };
+    syncChildrenHash();
+    window.addEventListener("hashchange", syncChildrenHash);
+    window.addEventListener("popstate", syncChildrenHash);
+    window.addEventListener("children:active-section", onChildrenSection);
+    return () => {
+      window.removeEventListener("hashchange", syncChildrenHash);
+      window.removeEventListener("popstate", syncChildrenHash);
+      window.removeEventListener("children:active-section", onChildrenSection);
+    };
+  }, [childrenActive]);
 
   return (
     <div
@@ -1321,7 +1348,7 @@ function SidebarBody({
               return (
                 <Link
                   key={menu.href}
-                  href="/fortune/children#children-saju"
+                  href="/fortune/children"
                   onClick={onNavigate}
                   title={menu.label}
                   aria-label={menu.label}
@@ -1338,26 +1365,20 @@ function SidebarBody({
               <div key={menu.href} style={childrenExpanded ? EXPANDED_CARD_STYLE : undefined}>
                 <div style={{ display: "flex", alignItems: "center" }}>
                   <Link
-                    href="/fortune/children#children-saju"
+                    href="/fortune/children"
                     onClick={(event) => {
-                      if (
-                        event.button !== 0 ||
-                        event.metaKey ||
-                        event.ctrlKey ||
-                        event.shiftKey ||
-                        event.altKey
-                      ) {
-                        return;
-                      }
+                      if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                       setChildrenExpanded(true);
+                      setActiveChildrenHash("children-nature");
                       if (childrenActive) {
                         event.preventDefault();
-                        window.history.replaceState(
-                          { ...window.history.state, unseChildrenPath: window.location.pathname },
-                          "",
-                          "/fortune/children#children-saju",
+                        window.history.replaceState(null, "", "/fortune/children#children-nature");
+                        window.dispatchEvent(new Event("hashchange"));
+                        window.dispatchEvent(
+                          new CustomEvent("children:select-section", {
+                            detail: { hash: "children-nature" },
+                          }),
                         );
-                        window.dispatchEvent(new Event("children:show-overview"));
                         window.scrollTo({ top: 0, behavior: "smooth" });
                       }
                       onNavigate?.();
@@ -1393,53 +1414,40 @@ function SidebarBody({
 
                 {childrenExpanded && (
                   <div style={SUB_LIST_STYLE}>
-                    {CHILDREN_SUBMENUS.filter((item) => isFortuneSectionVisible(item.hash)).map((item) =>
-                      "disabled" in item && item.disabled ? (
-                        <button key={item.hash} type="button" disabled style={SUB_DISABLED_STYLE}>
-                          <span style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                            <span style={dotStyle(false, "muted")} aria-hidden="true" />
-                            <span>{item.label}</span>
-                          </span>
-                          <span
-                            style={{
-                              borderRadius: "9999px",
-                              backgroundColor: "#edf1f7",
-                              padding: "4px 11px",
-                              fontSize: "15px",
-                              fontWeight: 700,
-                              color: "#8a97ac",
-                            }}
-                          >
-                            준비중
-                          </span>
-                        </button>
-                      ) : (
+                    {CHILDREN_SUBMENUS.map((item) => {
+                      const selected = childrenActive && activeChildrenHash === item.hash;
+                      return (
                         <Link
                           key={item.hash}
                           href={`/fortune/children#${item.hash}`}
                           onClick={(event) => {
+                            if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                            setActiveChildrenHash(item.hash);
                             if (childrenActive) {
                               event.preventDefault();
                               window.history.replaceState(
-                                { ...window.history.state, unseChildrenPath: window.location.pathname },
+                                window.history.state,
                                 "",
                                 `/fortune/children#${item.hash}`,
                               );
-                              window.dispatchEvent(new Event("children:show-overview"));
-                              document
-                                .getElementById(item.hash)
-                                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                              window.dispatchEvent(new Event("hashchange"));
+                              window.dispatchEvent(
+                                new CustomEvent("children:select-section", {
+                                  detail: { hash: item.hash },
+                                }),
+                              );
+                              window.scrollTo({ top: 0, behavior: "smooth" });
                             }
                             onNavigate?.();
                           }}
                           className="unse-sb-sub"
-                          style={subPillStyle(childrenActive)}
+                          style={subPillStyle(selected)}
                         >
-                          <span style={dotStyle(childrenActive)} aria-hidden="true" />
+                          <span style={dotStyle(selected)} aria-hidden="true" />
                           <span>{item.label}</span>
                         </Link>
-                      ),
-                    )}
+                      );
+                    })}
                   </div>
                 )}
               </div>

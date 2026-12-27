@@ -16,7 +16,6 @@ import {
 const HIDDEN_PREFIXES = [
   "/fortune/manseryeok",
   "/fortune/compatibility",
-  "/fortune/children",
   "/fortune/consultation",
   "/fortune/wish-box",
   "/fortune/wallet",
@@ -133,10 +132,22 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
           </div>
         </div>
 
-        <Link href="/fortune/manseryeok" className="unse-saju-manage-btn">
-          <span className="hidden md:inline">+ 사주 추가 · 관리</span>
-          <span className="md:hidden">+ 추가</span>
-        </Link>
+        {pathname.startsWith("/fortune/children") ? (
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event("children:open-add-modal"))}
+            className="unse-saju-manage-btn"
+            style={{ cursor: "pointer" }}
+          >
+            <span className="hidden md:inline">+ 자녀사주 추가</span>
+            <span className="md:hidden">+ 자녀 추가</span>
+          </button>
+        ) : (
+          <Link href="/fortune/manseryeok" className="unse-saju-manage-btn">
+            <span className="hidden md:inline">+ 사주 추가 · 관리</span>
+            <span className="md:hidden">+ 추가</span>
+          </Link>
+        )}
       </div>
       {error && (
         <p role="alert" className="unse-saju-switcher-error">
