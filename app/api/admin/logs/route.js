@@ -721,12 +721,27 @@ export async function GET(request) {
           shortHitCount: u.shortHitCount,
         });
 
+        const lowerIpSet = new Set(ipAddresses.map((addr) => String(addr).toLowerCase()));
+        const lowerEmail = String(u.userEmail || "").toLowerCase();
+        const lowerUid = String(u.userId || "").toLowerCase();
+        const lowerName = u.userName && u.userName !== "비회원" ? String(u.userName).toLowerCase() : "";
+
+        const matchedBlockIds = activeBlocks
+          .filter((b) => {
+            const val = String(b.target_value || "").trim().toLowerCase();
+            if (!val) return false;
+            if (b.target_type === "ip" && lowerIpSet.has(val)) return true;
+            if (b.target_type === "email" && lowerEmail && val === lowerEmail) return true;
+            if (b.target_type === "user_id" && lowerUid && val === lowerUid) return true;
+            if (b.target_type === "name" && lowerName && val === lowerName) return true;
+            return false;
+          })
+          .map((b) => b.id);
+
         const ipBlocked = ipAddresses.some((addr) => blockedIpSet.has(String(addr).toLowerCase()));
-        const emailBlocked = Boolean(u.userEmail && blockedEmailSet.has(u.userEmail.toLowerCase()));
-        const userIdBlocked = Boolean(u.userId && blockedUserIdSet.has(String(u.userId).toLowerCase()));
-        const nameBlocked = Boolean(
-          u.userName && u.userName !== "비회원" && blockedNameSet.has(u.userName.toLowerCase()),
-        );
+        const emailBlocked = Boolean(lowerEmail && blockedEmailSet.has(lowerEmail));
+        const userIdBlocked = Boolean(lowerUid && blockedUserIdSet.has(lowerUid));
+        const nameBlocked = Boolean(lowerName && blockedNameSet.has(lowerName));
 
         return {
           userKey: u.userKey,
@@ -754,7 +769,8 @@ export async function GET(request) {
           identity,
           risk,
           blockStatus: {
-            isBlocked: ipBlocked || emailBlocked || userIdBlocked || nameBlocked,
+            isBlocked: matchedBlockIds.length > 0,
+            matchedBlockIds,
             ipBlocked,
             emailBlocked,
             userIdBlocked,
@@ -830,7 +846,9 @@ export async function GET(request) {
         shortHitCount: item.shortHitCount,
       });
 
-      const isBlocked = blockedIpSet.has(String(ipStr || "").toLowerCase());
+      const isBlocked =
+        blockedIpSet.has(String(ipStr || "").toLowerCase()) ||
+        userEmails.some((e) => blockedEmailSet.has(String(e || "").toLowerCase()));
 
       return {
         ip: ipStr,
@@ -859,8 +877,9 @@ export async function GET(request) {
       .sort((a, b) => b.risk.score - a.risk.score || b.warnCount - a.warnCount || b.count - a.count)
       .slice(0, 15);
 
+    // 이미 차단 완료되어 차단 리스트로 이동한 IP는 이상감지 목록에서 자동 제외
     const rawSuspiciousIps = evaluatedIps
-      .filter((item) => item.risk.level === "danger" || item.risk.level === "watch")
+      .filter((item) => !item.isBlocked && (item.risk.level === "danger" || item.risk.level === "watch"))
       .sort((a, b) => b.risk.score - a.risk.score || b.count - a.count)
       .slice(0, 100);
 

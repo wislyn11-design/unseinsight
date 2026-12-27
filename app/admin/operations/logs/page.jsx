@@ -165,19 +165,20 @@ export default function AdminServiceLogsPage() {
 
   const [blockBusyKey, setBlockBusyKey] = useState("");
   const [blockNotice, setBlockNotice] = useState("");
-  const [manualBlockType, setManualBlockType] = useState("ip");
-  const [manualBlockValue, setManualBlockValue] = useState("");
-  const [manualBlockReason, setManualBlockReason] = useState("");
-  const [manualAllowType, setManualAllowType] = useState("email");
-  const [manualAllowValue, setManualAllowValue] = useState("");
-  const [manualAllowReason, setManualAllowReason] = useState("");
+  // 2번 이상감지 리스트 행별 체크 상태: { [ip]: "block" | "allow" }
+  const [anomalyDecisions, setAnomalyDecisions] = useState({});
+  // 3번 차단 리스트 탭("blocks" | "allows"), 검색어, 일괄 복원 선택 ID
+  const [blockListTab, setBlockListTab] = useState("blocks");
+  const [blockListSearch, setBlockListSearch] = useState("");
+  const [selectedRestoreIds, setSelectedRestoreIds] = useState({});
   const [ipInfoMap, setIpInfoMap] = useState({});
   const [ipLookupBusy, setIpLookupBusy] = useState("");
 
-  // 1번 순 방문자 + 2번 이상 IP 감지·차단 포함 7개 섹션 모두 접기/펼치기 가능
+  // 1번 순 방문자 · 2번 이상 IP 감지 · 3번 차단 리스트 포함 8개 섹션 모두 접기/펼치기 가능
   const [openSections, setOpenSections] = useState({
     visitors: false,
     anomaly: false,
+    blockList: false,
     live: false,
     services: false,
     transitions: false,
@@ -193,6 +194,7 @@ export default function AdminServiceLogsPage() {
     setOpenSections({
       visitors: nextOpen,
       anomaly: nextOpen,
+      blockList: nextOpen,
       live: nextOpen,
       services: nextOpen,
       transitions: nextOpen,
@@ -319,6 +321,7 @@ export default function AdminServiceLogsPage() {
     }
   };
 
+  // 6번 보안 감사 테이블 등에서 단일 IP 토글용
   const handleToggleBlock = async ({
     currentlyBlocked,
     targetType,
@@ -331,20 +334,14 @@ export default function AdminServiceLogsPage() {
     const typeText = blockTargetTypeLabel(targetType);
 
     if (currentlyBlocked) {
-      if (!window.confirm(`${typeText} [${cleanVal}]의 차단을 해제하시겠습니까?`)) return;
-    } else {
-      if (
-        !window.confirm(
-          `${typeText} [${cleanVal}]을(를) 즉시 차단하시겠습니까?
-차단하면 해당 대상은 운세인사이트 페이지 및 API 이용이 즉시 제한됩니다.`,
-        )
-      ) {
-        return;
-      }
+      if (!window.confirm(`${typeText} [${cleanVal}]을(를) 차단 해제(복원)하시겠습니까?`)) return;
+    } else if (
+      !window.confirm(`${typeText} [${cleanVal}]을(를) 차단 리스트로 이동하시겠습니까?`)
+    ) {
+      return;
     }
 
-    const busyKey = `${targetType}:${cleanVal}`;
-    setBlockBusyKey(busyKey);
+    setBlockBusyKey(`${targetType}:${cleanVal}`);
     setBlockNotice("");
     setError("");
     try {
@@ -352,27 +349,112 @@ export default function AdminServiceLogsPage() {
         const qs = new URLSearchParams({ targetType, targetValue: cleanVal });
         const res = await fetch(`/api/admin/blocks?${qs.toString()}`, { method: "DELETE" });
         const json = await res.json().catch(() => null);
-        if (!res.ok || !json?.success) {
-          throw new Error(json?.error || "차단 해제에 실패했습니다.");
-        }
-        setBlockNotice(`차단 해제 완료: ${typeText} [${cleanVal}]`);
+        if (!res.ok || !json?.success) throw new Error(json?.error || "복원에 실패했습니다.");
+        setBlockNotice(`복원 완료: ${typeText} [${cleanVal}]`);
       } else {
         const res = await fetch("/api/admin/blocks", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
+            actionType: "block",
             targetType,
             targetValue: cleanVal,
             displayLabel: displayLabel || cleanVal,
-            reason: reason || "관리자 리스트에서 이상 접속 차단",
+            reason: reason || "관리자 차단",
           }),
         });
         const json = await res.json().catch(() => null);
-        if (!res.ok || !json?.success) {
-          throw new Error(json?.error || "차단 등록에 실패했습니다.");
-        }
-        setBlockNotice(`차단 완료: ${typeText} [${cleanVal}]의 접근을 즉시 제한했습니다.`);
+        if (!res.ok || !json?.success) throw new Error(json?.error || "차단에 실패했습니다.");
+        setBlockNotice(`차단 완료: [${cleanVal}]이(가) 3번 차단 리스트로 이동했습니다.`);
       }
+      await loadLogs();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "처리 중 오류가 발생했습니다.");
+    } finally {
+      setBlockBusyKey("");
+    }
+  };
+
+  // 1번 순 방문자 리스트: 단일 [차단] 체크박스 클릭 시 회원(이메일+IP) 또는 비회원(IP) 한 번에 차단/복원
+  const handleVisitorUnifiedBlockToggle = async (v) => {
+    if (blockBusyKey) return;
+    const isBlocked = Boolean(v.blockStatus?.isBlocked);
+    const matchedIds = Array.isArray(v.blockStatus?.matchedBlockIds) ? v.blockStatus.matchedBlockIds : [];
+    const primaryIp = v.lastIp && v.lastIp !== "unknown" ? v.lastIp : "";
+    const email = v.isMember && v.userEmail ? v.userEmail : "";
+    const displayTarget = email ? `${v.userName} (${email})` : primaryIp || v.userName;
+    const labelStr = email
+      ? `${v.userName} | ${email}${primaryIp ? ` | ${primaryIp}` : ""}`
+      : `${v.identity?.label || "비회원"} | ${primaryIp}`;
+    const reason = v.risk?.reasons?.[0] || "순 방문자 리스트에서 차단";
+
+    if (isBlocked) {
+      if (!window.confirm(`[${displayTarget}]의 차단을 해제하고 복원하시겠습니까?`)) return;
+      setBlockBusyKey(`vis:${v.userKey}`);
+      setBlockNotice("");
+      setError("");
+      try {
+        const url =
+          matchedIds.length > 0
+            ? `/api/admin/blocks?ids=${encodeURIComponent(matchedIds.join(","))}`
+            : `/api/admin/blocks?${new URLSearchParams({
+                targetType: email ? "email" : "ip",
+                targetValue: email || primaryIp,
+              }).toString()}`;
+        const res = await fetch(url, { method: "DELETE" });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || !json?.success) throw new Error(json?.error || "복원에 실패했습니다.");
+        setBlockNotice(`복원 완료: [${displayTarget}]의 차단이 해제되었습니다.`);
+        await loadLogs();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "복원 처리 중 오류가 발생했습니다.");
+      } finally {
+        setBlockBusyKey("");
+      }
+      return;
+    }
+
+    const items = [];
+    if (email) {
+      items.push({
+        actionType: "block",
+        targetType: "email",
+        targetValue: email,
+        displayLabel: labelStr,
+        reason,
+      });
+    }
+    if (primaryIp) {
+      items.push({
+        actionType: "block",
+        targetType: "ip",
+        targetValue: primaryIp,
+        displayLabel: labelStr,
+        reason,
+      });
+    }
+    if (items.length === 0) return;
+
+    if (
+      !window.confirm(
+        `[${displayTarget}]을(를) 차단하시겠습니까?\n차단하면 즉시 접근이 제한되고 3번 차단 리스트로 이동합니다.`,
+      )
+    ) {
+      return;
+    }
+
+    setBlockBusyKey(`vis:${v.userKey}`);
+    setBlockNotice("");
+    setError("");
+    try {
+      const res = await fetch("/api/admin/blocks", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ items }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) throw new Error(json?.error || "차단 등록에 실패했습니다.");
+      setBlockNotice(`차단 완료: [${displayTarget}]이(가) 3번 차단 리스트에 등록되었습니다.`);
       await loadLogs();
     } catch (err) {
       setError(err instanceof Error ? err.message : "차단 처리 중 오류가 발생했습니다.");
@@ -381,170 +463,139 @@ export default function AdminServiceLogsPage() {
     }
   };
 
-  const handleManualBlockSubmit = async (e) => {
-    e.preventDefault();
-    const val = manualBlockValue.trim();
-    if (!val || blockBusyKey) return;
-    setBlockBusyKey("manual-add");
-    setBlockNotice("");
-    setError("");
-    try {
-      const res = await fetch("/api/admin/blocks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          targetType: manualBlockType,
-          targetValue: val,
-          displayLabel: val,
-          reason: manualBlockReason.trim() || "관리자 수동 차단",
-        }),
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.success) {
-        throw new Error(json?.error || "차단 등록에 실패했습니다.");
-      }
-      setBlockNotice(
-        `차단 등록 완료: ${blockTargetTypeLabel(manualBlockType)} [${val}]의 접근을 즉시 제한했습니다.`,
-      );
-      setManualBlockValue("");
-      setManualBlockReason("");
-      await loadLogs();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "수동 차단 등록 중 오류가 발생했습니다.");
-    } finally {
-      setBlockBusyKey("");
-    }
+  // 2번 이상 IP 감지: 행별 [차단]/[정상] 체크박스 선택
+  const toggleAnomalyDecision = (ip, choice) => {
+    setAnomalyDecisions((prev) => {
+      const next = { ...prev };
+      if (next[ip] === choice) delete next[ip];
+      else next[ip] = choice;
+      return next;
+    });
   };
 
-  const handleDeleteBlockById = async (block) => {
-    if (blockBusyKey) return;
-    if (
-      !window.confirm(
-        `${blockTargetTypeLabel(block.target_type)} [${block.target_value}]의 차단을 해제하시겠습니까?`,
-      )
-    ) {
-      return;
-    }
-    setBlockBusyKey(`del-${block.id}`);
-    setBlockNotice("");
-    setError("");
-    try {
-      const res = await fetch(`/api/admin/blocks?id=${encodeURIComponent(block.id)}`, {
-        method: "DELETE",
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.success) {
-        throw new Error(json?.error || "차단 해제에 실패했습니다.");
-      }
-      setBlockNotice(`차단 해제 완료: ${block.target_value}`);
-      await loadLogs();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "차단 해제 중 오류가 발생했습니다.");
-    } finally {
-      setBlockBusyKey("");
-    }
-  };
-
-  const handleDismissAnomaly = async ({ targetType, targetValue, displayLabel, reason }) => {
-    const cleanVal = String(targetValue || "").trim();
-    if (!cleanVal || blockBusyKey) return;
-    const typeText = blockTargetTypeLabel(targetType);
-    if (
-      !window.confirm(
-        `${typeText} [${cleanVal}]을(를) 문제없는 정상 대상으로 해제하시겠습니까?
-해제하면 앞으로 이상 IP 감지 목록에 표시되지 않습니다.`,
-      )
-    ) {
+  // 2번 이상 IP 감지: 1건 또는 여러 건 일괄 [확인] 실행
+  const executeAnomalyDecisions = async (targetItemsWithChoice) => {
+    if (!Array.isArray(targetItemsWithChoice) || targetItemsWithChoice.length === 0 || blockBusyKey) {
       return;
     }
 
-    setBlockBusyKey(`allow:${targetType}:${cleanVal}`);
-    setBlockNotice("");
-    setError("");
-    try {
-      const res = await fetch("/api/admin/blocks", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+    const payloadItems = [];
+    const processedIps = [];
+    let blockItemCount = 0;
+    let allowItemCount = 0;
+
+    for (const { item, choice } of targetItemsWithChoice) {
+      if (choice !== "block" && choice !== "allow") continue;
+      processedIps.push(item.ip);
+      const primaryEmail = item.userEmails?.[0] || "";
+      const primaryName = item.userNames?.[0] || "";
+      const reasonText =
+        choice === "allow"
+          ? "관리자 정상 확인"
+          : item.risk?.reasons?.[0] || "이상 IP 감지 차단";
+      const labelStr = primaryEmail
+        ? `${primaryName || primaryEmail} | ${primaryEmail} | ${item.ip}`
+        : `${item.identity?.label || "의심 IP"} | ${item.ip}`;
+
+      if (choice === "block") {
+        blockItemCount += 1;
+        if (primaryEmail) {
+          payloadItems.push({
+            actionType: "block",
+            targetType: "email",
+            targetValue: primaryEmail,
+            displayLabel: labelStr,
+            reason: reasonText,
+          });
+        }
+        payloadItems.push({
+          actionType: "block",
+          targetType: "ip",
+          targetValue: item.ip,
+          displayLabel: labelStr,
+          reason: reasonText,
+        });
+      } else {
+        allowItemCount += 1;
+        payloadItems.push({
           actionType: "allow",
-          targetType,
-          targetValue: cleanVal,
-          displayLabel: displayLabel || cleanVal,
-          reason: reason || "관리자 정상 확인 (이상감지 해제)",
-        }),
-      });
-      const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.success) {
-        throw new Error(json?.error || "이상감지 해제 처리에 실패했습니다.");
+          targetType: primaryEmail ? "email" : "ip",
+          targetValue: primaryEmail || item.ip,
+          displayLabel: labelStr,
+          reason: reasonText,
+        });
       }
-      setBlockNotice(`이상감지 해제 완료: ${typeText} [${cleanVal}]을(를) 정상 허용 목록에 등록했습니다.`);
-      await loadLogs();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "이상감지 해제 중 오류가 발생했습니다.");
-    } finally {
-      setBlockBusyKey("");
     }
-  };
 
-  const handleManualAllowSubmit = async (e) => {
-    e.preventDefault();
-    const val = manualAllowValue.trim();
-    if (!val || blockBusyKey) return;
-    setBlockBusyKey("manual-allow");
+    if (payloadItems.length === 0) return;
+
+    setBlockBusyKey(`anomaly-confirm:${processedIps.length}`);
     setBlockNotice("");
     setError("");
     try {
       const res = await fetch("/api/admin/blocks", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          actionType: "allow",
-          targetType: manualAllowType,
-          targetValue: val,
-          displayLabel: val,
-          reason: manualAllowReason.trim() || "관리자 수동 정상 허용",
-        }),
+        body: JSON.stringify({ items: payloadItems }),
       });
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.success) {
-        throw new Error(json?.error || "정상 허용 등록에 실패했습니다.");
+        throw new Error(json?.error || "이상 IP 처리에 실패했습니다.");
       }
-      setBlockNotice(`정상 허용 등록 완료: ${blockTargetTypeLabel(manualAllowType)} [${val}]`);
-      setManualAllowValue("");
-      setManualAllowReason("");
+
+      setAnomalyDecisions((prev) => {
+        const next = { ...prev };
+        for (const ip of processedIps) delete next[ip];
+        return next;
+      });
+
+      const msgs = [];
+      if (blockItemCount > 0) msgs.push(`차단 ${blockItemCount}건 → 3번 차단 리스트로 이동`);
+      if (allowItemCount > 0) msgs.push(`정상 ${allowItemCount}건 → 이상감지에서 제외`);
+      setBlockNotice(`처리 완료: ${msgs.join(" · ")}`);
       await loadLogs();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "정상 허용 등록 중 오류가 발생했습니다.");
+      setError(err instanceof Error ? err.message : "이상 IP 확인 처리 중 오류가 발생했습니다.");
     } finally {
       setBlockBusyKey("");
     }
   };
 
-  const handleDeleteAllowById = async (allowRow) => {
-    if (blockBusyKey) return;
-    if (
-      !window.confirm(
-        `${blockTargetTypeLabel(allowRow.target_type)} [${allowRow.target_value}]의 정상 허용을 취소하고 다시 이상감지 대상에 포함하시겠습니까?`,
-      )
-    ) {
-      return;
-    }
-    setBlockBusyKey(`del-allow-${allowRow.id}`);
+  // 3번 차단 리스트: 단건 또는 선택 일괄 [복원] 실행
+  const handleRestoreRecords = async (ids, labelText, mode = "block") => {
+    const cleanIds = Array.from(new Set((ids || []).filter((n) => Number(n) > 0)));
+    if (cleanIds.length === 0 || blockBusyKey) return;
+    const confirmText =
+      mode === "allow"
+        ? `${labelText}을(를) 정상 목록에서 빼고 다시 감시 대상으로 복원하시겠습니까?`
+        : `${labelText}의 차단을 해제(복원)하시겠습니까?`;
+    if (!window.confirm(confirmText)) return;
+
+    setBlockBusyKey(`restore:${cleanIds.join(",")}`);
     setBlockNotice("");
     setError("");
     try {
       const res = await fetch(
-        `/api/admin/blocks?id=${encodeURIComponent(allowRow.id)}&mode=allow`,
+        `/api/admin/blocks?ids=${encodeURIComponent(cleanIds.join(","))}&mode=${encodeURIComponent(mode)}`,
         { method: "DELETE" },
       );
       const json = await res.json().catch(() => null);
-      if (!res.ok || !json?.success) {
-        throw new Error(json?.error || "정상 허용 취소에 실패했습니다.");
-      }
-      setBlockNotice(`정상 허용 취소 완료: ${allowRow.target_value} (다시 감시 대상에 포함됨)`);
+      if (!res.ok || !json?.success) throw new Error(json?.error || "복원 처리에 실패했습니다.");
+
+      setSelectedRestoreIds((prev) => {
+        const next = { ...prev };
+        for (const id of cleanIds) delete next[id];
+        return next;
+      });
+
+      setBlockNotice(
+        mode === "allow"
+          ? `재감시 복원 완료: ${labelText}`
+          : `차단 복원 완료: ${labelText} (다시 정상 접속 가능)`,
+      );
       await loadLogs();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "정상 허용 취소 중 오류가 발생했습니다.");
+      setError(err instanceof Error ? err.message : "복원 처리 중 오류가 발생했습니다.");
     } finally {
       setBlockBusyKey("");
     }
@@ -611,6 +662,66 @@ export default function AdminServiceLogsPage() {
   const watchIpCount = suspiciousIps.filter((i) => i.risk?.level === "watch").length;
   const activeBlocksList = data?.accessBlocks || [];
   const activeAllowsList = data?.accessAllows || [];
+
+  // 같은 방문자(이메일+IP 동시 차단)는 3번 차단 리스트에서 1줄로 깔끔하게 묶어 복원 버튼 1번으로 함께 복원
+  const groupedBlockList = (() => {
+    const map = new Map();
+    for (const b of activeBlocksList) {
+      const key =
+        b.display_label && String(b.display_label).includes("|")
+          ? `lbl:${b.display_label}`
+          : `row:${b.id}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          groupKey: key,
+          ids: [],
+          emails: [],
+          ips: [],
+          names: [],
+          displayLabel: b.display_label || b.target_value,
+          reason: b.reason || "관리자 차단",
+          updatedAt: b.updated_at || b.created_at,
+        });
+      }
+      const g = map.get(key);
+      g.ids.push(b.id);
+      if (b.target_type === "email" && !g.emails.includes(b.target_value)) g.emails.push(b.target_value);
+      else if (b.target_type === "ip" && !g.ips.includes(b.target_value)) g.ips.push(b.target_value);
+      else if (b.target_type === "name" && !g.names.includes(b.target_value)) g.names.push(b.target_value);
+      else if (!g.names.includes(b.target_value)) g.names.push(b.target_value);
+      if ((b.updated_at || b.created_at) > g.updatedAt) g.updatedAt = b.updated_at || b.created_at;
+    }
+    return Array.from(map.values());
+  })();
+
+  const lowerBlockQ = blockListSearch.trim().toLowerCase();
+  const filteredBlockGroups = groupedBlockList.filter((g) => {
+    if (!lowerBlockQ) return true;
+    return (
+      g.displayLabel.toLowerCase().includes(lowerBlockQ) ||
+      g.emails.join(" ").toLowerCase().includes(lowerBlockQ) ||
+      g.ips.join(" ").toLowerCase().includes(lowerBlockQ) ||
+      g.names.join(" ").toLowerCase().includes(lowerBlockQ) ||
+      g.reason.toLowerCase().includes(lowerBlockQ)
+    );
+  });
+
+  const filteredAllowRows = activeAllowsList.filter((a) => {
+    if (!lowerBlockQ) return true;
+    return (
+      String(a.target_value || "").toLowerCase().includes(lowerBlockQ) ||
+      String(a.display_label || "").toLowerCase().includes(lowerBlockQ) ||
+      String(a.reason || "").toLowerCase().includes(lowerBlockQ)
+    );
+  });
+
+  const selectedAnomalyEntries = suspiciousIps
+    .filter((item) => anomalyDecisions[item.ip] === "block" || anomalyDecisions[item.ip] === "allow")
+    .map((item) => ({ item, choice: anomalyDecisions[item.ip] }));
+
+  const selectedBlockRestoreIds = filteredBlockGroups
+    .filter((g) => g.ids.every((id) => selectedRestoreIds[id]))
+    .flatMap((g) => g.ids);
   const suspiciousVisitors = allVisitors.filter(
     (v) => v.risk?.level === "danger" || v.risk?.level === "watch",
   );
@@ -1156,8 +1267,8 @@ export default function AdminServiceLogsPage() {
               </div>
               <div style={{ marginTop: "7px", fontSize: "15.5px", color: "#344054", fontWeight: 600 }}>
                 {suspiciousIps.length > 0
-                  ? `위험 ${dangerIpCount} · 주의 ${watchIpCount} · 차단 ${activeBlocksList.length}건`
-                  : `이상 없음 · 현재 차단 ${activeBlocksList.length}건`}
+                  ? `위험 ${dangerIpCount} · 주의 ${watchIpCount} · 차단 ${groupedBlockList.length}건`
+                  : `이상 없음 · 현재 차단 ${groupedBlockList.length}건`}
               </div>
               <div
                 style={{
@@ -1746,117 +1857,46 @@ export default function AdminServiceLogsPage() {
                             )}
                           </td>
 
-                          {/* 관리자 원클릭 차단 체크 열 */}
-                          <td style={{ padding: "15px 10px", minWidth: "155px" }}>
-                            <div style={{ display: "flex", flexDirection: "column", gap: "7px" }}>
-                              {primaryIp && (
-                                <label
-                                  style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "7px",
-                                    padding: "6px 10px",
-                                    borderRadius: "9px",
-                                    border: ipBlocked ? "1.5px solid #b42318" : "1px solid #cbd6e8",
-                                    backgroundColor: ipBlocked ? "#fee2e2" : "#ffffff",
-                                    color: ipBlocked ? "#991b1b" : "#344054",
-                                    fontSize: "14.5px",
-                                    fontWeight: 800,
-                                    cursor: blockBusyKey ? "wait" : "pointer",
-                                    userSelect: "none",
-                                  }}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={ipBlocked}
-                                    disabled={Boolean(blockBusyKey)}
-                                    onChange={() =>
-                                      void handleToggleBlock({
-                                        currentlyBlocked: ipBlocked,
-                                        targetType: "ip",
-                                        targetValue: primaryIp,
-                                        displayLabel: `${v.userName} (${primaryIp})`,
-                                        reason: defaultReason,
-                                      })
-                                    }
-                                    style={{ width: "17px", height: "17px", accentColor: "#b42318", cursor: "pointer" }}
-                                  />
-                                  <span>{ipBlocked ? "IP 차단 중" : "IP 차단"}</span>
-                                </label>
-                              )}
-
-                              {v.isMember && v.userEmail && (
-                                <label
-                                  style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "7px",
-                                    padding: "6px 10px",
-                                    borderRadius: "9px",
-                                    border: emailBlocked ? "1.5px solid #b42318" : "1px solid #cbd6e8",
-                                    backgroundColor: emailBlocked ? "#fee2e2" : "#ffffff",
-                                    color: emailBlocked ? "#991b1b" : "#344054",
-                                    fontSize: "14.5px",
-                                    fontWeight: 800,
-                                    cursor: blockBusyKey ? "wait" : "pointer",
-                                    userSelect: "none",
-                                  }}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={emailBlocked}
-                                    disabled={Boolean(blockBusyKey)}
-                                    onChange={() =>
-                                      void handleToggleBlock({
-                                        currentlyBlocked: emailBlocked,
-                                        targetType: "email",
-                                        targetValue: v.userEmail,
-                                        displayLabel: `${v.userName} (${v.userEmail})`,
-                                        reason: defaultReason,
-                                      })
-                                    }
-                                    style={{ width: "17px", height: "17px", accentColor: "#b42318", cursor: "pointer" }}
-                                  />
-                                  <span>{emailBlocked ? "아이디 차단 중" : "아이디 차단"}</span>
-                                </label>
-                              )}
-
-                              {v.isMember && v.userName && v.userName !== "비회원" && (
-                                <label
-                                  style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "7px",
-                                    padding: "6px 10px",
-                                    borderRadius: "9px",
-                                    border: nameBlocked ? "1.5px solid #b42318" : "1px solid #cbd6e8",
-                                    backgroundColor: nameBlocked ? "#fee2e2" : "#ffffff",
-                                    color: nameBlocked ? "#991b1b" : "#344054",
-                                    fontSize: "14.5px",
-                                    fontWeight: 800,
-                                    cursor: blockBusyKey ? "wait" : "pointer",
-                                    userSelect: "none",
-                                  }}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={nameBlocked}
-                                    disabled={Boolean(blockBusyKey)}
-                                    onChange={() =>
-                                      void handleToggleBlock({
-                                        currentlyBlocked: nameBlocked,
-                                        targetType: "name",
-                                        targetValue: v.userName,
-                                        displayLabel: `${v.userName}`,
-                                        reason: defaultReason,
-                                      })
-                                    }
-                                    style={{ width: "17px", height: "17px", accentColor: "#b42318", cursor: "pointer" }}
-                                  />
-                                  <span>{nameBlocked ? "이름 차단 중" : "이름 차단"}</span>
-                                </label>
-                              )}
-                            </div>
+                          {/* 관리자 원클릭 통합 차단 체크박스 (1개) */}
+                          <td style={{ padding: "15px 10px", textAlign: "center", minWidth: "120px" }}>
+                            {primaryIp || (v.isMember && v.userEmail) ? (
+                              <label
+                                title={
+                                  isBlocked
+                                    ? "체크를 해제하면 차단 리스트에서 복원됩니다"
+                                    : v.isMember && v.userEmail
+                                      ? "체크하면 이 회원의 이메일과 접속 IP가 모두 차단되어 3번 차단 리스트로 이동합니다"
+                                      : "체크하면 이 IP가 차단되어 3번 차단 리스트로 이동합니다"
+                                }
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  justifyContent: "center",
+                                  gap: "8px",
+                                  padding: "9px 14px",
+                                  borderRadius: "10px",
+                                  border: isBlocked ? "1.5px solid #b42318" : "1.5px solid #cbd6e8",
+                                  backgroundColor: isBlocked ? "#fee2e2" : "#ffffff",
+                                  color: isBlocked ? "#991b1b" : "#344054",
+                                  fontSize: "15.5px",
+                                  fontWeight: 800,
+                                  cursor: blockBusyKey ? "wait" : "pointer",
+                                  userSelect: "none",
+                                  whiteSpace: "nowrap",
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={isBlocked}
+                                  disabled={Boolean(blockBusyKey)}
+                                  onChange={() => void handleVisitorUnifiedBlockToggle(v)}
+                                  style={{ width: "18px", height: "18px", accentColor: "#b42318", cursor: "pointer" }}
+                                />
+                                <span>{isBlocked ? "차단 중" : "차단"}</span>
+                              </label>
+                            ) : (
+                              <span style={{ color: "#98a2b3", fontSize: "14px" }}>-</span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -1905,12 +1945,12 @@ export default function AdminServiceLogsPage() {
           </CollapsibleSection>
         )}
 
-        {/* ==================== 2번 접이식 섹션: 이상 IP 감지 · 즉시 차단 관리 ==================== */}
+        {/* ==================== 2번 접이식 섹션: 이상 IP 감지 (체크박스 + 확인 방식) ==================== */}
         {data && (
           <CollapsibleSection
             id="section-anomaly"
-            title="2. 이상 IP 감지 · 즉시 차단 관리 (해킹 · 장난 반복 · 과다 요청)"
-            description="해킹 취약점 스캔, 1분 내 폭주/새로고침 장난, 스크래핑, 다중 계정 등 의심 IP를 자동 감지하고 체크 한 번으로 즉시 차단합니다."
+            title="2. 이상 IP 감지 (차단 · 정상 선택 후 확인)"
+            description="해킹 스캔·폭주·스크래핑 의심 IP만 자동 표시됩니다. [차단] 또는 [정상] 체크 후 [확인]을 누르면 즉시 처리되어 목록에서 사라집니다."
             badges={[
               {
                 text:
@@ -1919,13 +1959,6 @@ export default function AdminServiceLogsPage() {
                     : "이상 의심 0건 (정상)",
                 tone: suspiciousIps.length > 0 ? "danger" : "green",
               },
-              {
-                text: `차단 중 ${activeBlocksList.length}건`,
-                tone: activeBlocksList.length > 0 ? "danger" : "muted",
-              },
-              ...(activeAllowsList.length > 0
-                ? [{ text: `정상 허용 ${activeAllowsList.length}건`, tone: "green" }]
-                : []),
             ]}
             open={openSections.anomaly}
             onToggle={() => toggleSection("anomaly")}
@@ -1944,41 +1977,134 @@ export default function AdminServiceLogsPage() {
                 }}
               >
                 차단 기능 활성화 안내: Supabase SQL Editor에서 <code>supabase_security_blocks.sql</code>을 1회
-                실행하면 아래 차단 체크박스와 수동 차단이 즉시 작동합니다.
+                실행하면 차단·정상 확인 버튼이 즉시 작동합니다.
               </div>
             )}
 
-            {/* A) 자동 감지된 이상·의심 IP 리스트 */}
-            <div style={{ marginBottom: "26px" }}>
-              <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "8px", marginBottom: "12px" }}>
-                <h3 style={{ margin: 0, fontSize: "20px", fontWeight: 800, color: "#132240" }}>
-                  자동 감지된 이상 · 의심 IP 리스트
-                </h3>
-                <span style={{ fontSize: "15px", color: "#52607a", fontWeight: 600 }}>
-                  감지 기준: 공격 툴 · .env/wp-admin 스캔 · SQLi/XSS · 로그인 실패 3회+ · 비회원 /admin 3회+ · 1분 20회+ 폭주 · 스크래핑 · UA 위장 (※ 등록 회원 이메일·관리자 정상 작업·정상 허용 목록 자동 제외)
-                </span>
-              </div>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: "10px", marginBottom: "14px" }}>
+              <span style={{ fontSize: "15px", color: "#52607a", fontWeight: 600 }}>
+                감지 기준: 공격 툴 · .env/wp-admin 스캔 · SQLi/XSS · 로그인 실패 3회+ · 비회원 /admin 3회+ · 1분 20회+ 폭주 · 스크래핑 · UA 위장 (※ 등록 회원 이메일·관리자 작업·차단/정상 처리 건 자동 제외)
+              </span>
+            </div>
 
-              {suspiciousIps.length === 0 ? (
+            {suspiciousIps.length === 0 ? (
+              <div
+                style={{
+                  padding: "28px 20px",
+                  textAlign: "center",
+                  borderRadius: "14px",
+                  backgroundColor: "#f4fbf7",
+                  border: "1px solid #ccebd8",
+                  color: "#067647",
+                  fontSize: "18px",
+                  fontWeight: 700,
+                  lineHeight: 1.65,
+                }}
+              >
+                선택한 기간 내에 새로 감지된 이상 · 의심 IP가 없습니다. (정상)
+                <div style={{ marginTop: "4px", fontSize: "15.5px", color: "#475467", fontWeight: 500 }}>
+                  ※ 차단 처리한 대상은 아래 <strong>3. 차단 리스트</strong>에서 언제든 확인하고 복원할 수 있습니다.
+                </div>
+              </div>
+            ) : (
+              <>
+                {/* 대량 처리용 상단 일괄 선택·확인 바 */}
                 <div
                   style={{
-                    padding: "26px 20px",
-                    textAlign: "center",
-                    borderRadius: "14px",
-                    backgroundColor: "#f4fbf7",
-                    border: "1px solid #ccebd8",
-                    color: "#067647",
-                    fontSize: "18px",
-                    fontWeight: 700,
-                    lineHeight: 1.65,
+                    display: "flex",
+                    flexWrap: "wrap",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: "10px",
+                    padding: "13px 16px",
+                    marginBottom: "14px",
+                    borderRadius: "12px",
+                    backgroundColor: "#f8fafd",
+                    border: "1px solid #dce5f3",
                   }}
                 >
-                  선택한 기간 내에 해킹·장난·과다 요청 등 이상 의심 IP가 감지되지 않았습니다. (정상)
-                  <div style={{ marginTop: "4px", fontSize: "15.5px", color: "#475467", fontWeight: 500 }}>
-                    ※ 이상 IP가 감지되면 국가·도시·통신사/클라우드/VPN 출처와 “어떤 IP로 보이는지 · 왜 이상감지인지 · 권장 조치”가 표에 자동으로 표시됩니다. (1번 방문자 리스트에서도 [출처 조회] 버튼으로 모든 IP의 정체를 바로 확인할 수 있습니다.)
+                  <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = {};
+                        for (const item of suspiciousIps) next[item.ip] = "block";
+                        setAnomalyDecisions(next);
+                      }}
+                      style={{
+                        padding: "8px 14px",
+                        borderRadius: "8px",
+                        border: "1px solid #f87171",
+                        backgroundColor: "#fef2f2",
+                        color: "#b42318",
+                        fontSize: "15px",
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      전체 차단 체크
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = {};
+                        for (const item of suspiciousIps) next[item.ip] = "allow";
+                        setAnomalyDecisions(next);
+                      }}
+                      style={{
+                        padding: "8px 14px",
+                        borderRadius: "8px",
+                        border: "1px solid #86efac",
+                        backgroundColor: "#ecfdf3",
+                        color: "#067647",
+                        fontSize: "15px",
+                        fontWeight: 800,
+                        cursor: "pointer",
+                      }}
+                    >
+                      전체 정상 체크
+                    </button>
+                    {selectedAnomalyEntries.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAnomalyDecisions({})}
+                        style={{
+                          padding: "8px 12px",
+                          borderRadius: "8px",
+                          border: "1px solid #cdd8ec",
+                          backgroundColor: "#ffffff",
+                          color: "#475467",
+                          fontSize: "15px",
+                          fontWeight: 700,
+                          cursor: "pointer",
+                        }}
+                      >
+                        선택 해제
+                      </button>
+                    )}
                   </div>
+
+                  <button
+                    type="button"
+                    disabled={selectedAnomalyEntries.length === 0 || Boolean(blockBusyKey)}
+                    onClick={() => void executeAnomalyDecisions(selectedAnomalyEntries)}
+                    style={{
+                      padding: "10px 20px",
+                      borderRadius: "10px",
+                      border: 0,
+                      backgroundColor: selectedAnomalyEntries.length > 0 ? "#132240" : "#cbd5e1",
+                      color: "#ffffff",
+                      fontSize: "16px",
+                      fontWeight: 800,
+                      cursor: selectedAnomalyEntries.length > 0 ? "pointer" : "not-allowed",
+                    }}
+                  >
+                    {selectedAnomalyEntries.length > 0
+                      ? `선택 ${selectedAnomalyEntries.length}건 일괄 확인`
+                      : "항목 체크 후 확인"}
+                  </button>
                 </div>
-              ) : (
+
                 <div style={{ overflowX: "auto", width: "100%" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17px" }}>
                     <thead>
@@ -1987,17 +2113,14 @@ export default function AdminServiceLogsPage() {
                         <th style={{ padding: "13px 10px" }}>어떤 IP로 보이는지 · 이상 감지 이유 (자동 분석)</th>
                         <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>의심 IP · 출처(국가/통신사)</th>
                         <th style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>요청 패턴 · 시도 경로</th>
-                        <th style={{ padding: "13px 10px", textAlign: "center", whiteSpace: "nowrap", minWidth: "175px" }}>차단 · 이상감지 해제</th>
+                        <th style={{ padding: "13px 10px", textAlign: "center", whiteSpace: "nowrap", minWidth: "230px" }}>차단 · 정상 선택 후 확인</th>
                       </tr>
                     </thead>
                     <tbody>
                       {suspiciousIps.map((item, idx) => {
                         const isDanger = item.risk?.level === "danger";
                         const idStyle = identityBadgeStyle(item.identity);
-                        const ipBlocked = Boolean(item.isBlocked);
-                        const primaryEmail = item.userEmails?.[0] || "";
-                        const primaryName = item.userNames?.[0] || "";
-                        const reasonText = item.risk?.reasons?.[0] || "이상 접속 패턴 감지 차단";
+                        const choice = anomalyDecisions[item.ip] || "";
 
                         return (
                           <tr
@@ -2005,7 +2128,14 @@ export default function AdminServiceLogsPage() {
                             style={{
                               borderBottom: "1px solid #f2e2e2",
                               verticalAlign: "top",
-                              backgroundColor: ipBlocked ? "#fff1f2" : isDanger ? "#fef2f2" : "#fffaf0",
+                              backgroundColor:
+                                choice === "block"
+                                  ? "#fee2e2"
+                                  : choice === "allow"
+                                    ? "#ecfdf3"
+                                    : isDanger
+                                      ? "#fef2f2"
+                                      : "#fffaf0",
                             }}
                           >
                             <td style={{ padding: "14px 8px", textAlign: "center" }}>
@@ -2027,7 +2157,7 @@ export default function AdminServiceLogsPage() {
                               </span>
                             </td>
 
-                            <td style={{ padding: "14px 10px", minWidth: "340px" }}>
+                            <td style={{ padding: "14px 10px", minWidth: "330px" }}>
                               <div style={{ display: "flex", alignItems: "center", gap: "6px", flexWrap: "wrap" }}>
                                 <span
                                   style={{
@@ -2057,23 +2187,8 @@ export default function AdminServiceLogsPage() {
                                     #{tag}
                                   </span>
                                 ))}
-                                {ipBlocked && (
-                                  <span
-                                    style={{
-                                      padding: "3px 9px",
-                                      borderRadius: "999px",
-                                      backgroundColor: "#132240",
-                                      color: "#ffffff",
-                                      fontSize: "13px",
-                                      fontWeight: 800,
-                                    }}
-                                  >
-                                    차단 적용됨
-                                  </span>
-                                )}
                               </div>
 
-                              {/* 한눈에 판단: 어떤 IP로 보이는지 + 왜 이상감지인지 쉬운 요약 */}
                               <div
                                 style={{
                                   marginTop: "9px",
@@ -2100,11 +2215,11 @@ export default function AdminServiceLogsPage() {
                               </ul>
                             </td>
 
-                            <td style={{ padding: "14px 10px", minWidth: "225px" }}>
+                            <td style={{ padding: "14px 10px", minWidth: "220px" }}>
                               <button
                                 type="button"
                                 onClick={() => filterByKeyword(item.ip)}
-                                title="클릭하면 3번 실시간 접속 기록에서 이 IP의 전체 행동을 추적합니다"
+                                title="클릭하면 4번 실시간 접속 기록에서 이 IP의 전체 행동을 추적합니다"
                                 style={{
                                   border: 0,
                                   background: "transparent",
@@ -2112,7 +2227,7 @@ export default function AdminServiceLogsPage() {
                                   fontFamily: "monospace",
                                   fontSize: "17.5px",
                                   fontWeight: 800,
-                                  color: ipBlocked ? "#b42318" : "#1843ad",
+                                  color: "#1843ad",
                                   textDecoration: "underline",
                                   cursor: "pointer",
                                 }}
@@ -2139,7 +2254,6 @@ export default function AdminServiceLogsPage() {
                                 )}
                               </button>
 
-                              {/* 자동 분석된 IP 출처 (국가 · 도시 · 통신사/클라우드 · 망 유형) */}
                               {(item.ipInfo || ipInfoMap[item.ip]) && (() => {
                                 const info = item.ipInfo || ipInfoMap[item.ip];
                                 return (
@@ -2189,7 +2303,7 @@ export default function AdminServiceLogsPage() {
                               )}
                             </td>
 
-                            <td style={{ padding: "14px 10px", minWidth: "225px" }}>
+                            <td style={{ padding: "14px 10px", minWidth: "215px" }}>
                               <div style={{ fontSize: "15.5px", fontWeight: 700, color: "#132240" }}>
                                 총 요청 {item.count}회 · 페이지 {item.pageViews}회
                               </div>
@@ -2220,95 +2334,92 @@ export default function AdminServiceLogsPage() {
                               </div>
                             </td>
 
-                            <td style={{ padding: "14px 10px" }}>
-                              <div style={{ display: "flex", flexDirection: "column", gap: "7px" }}>
-                                <label
-                                  style={{
-                                    display: "inline-flex",
-                                    alignItems: "center",
-                                    gap: "7px",
-                                    padding: "7px 11px",
-                                    borderRadius: "9px",
-                                    border: ipBlocked ? "1.5px solid #b42318" : "1.5px solid #f87171",
-                                    backgroundColor: ipBlocked ? "#b42318" : "#ffffff",
-                                    color: ipBlocked ? "#ffffff" : "#b42318",
-                                    fontSize: "15px",
-                                    fontWeight: 800,
-                                    cursor: blockBusyKey ? "wait" : "pointer",
-                                    userSelect: "none",
-                                  }}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={ipBlocked}
-                                    disabled={Boolean(blockBusyKey)}
-                                    onChange={() =>
-                                      void handleToggleBlock({
-                                        currentlyBlocked: ipBlocked,
-                                        targetType: "ip",
-                                        targetValue: item.ip,
-                                        displayLabel: `${item.identity?.label || "의심 IP"} (${item.ip})`,
-                                        reason: reasonText,
-                                      })
-                                    }
-                                    style={{ width: "17px", height: "17px", accentColor: "#b42318", cursor: "pointer" }}
-                                  />
-                                  <span>{ipBlocked ? "IP 차단 중" : "이 IP 차단"}</span>
-                                </label>
-
-                                {primaryEmail && (
-                                  <button
-                                    type="button"
-                                    disabled={Boolean(blockBusyKey)}
-                                    onClick={() =>
-                                      void handleToggleBlock({
-                                        currentlyBlocked: false,
-                                        targetType: "email",
-                                        targetValue: primaryEmail,
-                                        displayLabel: `${primaryName || primaryEmail} (${primaryEmail})`,
-                                        reason: reasonText,
-                                      })
-                                    }
+                            {/* 행별: [ ] 차단 + [ ] 정상 + [확인] */}
+                            <td style={{ padding: "14px 10px", verticalAlign: "middle" }}>
+                              <div style={{ display: "flex", flexDirection: "column", gap: "8px", alignItems: "stretch" }}>
+                                <div style={{ display: "flex", gap: "6px" }}>
+                                  <label
                                     style={{
-                                      padding: "6px 10px",
-                                      borderRadius: "8px",
-                                      border: "1px solid #fecaca",
-                                      backgroundColor: "#ffffff",
-                                      color: "#991b1b",
-                                      fontSize: "14px",
+                                      flex: 1,
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      gap: "6px",
+                                      padding: "8px 10px",
+                                      borderRadius: "9px",
+                                      border: choice === "block" ? "2px solid #b42318" : "1px solid #f87171",
+                                      backgroundColor: choice === "block" ? "#b42318" : "#ffffff",
+                                      color: choice === "block" ? "#ffffff" : "#b42318",
+                                      fontSize: "15px",
                                       fontWeight: 800,
                                       cursor: "pointer",
+                                      userSelect: "none",
                                     }}
                                   >
-                                    아이디도 차단
-                                  </button>
-                                )}
+                                    <input
+                                      type="checkbox"
+                                      checked={choice === "block"}
+                                      disabled={Boolean(blockBusyKey)}
+                                      onChange={() => toggleAnomalyDecision(item.ip, "block")}
+                                      style={{ width: "17px", height: "17px", accentColor: "#b42318", cursor: "pointer" }}
+                                    />
+                                    <span>차단</span>
+                                  </label>
+
+                                  <label
+                                    style={{
+                                      flex: 1,
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      justifyContent: "center",
+                                      gap: "6px",
+                                      padding: "8px 10px",
+                                      borderRadius: "9px",
+                                      border: choice === "allow" ? "2px solid #067647" : "1px solid #86efac",
+                                      backgroundColor: choice === "allow" ? "#067647" : "#ffffff",
+                                      color: choice === "allow" ? "#ffffff" : "#067647",
+                                      fontSize: "15px",
+                                      fontWeight: 800,
+                                      cursor: "pointer",
+                                      userSelect: "none",
+                                    }}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={choice === "allow"}
+                                      disabled={Boolean(blockBusyKey)}
+                                      onChange={() => toggleAnomalyDecision(item.ip, "allow")}
+                                      style={{ width: "17px", height: "17px", accentColor: "#067647", cursor: "pointer" }}
+                                    />
+                                    <span>정상</span>
+                                  </label>
+                                </div>
 
                                 <button
                                   type="button"
-                                  disabled={Boolean(blockBusyKey)}
-                                  onClick={() =>
-                                    void handleDismissAnomaly({
-                                      targetType: primaryEmail ? "email" : "ip",
-                                      targetValue: primaryEmail || item.ip,
-                                      displayLabel: primaryEmail
-                                        ? `${primaryName || primaryEmail} (${item.ip})`
-                                        : `${item.identity?.label || "정상 IP"} (${item.ip})`,
-                                      reason: "관리자 확인 완료 (문제없는 정상 접속)",
-                                    })
-                                  }
+                                  disabled={!choice || Boolean(blockBusyKey)}
+                                  onClick={() => void executeAnomalyDecisions([{ item, choice }])}
                                   style={{
-                                    padding: "7px 11px",
-                                    borderRadius: "8px",
-                                    border: "1.5px solid #16a34a",
-                                    backgroundColor: "#ecfdf3",
-                                    color: "#067647",
-                                    fontSize: "14.5px",
+                                    height: "40px",
+                                    borderRadius: "9px",
+                                    border: 0,
+                                    backgroundColor:
+                                      choice === "block"
+                                        ? "#b42318"
+                                        : choice === "allow"
+                                          ? "#067647"
+                                          : "#d0d9e8",
+                                    color: "#ffffff",
+                                    fontSize: "15.5px",
                                     fontWeight: 800,
-                                    cursor: blockBusyKey ? "wait" : "pointer",
+                                    cursor: choice && !blockBusyKey ? "pointer" : "not-allowed",
                                   }}
                                 >
-                                  {primaryEmail ? "✓ 이메일 이상감지 해제" : "✓ 이상감지 해제 (정상)"}
+                                  {choice === "block"
+                                    ? "확인 (차단 리스트로 이동)"
+                                    : choice === "allow"
+                                      ? "확인 (정상으로 제외)"
+                                      : "확인"}
                                 </button>
                               </div>
                             </td>
@@ -2318,367 +2429,324 @@ export default function AdminServiceLogsPage() {
                     </tbody>
                   </table>
                 </div>
-              )}
-            </div>
+              </>
+            )}
+          </CollapsibleSection>
+        )}
 
-            {/* B) 특정 IP · 아이디 · 이름 수동 차단 입력 폼 */}
-            <div style={{ paddingTop: "20px", borderTop: "1.5px solid #e4ecf7" }}>
-              <h3 style={{ margin: "0 0 10px", fontSize: "20px", fontWeight: 800, color: "#132240" }}>
-                특정 IP · 아이디 · 이름 직접 차단 및 차단 목록 ({activeBlocksList.length}건)
-              </h3>
-              <form
-                onSubmit={handleManualBlockSubmit}
-                style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  gap: "10px",
-                  padding: "16px 18px",
-                  borderRadius: "14px",
-                  backgroundColor: "#f8fafd",
-                  border: "1px solid #dce5f3",
-                  marginBottom: "18px",
-                }}
-              >
-                <select
-                  value={manualBlockType}
-                  onChange={(e) => setManualBlockType(e.target.value)}
-                  aria-label="차단 유형"
-                  style={{
-                    height: "48px",
-                    padding: "0 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #cdd8ec",
-                    fontSize: "16.5px",
-                    fontWeight: 700,
-                    backgroundColor: "#ffffff",
-                  }}
-                >
-                  <option value="ip">IP 주소 차단</option>
-                  <option value="email">접속 아이디(이메일) 차단</option>
-                  <option value="name">회원 이름 차단</option>
-                  <option value="user_id">회원 UID 차단</option>
-                </select>
-                <input
-                  type="text"
-                  required
-                  value={manualBlockValue}
-                  onChange={(e) => setManualBlockValue(e.target.value)}
-                  placeholder={
-                    manualBlockType === "ip"
-                      ? "예: 123.45.67.89"
-                      : manualBlockType === "email"
-                        ? "예: abuser@example.com"
-                        : manualBlockType === "name"
-                          ? "예: 차단할 회원 이름"
-                          : "회원 UUID 입력"
-                  }
-                  style={{
-                    flex: "1 1 220px",
-                    height: "48px",
-                    padding: "0 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #cdd8ec",
-                    fontSize: "16.5px",
-                    backgroundColor: "#ffffff",
-                  }}
-                />
-                <input
-                  type="text"
-                  value={manualBlockReason}
-                  onChange={(e) => setManualBlockReason(e.target.value)}
-                  placeholder="차단 사유 (예: 장난 반복 요청 / 해킹 시도)"
-                  style={{
-                    flex: "1 1 220px",
-                    height: "48px",
-                    padding: "0 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #cdd8ec",
-                    fontSize: "16.5px",
-                    backgroundColor: "#ffffff",
-                  }}
-                />
+        {/* ==================== 3번 접이식 섹션: 차단 리스트 (복원 관리) ==================== */}
+        {data && (
+          <CollapsibleSection
+            id="section-block-list"
+            title="3. 차단 리스트 (복원 관리)"
+            description="1번·2번 리스트에서 차단한 이메일·IP를 관리하고, 클릭 한 번으로 복원할 수 있습니다."
+            badges={[
+              {
+                text: `차단 중 ${groupedBlockList.length}건`,
+                tone: groupedBlockList.length > 0 ? "danger" : "muted",
+              },
+              ...(activeAllowsList.length > 0
+                ? [{ text: `정상 처리 ${activeAllowsList.length}건`, tone: "green" }]
+                : []),
+            ]}
+            open={openSections.blockList}
+            onToggle={() => toggleSection("blockList")}
+          >
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "12px",
+                marginBottom: "16px",
+              }}
+            >
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                 <button
-                  type="submit"
-                  disabled={Boolean(blockBusyKey)}
+                  type="button"
+                  onClick={() => setBlockListTab("blocks")}
                   style={{
-                    height: "48px",
-                    padding: "0 22px",
+                    padding: "10px 16px",
                     borderRadius: "10px",
-                    border: 0,
-                    backgroundColor: "#b42318",
-                    color: "#ffffff",
-                    fontSize: "16.5px",
+                    border: blockListTab === "blocks" ? "1.5px solid #b42318" : "1px solid #cdd8ec",
+                    backgroundColor: blockListTab === "blocks" ? "#b42318" : "#ffffff",
+                    color: blockListTab === "blocks" ? "#ffffff" : "#344054",
+                    fontSize: "16px",
                     fontWeight: 800,
                     cursor: "pointer",
-                    whiteSpace: "nowrap",
                   }}
                 >
-                  {blockBusyKey === "manual-add" ? "등록 중..." : "차단 등록"}
+                  차단 목록 ({groupedBlockList.length})
                 </button>
-              </form>
+                <button
+                  type="button"
+                  onClick={() => setBlockListTab("allows")}
+                  style={{
+                    padding: "10px 16px",
+                    borderRadius: "10px",
+                    border: blockListTab === "allows" ? "1.5px solid #067647" : "1px solid #cdd8ec",
+                    backgroundColor: blockListTab === "allows" ? "#067647" : "#ffffff",
+                    color: blockListTab === "allows" ? "#ffffff" : "#344054",
+                    fontSize: "16px",
+                    fontWeight: 800,
+                    cursor: "pointer",
+                  }}
+                >
+                  정상 처리 목록 ({activeAllowsList.length})
+                </button>
+              </div>
 
-              {activeBlocksList.length === 0 ? (
+              <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", alignItems: "center" }}>
+                <input
+                  type="text"
+                  value={blockListSearch}
+                  onChange={(e) => setBlockListSearch(e.target.value)}
+                  placeholder="이메일 · IP · 이름 검색"
+                  style={{
+                    height: "44px",
+                    padding: "0 14px",
+                    borderRadius: "10px",
+                    border: "1px solid #cdd8ec",
+                    fontSize: "16px",
+                    minWidth: "220px",
+                  }}
+                />
+                {blockListTab === "blocks" && selectedBlockRestoreIds.length > 0 && (
+                  <button
+                    type="button"
+                    disabled={Boolean(blockBusyKey)}
+                    onClick={() =>
+                      void handleRestoreRecords(
+                        selectedBlockRestoreIds,
+                        `선택한 항목`,
+                        "block",
+                      )
+                    }
+                    style={{
+                      height: "44px",
+                      padding: "0 18px",
+                      borderRadius: "10px",
+                      border: 0,
+                      backgroundColor: "#1843ad",
+                      color: "#ffffff",
+                      fontSize: "16px",
+                      fontWeight: 800,
+                      cursor: "pointer",
+                    }}
+                  >
+                    선택 일괄 복원
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {blockListTab === "blocks" ? (
+              filteredBlockGroups.length === 0 ? (
                 <div
                   style={{
-                    padding: "22px 18px",
+                    padding: "28px 20px",
                     textAlign: "center",
                     borderRadius: "12px",
                     backgroundColor: "#f8fafd",
                     color: "#667085",
-                    fontSize: "16.5px",
+                    fontSize: "17px",
                   }}
                 >
-                  현재 등록된 차단 대상이 없습니다. 위 입력창이나 1번·2번 리스트의 체크박스로 즉시 차단할 수 있습니다.
+                  현재 차단 리스트에 등록된 대상이 없습니다.
                 </div>
               ) : (
                 <div style={{ overflowX: "auto", width: "100%" }}>
                   <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17px" }}>
                     <thead>
                       <tr style={{ borderBottom: "2px solid #e2e8f4", textAlign: "left", color: "#52607a" }}>
-                        <th style={{ padding: "12px 10px" }}>차단 구분</th>
-                        <th style={{ padding: "12px 10px" }}>차단 대상 값</th>
+                        <th style={{ padding: "12px 8px", textAlign: "center", width: "46px" }}>
+                          <input
+                            type="checkbox"
+                            aria-label="차단 목록 전체 선택"
+                            checked={
+                              filteredBlockGroups.length > 0 &&
+                              filteredBlockGroups.every((g) => g.ids.every((id) => selectedRestoreIds[id]))
+                            }
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setSelectedRestoreIds((prev) => {
+                                const next = { ...prev };
+                                for (const g of filteredBlockGroups) {
+                                  for (const id of g.ids) {
+                                    if (checked) next[id] = true;
+                                    else delete next[id];
+                                  }
+                                }
+                                return next;
+                              });
+                            }}
+                            style={{ width: "17px", height: "17px", accentColor: "#1843ad", cursor: "pointer" }}
+                          />
+                        </th>
+                        <th style={{ padding: "12px 8px", textAlign: "center", width: "54px" }}>순번</th>
+                        <th style={{ padding: "12px 10px" }}>차단 이메일 · 이름</th>
+                        <th style={{ padding: "12px 10px" }}>차단 IP</th>
                         <th style={{ padding: "12px 10px" }}>차단 사유</th>
-                        <th style={{ padding: "12px 10px" }}>등록 일시 (KST)</th>
-                        <th style={{ padding: "12px 10px", textAlign: "right" }}>관리</th>
+                        <th style={{ padding: "12px 10px" }}>차단 일시 (KST)</th>
+                        <th style={{ padding: "12px 10px", textAlign: "right" }}>복원</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {activeBlocksList.map((b) => (
-                        <tr key={b.id} style={{ borderBottom: "1px solid #f0f3f8" }}>
-                          <td style={{ padding: "12px 10px", whiteSpace: "nowrap" }}>
-                            <span
-                              style={{
-                                padding: "4px 10px",
-                                borderRadius: "999px",
-                                backgroundColor: "#fef2f2",
-                                color: "#b42318",
-                                border: "1px solid #fecaca",
-                                fontSize: "14px",
-                                fontWeight: 800,
-                              }}
-                            >
-                              {blockTargetTypeLabel(b.target_type)}
-                            </span>
-                          </td>
-                          <td style={{ padding: "12px 10px", fontFamily: "monospace", fontWeight: 800, color: "#132240" }}>
-                            {b.target_value}
-                            {b.display_label && b.display_label !== b.target_value && (
-                              <span style={{ marginLeft: "8px", fontFamily: "inherit", fontSize: "14.5px", color: "#667085", fontWeight: 600 }}>
-                                ({b.display_label})
-                              </span>
-                            )}
-                          </td>
-                          <td style={{ padding: "12px 10px", color: "#344054" }}>{b.reason}</td>
-                          <td style={{ padding: "12px 10px", fontFamily: "monospace", fontSize: "15px", color: "#52607a", whiteSpace: "nowrap" }}>
-                            {formatDateTimeFull(b.updated_at || b.created_at)}
-                          </td>
-                          <td style={{ padding: "12px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
-                            <button
-                              type="button"
-                              disabled={Boolean(blockBusyKey)}
-                              onClick={() => void handleDeleteBlockById(b)}
-                              style={{
-                                padding: "8px 15px",
-                                borderRadius: "8px",
-                                border: "1px solid #cdd8ec",
-                                backgroundColor: "#ffffff",
-                                color: "#1843ad",
-                                fontSize: "15px",
-                                fontWeight: 800,
-                                cursor: "pointer",
-                              }}
-                            >
-                              차단 해제
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                      {filteredBlockGroups.map((g, idx) => {
+                        const rowChecked = g.ids.every((id) => selectedRestoreIds[id]);
+                        const restoreLabel =
+                          g.emails[0] || g.ips[0] || g.names[0] || g.displayLabel;
+                        return (
+                          <tr key={g.groupKey} style={{ borderBottom: "1px solid #f0f3f8" }}>
+                            <td style={{ padding: "13px 8px", textAlign: "center" }}>
+                              <input
+                                type="checkbox"
+                                checked={rowChecked}
+                                onChange={(e) => {
+                                  const checked = e.target.checked;
+                                  setSelectedRestoreIds((prev) => {
+                                    const next = { ...prev };
+                                    for (const id of g.ids) {
+                                      if (checked) next[id] = true;
+                                      else delete next[id];
+                                    }
+                                    return next;
+                                  });
+                                }}
+                                style={{ width: "17px", height: "17px", accentColor: "#1843ad", cursor: "pointer" }}
+                              />
+                            </td>
+                            <td style={{ padding: "13px 8px", textAlign: "center", fontWeight: 700, color: "#52607a" }}>
+                              {idx + 1}
+                            </td>
+                            <td style={{ padding: "13px 10px" }}>
+                              <div style={{ fontWeight: 800, color: "#132240" }}>
+                                {g.emails.length > 0 ? g.emails.join(", ") : g.names.length > 0 ? g.names.join(", ") : "비회원"}
+                              </div>
+                              {g.displayLabel && (
+                                <div style={{ fontSize: "14px", color: "#667085", marginTop: "2px" }}>
+                                  {g.displayLabel}
+                                </div>
+                              )}
+                            </td>
+                            <td style={{ padding: "13px 10px", fontFamily: "monospace", fontWeight: 800, color: "#b42318", whiteSpace: "nowrap" }}>
+                              {g.ips.length > 0 ? g.ips.join(", ") : "-"}
+                            </td>
+                            <td style={{ padding: "13px 10px", color: "#344054" }}>{g.reason}</td>
+                            <td style={{ padding: "13px 10px", fontFamily: "monospace", fontSize: "15px", color: "#52607a", whiteSpace: "nowrap" }}>
+                              {formatDateTimeFull(g.updatedAt)}
+                            </td>
+                            <td style={{ padding: "13px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
+                              <button
+                                type="button"
+                                disabled={Boolean(blockBusyKey)}
+                                onClick={() => void handleRestoreRecords(g.ids, restoreLabel, "block")}
+                                style={{
+                                  padding: "8px 16px",
+                                  borderRadius: "8px",
+                                  border: "1.5px solid #245bc3",
+                                  backgroundColor: "#edf3ff",
+                                  color: "#1843ad",
+                                  fontSize: "15px",
+                                  fontWeight: 800,
+                                  cursor: "pointer",
+                                }}
+                              >
+                                복원
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
-              )}
-            </div>
-
-            {/* C) 이상감지 해제 (정상 허용) 목록 및 직접 등록 */}
-            <div style={{ marginTop: "24px", paddingTop: "20px", borderTop: "1.5px solid #e4ecf7" }}>
-              <h3 style={{ margin: "0 0 10px", fontSize: "20px", fontWeight: 800, color: "#067647" }}>
-                이상감지 해제 (정상 허용) 관리 ({activeAllowsList.length}건)
-              </h3>
-              <p style={{ margin: "0 0 12px", fontSize: "15.5px", color: "#52607a", fontWeight: 500 }}>
-                등록된 회원 이메일은 자동으로 이상감지에서 제외되며, 비회원 IP나 특정 이메일도 아래에서 정상 허용으로
-                해제하거나 다시 감시 대상으로 복구할 수 있습니다.
-              </p>
-              <form
-                onSubmit={handleManualAllowSubmit}
+              )
+            ) : filteredAllowRows.length === 0 ? (
+              <div
                 style={{
-                  display: "flex",
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                  gap: "10px",
-                  padding: "16px 18px",
-                  borderRadius: "14px",
-                  backgroundColor: "#f4fbf7",
-                  border: "1px solid #ccebd8",
-                  marginBottom: "16px",
+                  padding: "28px 20px",
+                  textAlign: "center",
+                  borderRadius: "12px",
+                  backgroundColor: "#f8fafd",
+                  color: "#667085",
+                  fontSize: "17px",
                 }}
               >
-                <select
-                  value={manualAllowType}
-                  onChange={(e) => setManualAllowType(e.target.value)}
-                  aria-label="정상 허용 유형"
-                  style={{
-                    height: "48px",
-                    padding: "0 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #abefc6",
-                    fontSize: "16.5px",
-                    fontWeight: 700,
-                    backgroundColor: "#ffffff",
-                  }}
-                >
-                  <option value="email">이메일(아이디) 정상 허용</option>
-                  <option value="ip">IP 주소 정상 허용</option>
-                  <option value="name">회원 이름 정상 허용</option>
-                </select>
-                <input
-                  type="text"
-                  required
-                  value={manualAllowValue}
-                  onChange={(e) => setManualAllowValue(e.target.value)}
-                  placeholder={
-                    manualAllowType === "email"
-                      ? "예: user@example.com"
-                      : manualAllowType === "ip"
-                        ? "예: 39.120.97.232"
-                        : "예: 정상 허용할 이름"
-                  }
-                  style={{
-                    flex: "1 1 220px",
-                    height: "48px",
-                    padding: "0 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #abefc6",
-                    fontSize: "16.5px",
-                    backgroundColor: "#ffffff",
-                  }}
-                />
-                <input
-                  type="text"
-                  value={manualAllowReason}
-                  onChange={(e) => setManualAllowReason(e.target.value)}
-                  placeholder="사유 (예: 관리자·테스트 기기 / 정상 고객)"
-                  style={{
-                    flex: "1 1 220px",
-                    height: "48px",
-                    padding: "0 14px",
-                    borderRadius: "10px",
-                    border: "1px solid #abefc6",
-                    fontSize: "16.5px",
-                    backgroundColor: "#ffffff",
-                  }}
-                />
-                <button
-                  type="submit"
-                  disabled={Boolean(blockBusyKey)}
-                  style={{
-                    height: "48px",
-                    padding: "0 22px",
-                    borderRadius: "10px",
-                    border: 0,
-                    backgroundColor: "#067647",
-                    color: "#ffffff",
-                    fontSize: "16.5px",
-                    fontWeight: 800,
-                    cursor: "pointer",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {blockBusyKey === "manual-allow" ? "등록 중..." : "정상 허용 등록"}
-                </button>
-              </form>
-
-              {activeAllowsList.length === 0 ? (
-                <div
-                  style={{
-                    padding: "18px",
-                    textAlign: "center",
-                    borderRadius: "12px",
-                    backgroundColor: "#f8fafd",
-                    color: "#667085",
-                    fontSize: "16px",
-                  }}
-                >
-                  수동으로 정상 허용 등록된 항목이 없습니다. (회원 이메일 주소는 규칙에 따라 자동 제외됩니다.)
-                </div>
-              ) : (
-                <div style={{ overflowX: "auto", width: "100%" }}>
-                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17px" }}>
-                    <thead>
-                      <tr style={{ borderBottom: "2px solid #ccebd8", textAlign: "left", color: "#067647" }}>
-                        <th style={{ padding: "12px 10px" }}>허용 구분</th>
-                        <th style={{ padding: "12px 10px" }}>정상 허용 대상</th>
-                        <th style={{ padding: "12px 10px" }}>해제 사유</th>
-                        <th style={{ padding: "12px 10px" }}>등록 일시 (KST)</th>
-                        <th style={{ padding: "12px 10px", textAlign: "right" }}>관리</th>
+                정상 처리된 항목이 없습니다. (회원 이메일 주소는 규칙에 따라 자동 제외됩니다.)
+              </div>
+            ) : (
+              <div style={{ overflowX: "auto", width: "100%" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "17px" }}>
+                  <thead>
+                    <tr style={{ borderBottom: "2px solid #ccebd8", textAlign: "left", color: "#067647" }}>
+                      <th style={{ padding: "12px 8px", textAlign: "center", width: "54px" }}>순번</th>
+                      <th style={{ padding: "12px 10px" }}>구분</th>
+                      <th style={{ padding: "12px 10px" }}>정상 처리 대상 (이메일 · IP)</th>
+                      <th style={{ padding: "12px 10px" }}>사유</th>
+                      <th style={{ padding: "12px 10px" }}>처리 일시 (KST)</th>
+                      <th style={{ padding: "12px 10px", textAlign: "right" }}>복원</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredAllowRows.map((a, idx) => (
+                      <tr key={a.id} style={{ borderBottom: "1px solid #eef5f0" }}>
+                        <td style={{ padding: "13px 8px", textAlign: "center", fontWeight: 700, color: "#52607a" }}>
+                          {idx + 1}
+                        </td>
+                        <td style={{ padding: "13px 10px", whiteSpace: "nowrap" }}>
+                          <span
+                            style={{
+                              padding: "4px 10px",
+                              borderRadius: "999px",
+                              backgroundColor: "#ecfdf3",
+                              color: "#067647",
+                              border: "1px solid #abefc6",
+                              fontSize: "14px",
+                              fontWeight: 800,
+                            }}
+                          >
+                            {blockTargetTypeLabel(a.target_type)}
+                          </span>
+                        </td>
+                        <td style={{ padding: "13px 10px", fontFamily: "monospace", fontWeight: 800, color: "#132240" }}>
+                          {a.target_value}
+                          {a.display_label && a.display_label !== a.target_value && (
+                            <div style={{ fontFamily: "inherit", fontSize: "14px", color: "#667085", fontWeight: 600 }}>
+                              {a.display_label}
+                            </div>
+                          )}
+                        </td>
+                        <td style={{ padding: "13px 10px", color: "#344054" }}>{a.reason}</td>
+                        <td style={{ padding: "13px 10px", fontFamily: "monospace", fontSize: "15px", color: "#52607a", whiteSpace: "nowrap" }}>
+                          {formatDateTimeFull(a.updated_at || a.created_at)}
+                        </td>
+                        <td style={{ padding: "13px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
+                          <button
+                            type="button"
+                            disabled={Boolean(blockBusyKey)}
+                            onClick={() => void handleRestoreRecords([a.id], a.target_value, "allow")}
+                            style={{
+                              padding: "8px 15px",
+                              borderRadius: "8px",
+                              border: "1px solid #cdd8ec",
+                              backgroundColor: "#ffffff",
+                              color: "#475467",
+                              fontSize: "15px",
+                              fontWeight: 800,
+                              cursor: "pointer",
+                            }}
+                          >
+                            다시 감시
+                          </button>
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody>
-                      {activeAllowsList.map((a) => (
-                        <tr key={a.id} style={{ borderBottom: "1px solid #eef5f0" }}>
-                          <td style={{ padding: "12px 10px", whiteSpace: "nowrap" }}>
-                            <span
-                              style={{
-                                padding: "4px 10px",
-                                borderRadius: "999px",
-                                backgroundColor: "#ecfdf3",
-                                color: "#067647",
-                                border: "1px solid #abefc6",
-                                fontSize: "14px",
-                                fontWeight: 800,
-                              }}
-                            >
-                              {blockTargetTypeLabel(a.target_type)}
-                            </span>
-                          </td>
-                          <td style={{ padding: "12px 10px", fontFamily: "monospace", fontWeight: 800, color: "#132240" }}>
-                            {a.target_value}
-                            {a.display_label && a.display_label !== a.target_value && (
-                              <span style={{ marginLeft: "8px", fontFamily: "inherit", fontSize: "14.5px", color: "#667085", fontWeight: 600 }}>
-                                ({a.display_label})
-                              </span>
-                            )}
-                          </td>
-                          <td style={{ padding: "12px 10px", color: "#344054" }}>{a.reason}</td>
-                          <td style={{ padding: "12px 10px", fontFamily: "monospace", fontSize: "15px", color: "#52607a", whiteSpace: "nowrap" }}>
-                            {formatDateTimeFull(a.updated_at || a.created_at)}
-                          </td>
-                          <td style={{ padding: "12px 10px", textAlign: "right", whiteSpace: "nowrap" }}>
-                            <button
-                              type="button"
-                              disabled={Boolean(blockBusyKey)}
-                              onClick={() => void handleDeleteAllowById(a)}
-                              style={{
-                                padding: "8px 15px",
-                                borderRadius: "8px",
-                                border: "1px solid #cdd8ec",
-                                backgroundColor: "#ffffff",
-                                color: "#475467",
-                                fontSize: "15px",
-                                fontWeight: 800,
-                                cursor: "pointer",
-                              }}
-                            >
-                              해제 취소 (재감시)
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </CollapsibleSection>
         )}
 
@@ -2686,7 +2754,7 @@ export default function AdminServiceLogsPage() {
         {data && (
           <CollapsibleSection
             id="section-live-logs"
-            title="3. 실시간 접속 기록 (접속 시간 · 접속 아이디 · 접속 IP)"
+            title="4. 실시간 접속 기록 (접속 시간 · 접속 아이디 · 접속 IP)"
             description="아이디·이름·IP로 검색하고 엑셀(.csv) 또는 원본 압축(.jsonl.gz)으로 내려받습니다."
             badges={[
               { text: `총 ${allLogs.length.toLocaleString("ko-KR")}건`, tone: "blue" },
@@ -3038,7 +3106,7 @@ export default function AdminServiceLogsPage() {
         {data && (
           <CollapsibleSection
             id="section-services"
-            title="4. 서비스별 방문자 수 · 평균 체류시간"
+            title="5. 서비스별 방문자 수 · 평균 체류시간"
             description="어느 운세 메뉴에 가장 많은 방문자가 들어오고 오래 머무는지 순위로 비교합니다."
             badges={[{ text: `${(data.serviceStats || []).length}개 서비스`, tone: "blue" }]}
             open={openSections.services}
@@ -3095,7 +3163,7 @@ export default function AdminServiceLogsPage() {
         {data && (
           <CollapsibleSection
             id="section-transitions"
-            title="5. 서비스 → 서비스 이동 동선 TOP 15"
+            title="6. 서비스 → 서비스 이동 동선 TOP 15"
             description="고객이 어떤 운세를 본 뒤 다음 어떤 서비스로 넘어가는지 전환 흐름을 확인합니다."
             badges={[{ text: `${(data.transitions || []).length}개 경로`, tone: "blue" }]}
             open={openSections.transitions}
@@ -3132,7 +3200,7 @@ export default function AdminServiceLogsPage() {
         {data && (
           <CollapsibleSection
             id="section-security"
-            title="6. 보안 · 접속 IP 집중도 및 경고 이력"
+            title="7. 보안 · 접속 IP 집중도 및 경고 이력"
             description="특정 IP의 과다 요청, 여러 계정 동시 접속, 해킹·크롤링 차단 경고를 점검합니다."
             badges={[
               { text: `접속 IP ${(data.topIps || []).length}개`, tone: "muted" },
@@ -3330,7 +3398,7 @@ export default function AdminServiceLogsPage() {
         {data && (
           <CollapsibleSection
             id="section-archives"
-            title="7. 자동 보관 파일 (.jsonl.gz / 엑셀 CSV 변환)"
+            title="8. 자동 보관 파일 (.jsonl.gz / 엑셀 CSV 변환)"
             description="매일 새벽 3시(KST) 90일 지난 로그를 .jsonl.gz로 자동 압축 저장 후 DB를 비웁니다."
             badges={[{ text: `보관 파일 ${(data.archives || []).length}개`, tone: "blue" }]}
             open={openSections.archives}
