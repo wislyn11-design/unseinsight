@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { LogIn, Sparkles } from "lucide-react";
+import { ArrowRight, Lock, Sparkles } from "lucide-react";
 
 export type GuestServiceKey =
   | "today"
@@ -230,6 +230,197 @@ export function resolveGuestServiceKey(pathname: string): GuestServiceKey | null
   return null;
 }
 
+function FortuneLockIllustration() {
+  return (
+    <svg
+      viewBox="0 0 300 185"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      className="unse-gp-illus"
+      aria-hidden="true"
+    >
+      <defs>
+        <radialGradient id="unseLockAura" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#fffdf7" stopOpacity="0.98" />
+          <stop offset="68%" stopColor="#fff6e2" stopOpacity="0.65" />
+          <stop offset="100%" stopColor="#fcead2" stopOpacity="0" />
+        </radialGradient>
+        <linearGradient id="unseGoldShackle" x1="120" y1="22" x2="180" y2="85" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fff2c2" />
+          <stop offset="48%" stopColor="#e5be6a" />
+          <stop offset="100%" stopColor="#b88435" />
+        </linearGradient>
+        <linearGradient id="unseGoldBody" x1="108" y1="68" x2="192" y2="152" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fff4cb" />
+          <stop offset="42%" stopColor="#edd088" />
+          <stop offset="78%" stopColor="#d8aa54" />
+          <stop offset="100%" stopColor="#bd8a36" />
+        </linearGradient>
+        <linearGradient id="unseGoldInner" x1="118" y1="78" x2="182" y2="142" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fff9e2" />
+          <stop offset="100%" stopColor="#e4be6c" />
+        </linearGradient>
+        <linearGradient id="unseMoonGrad" x1="78" y1="22" x2="108" y2="62" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fff3c4" />
+          <stop offset="100%" stopColor="#deb054" />
+        </linearGradient>
+        <linearGradient id="unseCloudGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor="#fffdf9" />
+          <stop offset="100%" stopColor="#f8e7d3" />
+        </linearGradient>
+        <linearGradient id="unseScrollGrad" x1="194" y1="112" x2="236" y2="170" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stopColor="#fff8e8" />
+          <stop offset="100%" stopColor="#ecd3b1" />
+        </linearGradient>
+        <filter id="unseSoftShadow" x="-15%" y="-15%" width="130%" height="135%">
+          <feDropShadow dx="0" dy="6" stdDeviation="6" floodColor="#8b5a2b" floodOpacity="0.14" />
+        </filter>
+      </defs>
+
+      {/* 은은한 후광 원 */}
+      <circle cx="150" cy="96" r="82" fill="url(#unseLockAura)" />
+      <circle cx="150" cy="96" r="68" stroke="#ffffff" strokeOpacity="0.72" strokeWidth="1.5" />
+
+      {/* 좌측 전통 문양 원형 장식 */}
+      <g opacity="0.55" stroke="#b98a52" strokeWidth="1.35">
+        <circle cx="38" cy="70" r="11" />
+        <path d="M38 59v22M27 70h22" />
+        <path d="M33 65h10v10H33z" />
+      </g>
+
+      {/* 좌상단 초승달 */}
+      <path
+        d="M94 24c-11 2-19 12-17 24 2 11 13 19 25 16 4-1 8-3 11-6-9 2-18-3-20-12-2-8 2-16 8-20-2-2-5-2-7-2Z"
+        fill="url(#unseMoonGrad)"
+        stroke="#b68335"
+        strokeWidth="1.4"
+        strokeLinejoin="round"
+      />
+
+      {/* 좌측 구름 (상/하) */}
+      <g stroke="#b88c5d" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        <path
+          d="M52 103c-6 0-10-3.2-10-7.2 0-3.6 3.2-6.5 7.5-6.8 1.4-4.2 5.7-7.2 10.9-7.2 5.4 0 9.8 3.2 11 7.6 1-.3 2.1-.4 3.2-.4 4.8 0 8.4 3 8.4 6.8 0 4-3.8 7.2-8.8 7.2H52Z"
+          fill="url(#unseCloudGrad)"
+        />
+        <path d="M56 97.5c2.2-1.8 5.8-1.8 8 0" strokeOpacity="0.65" />
+        <path
+          d="M72 162c-5.5 0-9.5-2.8-9.5-6.4 0-3.2 2.8-5.7 6.7-6 1.3-3.7 5-6.4 9.7-6.4 4.8 0 8.8 2.8 9.9 6.7 1-.2 1.9-.3 2.9-.3 4.3 0 7.5 2.7 7.5 6 0 3.5-3.4 6.4-7.9 6.4H72Z"
+          fill="url(#unseCloudGrad)"
+        />
+      </g>
+
+      {/* 우측 상단 구름 */}
+      <g stroke="#b88c5d" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+        <path
+          d="M210 66c-5.6 0-9.6-3-9.6-6.7 0-3.3 2.9-5.9 6.9-6.2 1.4-3.9 5.3-6.6 10.1-6.6 5 0 9.1 2.9 10.3 7 .9-.2 1.9-.3 2.9-.3 4.5 0 7.9 2.8 7.9 6.3 0 3.6-3.6 6.5-8.3 6.5H210Z"
+          fill="url(#unseCloudGrad)"
+        />
+        <path d="M214 60.5c2.2-1.7 5.5-1.7 7.6 0" strokeOpacity="0.65" />
+      </g>
+
+      {/* 중앙 황금 전통 자물쇠 */}
+      <g filter="url(#unseSoftShadow)">
+        {/* 자물쇠 고리 */}
+        <path
+          d="M126 76V55c0-13.8 10.7-25 24-25s24 11.2 24 25v21"
+          stroke="#a8762c"
+          strokeWidth="12.5"
+          strokeLinecap="round"
+        />
+        <path
+          d="M126 76V55c0-13.8 10.7-25 24-25s24 11.2 24 25v21"
+          stroke="url(#unseGoldShackle)"
+          strokeWidth="9"
+          strokeLinecap="round"
+        />
+        <path
+          d="M132 72V55c0-10.2 8-18.5 18-18.5"
+          stroke="#fffbe8"
+          strokeOpacity="0.7"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+        />
+
+        {/* 자물쇠 몸체 */}
+        <rect
+          x="108"
+          y="70"
+          width="84"
+          height="78"
+          rx="13"
+          fill="url(#unseGoldBody)"
+          stroke="#9e6d26"
+          strokeWidth="1.8"
+        />
+        <rect
+          x="114"
+          y="76"
+          width="72"
+          height="66"
+          rx="9"
+          fill="url(#unseGoldInner)"
+          stroke="#c89742"
+          strokeWidth="1.1"
+        />
+
+        {/* 4모서리 전통 격자 문양 */}
+        <g stroke="#b68436" strokeWidth="1.35" strokeLinecap="square" opacity="0.82">
+          {/* 좌상 */}
+          <path d="M119 81h12v5h-7v6h-5V81Z" />
+          <path d="M124 81v3h4" />
+          {/* 우상 */}
+          <path d="M181 81h-12v5h7v6h5V81Z" />
+          <path d="M176 81v3h-4" />
+          {/* 좌하 */}
+          <path d="M119 137h12v-5h-7v-6h-5v11Z" />
+          <path d="M124 137v-3h4" />
+          {/* 우하 */}
+          <path d="M181 137h-12v-5h7v-6h5v11Z" />
+          <path d="M176 137v-3h-4" />
+        </g>
+
+        {/* 자물쇠 테두리 상단·하단 작은 마름모 별 */}
+        <path d="M150 78.5l2.2 2.5-2.2 2.5-2.2-2.5 2.2-2.5Z" fill="#fffdf4" />
+        <path d="M150 134.5l2.2 2.5-2.2 2.5-2.2-2.5 2.2-2.5Z" fill="#fffdf4" />
+
+        {/* 열쇠 구멍 */}
+        <circle cx="150" cy="102" r="8.2" fill="#6d4315" />
+        <path d="M145.6 107.5h8.8l2.2 15.5h-13.2l2.2-15.5Z" fill="#6d4315" />
+        <circle cx="148.2" cy="100.2" r="2" fill="#8f5f24" opacity="0.55" />
+      </g>
+
+      {/* 우하단 별자리 두루마리 */}
+      <g transform="translate(206 138) rotate(22)" filter="url(#unseSoftShadow)">
+        <rect x="-18" y="-24" width="36" height="48" rx="3" fill="url(#unseScrollGrad)" stroke="#9e6d3b" strokeWidth="1.5" />
+        {/* 상단 축 */}
+        <rect x="-23" y="-28" width="46" height="7" rx="3.5" fill="#d9b280" stroke="#8a5a2d" strokeWidth="1.4" />
+        {/* 하단 축 */}
+        <rect x="-23" y="21" width="46" height="7" rx="3.5" fill="#d9b280" stroke="#8a5a2d" strokeWidth="1.4" />
+        {/* 두루마리 안 별자리 */}
+        <path d="M-8 -10 L4 -6 L-2 4 L9 10" stroke="#a67c52" strokeWidth="1.2" strokeDasharray="1.5 1.5" />
+        <circle cx="-8" cy="-10" r="1.8" fill="#8a5a2d" />
+        <circle cx="4" cy="-6" r="1.8" fill="#8a5a2d" />
+        <circle cx="-2" cy="4" r="1.8" fill="#8a5a2d" />
+        <circle cx="9" cy="10" r="1.8" fill="#8a5a2d" />
+      </g>
+
+      {/* 반짝이는 별빛 포인트 */}
+      <g fill="#e1b156">
+        <path d="M56 32l2 5.5 5.5 2-5.5 2-2 5.5-2-5.5-5.5-2 5.5-2 2-5.5Z" />
+        <path d="M192 22l2.2 6.2 6.2 2.2-6.2 2.2-2.2 6.2-2.2-6.2-6.2-2.2 6.2-2.2 2.2-6.2Z" />
+        <path d="M114 35l1.3 3.5 3.5 1.3-3.5 1.3-1.3 3.5-1.3-3.5-3.5-1.3 3.5-1.3 1.3-3.5Z" />
+        <path d="M210 88l1.6 4.2 4.2 1.6-4.2 1.6-1.6 4.2-1.6-4.2-4.2-1.6 4.2-1.6 1.6-4.2Z" />
+        <path d="M262 74l1.5 4 4 1.5-4 1.5-1.5 4-1.5-4-4-1.5 4-1.5 1.5-4Z" opacity="0.72" />
+        <circle cx="242" cy="28" r="2.2" />
+        <circle cx="44" cy="128" r="2" opacity="0.75" />
+        <circle cx="195" cy="70" r="1.8" />
+        <circle cx="102" cy="130" r="1.8" opacity="0.8" />
+      </g>
+    </svg>
+  );
+}
+
 export default function GuestServicePreview({
   serviceKey,
   nextPath,
@@ -358,82 +549,106 @@ export default function GuestServicePreview({
         })}
       </nav>
 
-      {/* 간단 로그인 안내 카드 + 로그인 페이지 연결 버튼 */}
+      {/* 재디자인된 간단 로그인 안내 카드 (따뜻한 한지·금빛 자물쇠 일러스트 + 로그인 CTA) */}
       <section
         role="status"
         aria-live="polite"
         className="unse-gp-login-card"
         style={{
-          marginTop: "22px",
-          borderRadius: "20px",
-          border: "1.5px solid #f2d5d5",
-          background: "linear-gradient(180deg, #fff6f6 0%, #fffafa 100%)",
-          padding: "28px 26px",
+          margin: "28px auto 0",
+          width: "100%",
+          maxWidth: "520px",
+          borderRadius: "26px",
+          border: "1.5px solid #efe0d1",
+          background:
+            "radial-gradient(circle at 50% 24%, rgba(255, 240, 212, 0.72) 0%, rgba(254, 236, 224, 0.46) 46%, rgba(255, 255, 255, 1) 82%), linear-gradient(180deg, #fff9ef 0%, #fff6f1 44%, #ffffff 100%)",
+          padding: "30px 28px 34px",
           display: "flex",
-          flexWrap: "wrap",
+          flexDirection: "column",
           alignItems: "center",
-          justifyContent: "space-between",
-          gap: "18px",
+          textAlign: "center",
+          boxShadow: "0 16px 40px rgba(128, 78, 38, 0.09)",
         }}
       >
-        <div style={{ minWidth: 0, flex: "1 1 280px" }}>
-          <p
-            className="unse-gp-login-title"
-            style={{
-              margin: 0,
-              fontSize: "22px",
-              fontWeight: 800,
-              color: "#7f1d1d",
-              lineHeight: 1.45,
-              wordBreak: "keep-all",
-            }}
-          >
-            간단 로그인이 필요한 서비스입니다
-          </p>
-          <p
-            className="unse-gp-login-sub"
-            style={{
-              margin: "8px 0 0",
-              fontSize: "16.5px",
-              fontWeight: 500,
-              color: "#6b4a4a",
-              lineHeight: 1.6,
-              wordBreak: "keep-all",
-            }}
-          >
-            카카오 · 네이버 · 구글 또는 이메일로 간편 로그인하면 내 사주에 맞춘{" "}
-            <strong>{meta.titleAccent}</strong> 풀이를 바로 보실 수 있어요.
-          </p>
+        <span
+          className="unse-gp-lock-pill"
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: "6px",
+            padding: "7px 16px",
+            borderRadius: "9999px",
+            border: "1px solid #ecd8b8",
+            backgroundColor: "rgba(255, 247, 233, 0.92)",
+            color: "#6d4822",
+            fontSize: "14.5px",
+            fontWeight: 800,
+            boxShadow: "0 4px 12px rgba(176, 128, 60, 0.1)",
+          }}
+        >
+          <Lock size={14} strokeWidth={2.4} style={{ color: "#a4742d" }} aria-hidden="true" />
+          <span>로그인 후 즉시 열람</span>
+        </span>
+
+        <div className="unse-gp-illus-wrap" style={{ marginTop: "10px", width: "100%", maxWidth: "290px" }}>
+          <FortuneLockIllustration />
         </div>
+
+        <h2
+          className="unse-gp-login-title"
+          style={{
+            margin: "6px 0 0",
+            fontSize: "25px",
+            fontWeight: 900,
+            letterSpacing: "-0.03em",
+            color: "#3f1710",
+            lineHeight: 1.38,
+            wordBreak: "keep-all",
+          }}
+        >
+          간단 로그인이 필요한 서비스입니다
+        </h2>
 
         <Link
           href={loginHref}
           className="unse-gp-login-btn"
           style={{
+            marginTop: "24px",
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
             gap: "8px",
-            minHeight: "50px",
+            width: "100%",
+            maxWidth: "380px",
+            minHeight: "56px",
             padding: "0 28px",
-            borderRadius: "14px",
+            borderRadius: "15px",
             backgroundColor: meta.ctaBg,
             color: "#ffffff",
-            fontSize: "17.5px",
+            fontSize: "18.5px",
             fontWeight: 800,
+            letterSpacing: "-0.02em",
             textDecoration: "none",
-            boxShadow: "0 6px 18px rgba(33, 88, 220, 0.24)",
+            boxShadow: "0 10px 24px rgba(33, 88, 220, 0.26)",
+            transition: "transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease",
             whiteSpace: "nowrap",
           }}
         >
-          <LogIn size={18} aria-hidden="true" />
-          <span>로그인</span>
+          <span>3초 만에 로그인하고 풀이 보기</span>
+          <ArrowRight size={19} strokeWidth={2.5} aria-hidden="true" />
         </Link>
       </section>
 
       <style>{`
+        .unse-gp-illus {
+          display: block;
+          width: 100%;
+          height: auto;
+        }
         .unse-gp-login-btn:hover {
           background-color: ${meta.ctaHoverBg} !important;
+          transform: translateY(-1px);
+          box-shadow: 0 12px 28px rgba(33, 88, 220, 0.32) !important;
         }
         @media (max-width: 767px) {
           .unse-guest-preview {
@@ -467,25 +682,26 @@ export default function GuestServicePreview({
             font-size: 14px !important;
           }
           .unse-gp-login-card {
-            margin-top: 16px !important;
-            padding: 20px 18px !important;
-            border-radius: 16px !important;
-            flex-direction: column !important;
-            align-items: flex-start !important;
-            gap: 14px !important;
+            margin-top: 18px !important;
+            padding: 24px 20px 26px !important;
+            border-radius: 22px !important;
+          }
+          .unse-gp-lock-pill {
+            padding: 6px 14px !important;
+            font-size: 13px !important;
+          }
+          .unse-gp-illus-wrap {
+            max-width: 240px !important;
           }
           .unse-gp-login-title {
-            font-size: 17.5px !important;
-          }
-          .unse-gp-login-sub {
-            margin-top: 6px !important;
-            font-size: 14px !important;
+            font-size: 20px !important;
           }
           .unse-gp-login-btn {
-            min-height: 44px !important;
-            padding: 0 22px !important;
-            font-size: 15px !important;
-            border-radius: 12px !important;
+            margin-top: 20px !important;
+            min-height: 50px !important;
+            padding: 0 20px !important;
+            font-size: 16px !important;
+            border-radius: 13px !important;
           }
         }
       `}</style>
