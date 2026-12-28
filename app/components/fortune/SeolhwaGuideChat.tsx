@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, RotateCcw, X } from "lucide-react";
+import { ArrowRight, ArrowUp, MessagesSquare, RotateCcw, X } from "lucide-react";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
   loadActiveSajuChart,
@@ -11,6 +11,7 @@ import {
 import styles from "./SeolhwaGuideChat.module.css";
 
 type SeolhwaState = "idle" | "listen" | "think" | "talk";
+type ResizeDir = "n" | "s" | "e" | "w" | "nw" | "ne" | "sw" | "se";
 
 type ServiceKey =
   | "today"
@@ -40,9 +41,21 @@ type WindowPos = {
   top: number;
 };
 
+type WindowSize = {
+  width: number;
+  height: number;
+};
+
 const STORAGE_CLOSED_SESSION = "unseinsight:seolhwa-closed-v1";
 const STORAGE_POS = "unseinsight:seolhwa-pos-v1";
+const STORAGE_SIZE = "unseinsight:seolhwa-size-v2";
+const STORAGE_VIEW_MODE = "unseinsight:seolhwa-view-v2";
 const STORAGE_CHAT_PREFIX = "unseinsight:seolhwa-chat-v1:";
+
+const DEFAULT_WIDTH = 384;
+const DEFAULT_HEIGHT = 636;
+const MIN_WIDTH = 320;
+const MIN_HEIGHT = 440;
 
 const VIDEO_PATHS: Record<SeolhwaState, string> = {
   idle: "/images/seolhwa/seolhwa-idle.mp4",
@@ -145,14 +158,23 @@ function makeMsgId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function clampSize(size: WindowSize): WindowSize {
+  const maxW = Math.max(MIN_WIDTH, Math.min(760, window.innerWidth - 20));
+  const maxH = Math.max(MIN_HEIGHT, Math.min(920, window.innerHeight - 24));
+  return {
+    width: Math.round(Math.min(Math.max(MIN_WIDTH, size.width), maxW)),
+    height: Math.round(Math.min(Math.max(MIN_HEIGHT, size.height), maxH)),
+  };
+}
+
 function clampPosition(pos: WindowPos, winWidth: number, winHeight: number): WindowPos {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const maxLeft = Math.max(8, vw - winWidth - 8);
   const maxTop = Math.max(8, vh - Math.min(winHeight, vh - 16) - 8);
   return {
-    left: Math.min(Math.max(8, pos.left), maxLeft),
-    top: Math.min(Math.max(8, pos.top), maxTop),
+    left: Math.round(Math.min(Math.max(8, pos.left), maxLeft)),
+    top: Math.round(Math.min(Math.max(8, pos.top), maxTop)),
   };
 }
 
@@ -167,6 +189,9 @@ export default function SeolhwaGuideChat() {
   const [open, setOpen] = useState(false);
   const [showTeaser, setShowTeaser] = useState(false);
   const [sheetMaxHeight, setSheetMaxHeight] = useState<number | null>(null);
+
+  // 보기 모드: false = 자막 모드(설화 크게, 최신 말풍선 1개만) / true = 전체 대화 기록 보기
+  const [showHistory, setShowHistory] = useState(false);
 
   // 사주 연결 상태
   const [chartId, setChartId] = useState("");
@@ -187,9 +212,12 @@ export default function SeolhwaGuideChat() {
   const [videoMissing, setVideoMissing] = useState<Partial<Record<SeolhwaState, boolean>>>({});
   const [preloadOthers, setPreloadOthers] = useState(false);
 
-  // PC 드래그 위치 상태
+  // PC 드래그 위치 & 자유 크기 조절 상태
   const [pos, setPos] = useState<WindowPos | null>(null);
+  const [size, setSize] = useState<WindowSize | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [resizing, setResizing] = useState(false);
+
   const dragRef = useRef<{
     pointerId: number;
     startX: number;
@@ -198,9 +226,21 @@ export default function SeolhwaGuideChat() {
     origTop: number;
   } | null>(null);
 
+  const resizeRef = useRef<{
+    pointerId: number;
+    dir: ResizeDir;
+    startX: number;
+    startY: number;
+    origLeft: number;
+    origTop: number;
+    origWidth: number;
+    origHeight: number;
+  } | null>(null);
+
   const windowRef = useRef<HTMLDivElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const latestPosRef = useRef<WindowPos | null>(null);
+  const latestSizeRef = useRef<WindowSize | null>(null);
   const openRef = useRef(false);
   const prevServiceKeyRef = useRef<ServiceKey | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -214,39 +254,72 @@ export default function SeolhwaGuideChat() {
     think: null,
   });
 
-  // 1) 클라이언트 마운트 + 모바일 여부 감지 + 초기 열림 규칙
+  // 1) 클라이언트 마운트 + 모바일 감지 + 저장된 위치·크기·보기모드 복원
   useEffect(() => {
     setMounted(true);
     const mobile = window.innerWidth < 768;
     setIsMobile(mobile);
 
+    try {
+      const savedView = localStorage.getItem(STORAGE_VIEW_MODE);
+      if (savedView === "history") setShowHistory(true);
+      else setShowHistory(false);
+    } catch {
+      // 무시
+    }
+
     const onResize = () => {
       const nextMobile = window.innerWidth < 768;
       setIsMobile(nextMobile);
-      if (!nextMobile && windowRef.current) {
-        const rect = windowRef.current.getBoundingClientRect();
-        setPos((prev) =>
-          prev ? clampPosition(prev, rect.width || 392, rect.height || 650) : null,
-        );
+      if (!nextMobile) {
+        setSize((prev) => {
+          if (!prev) return null;
+          const clamped = clampSize(prev);
+          latestSizeRef.current = clamped;
+          setPos((prevPos) => {
+            if (!prevPos) return null;
+            const cPos = clampPosition(prevPos, clamped.width, clamped.height);
+            latestPosRef.current = cPos;
+            return cPos;
+          });
+          return clamped;
+        });
       }
     };
     window.addEventListener("resize", onResize);
 
-    // 저장된 PC 드래그 위치 복원
     if (!mobile) {
+      let restoredSize: WindowSize | null = null;
       try {
-        const rawPos = localStorage.getItem(STORAGE_POS);
-        if (rawPos) {
-          const parsed = JSON.parse(rawPos) as WindowPos;
-          if (Number.isFinite(parsed?.left) && Number.isFinite(parsed?.top)) {
-            setPos(clampPosition(parsed, 392, Math.min(650, window.innerHeight - 104)));
+        const rawSize = localStorage.getItem(STORAGE_SIZE);
+        if (rawSize) {
+          const parsedSize = JSON.parse(rawSize) as WindowSize;
+          if (Number.isFinite(parsedSize?.width) && Number.isFinite(parsedSize?.height)) {
+            restoredSize = clampSize(parsedSize);
+            setSize(restoredSize);
+            latestSizeRef.current = restoredSize;
           }
         }
       } catch {
         // 무시
       }
 
-      // PC에서는 이번 세션에 X로 닫지 않았다면 진입 시 설화창 자동 오픈
+      try {
+        const rawPos = localStorage.getItem(STORAGE_POS);
+        if (rawPos) {
+          const parsed = JSON.parse(rawPos) as WindowPos;
+          if (Number.isFinite(parsed?.left) && Number.isFinite(parsed?.top)) {
+            const w = restoredSize?.width ?? DEFAULT_WIDTH;
+            const h = restoredSize?.height ?? Math.min(DEFAULT_HEIGHT, window.innerHeight - 104);
+            const cPos = clampPosition(parsed, w, h);
+            setPos(cPos);
+            latestPosRef.current = cPos;
+          }
+        }
+      } catch {
+        // 무시
+      }
+
       const closedByUser = sessionStorage.getItem(STORAGE_CLOSED_SESSION) === "1";
       if (!closedByUser) {
         setOpen(true);
@@ -254,7 +327,6 @@ export default function SeolhwaGuideChat() {
         setShowTeaser(true);
       }
     } else {
-      // 모바일은 본문을 가리지 않고 아바타 + 미니 인사로 먼저 반김
       setOpen(false);
       setShowTeaser(true);
     }
@@ -262,7 +334,7 @@ export default function SeolhwaGuideChat() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // 2) 활성 사주 로드 및 사주 전환 이벤트 연동
+  // 2) 활성 사주 로드 및 전환 연동
   const loadChart = useCallback(async () => {
     try {
       const active = await loadActiveSajuChart({
@@ -305,7 +377,6 @@ export default function SeolhwaGuideChat() {
     setMessages([]);
   }, [mounted, chartReady, chartId]);
 
-  // 대화 저장 (초기 빈 배열로 기존 기록을 덮어쓰지 않도록 보호)
   useEffect(() => {
     if (!mounted || !chartReady || messages.length === 0) return;
     try {
@@ -318,7 +389,7 @@ export default function SeolhwaGuideChat() {
     }
   }, [messages, mounted, chartReady, chartId]);
 
-  // 4) 운세 메뉴가 바뀔 때마다 맥락에 맞는 설화 첫인사 추가 & 닫힘 상태에서 메뉴 이동 시 미니 알림
+  // 4) 운세 메뉴 전환 시 인사말 추가 & 닫힘 상태에서 이동 시 미니 알림
   useEffect(() => {
     if (!mounted || !isFortuneRoute || !chartReady) return;
     const isRouteChanged = prevServiceKeyRef.current !== serviceKey;
@@ -411,7 +482,6 @@ export default function SeolhwaGuideChat() {
       : "idle"
     : rawSeolhwaState;
 
-  // 상태 전환 시 활성 영상만 재생, 나머지는 페이드아웃 후 일시정지
   useEffect(() => {
     if (!mounted || !isFortuneRoute) return;
     const states: SeolhwaState[] = ["idle", "listen", "talk", "think"];
@@ -446,16 +516,12 @@ export default function SeolhwaGuideChat() {
     return () => window.clearTimeout(pauseTimer);
   }, [open, activeVideoState, mounted, isFortuneRoute]);
 
-  // 새 메시지 스크롤 맨 아래로
   useEffect(() => {
-    if (!open) return;
+    if (!open || !showHistory) return;
     const el = scrollRef.current;
-    if (el) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [messages, sending, open]);
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages, sending, open, showHistory]);
 
-  // 입력창 높이 자동 조절
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
@@ -463,7 +529,6 @@ export default function SeolhwaGuideChat() {
     el.style.height = `${Math.min(el.scrollHeight, 84)}px`;
   }, [input, open]);
 
-  // 컴포넌트 언마운트 타이머 정리
   useEffect(() => {
     return () => {
       if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
@@ -472,7 +537,32 @@ export default function SeolhwaGuideChat() {
     };
   }, []);
 
-  // 입력 시 경청(listen) 전환
+  const handleToggleViewMode = () => {
+    setShowHistory((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_VIEW_MODE, next ? "history" : "subtitle");
+      } catch {
+        // 무시
+      }
+      return next;
+    });
+  };
+
+  const handleResetBounds = () => {
+    if (isMobile) return;
+    setPos(null);
+    setSize(null);
+    latestPosRef.current = null;
+    latestSizeRef.current = null;
+    try {
+      localStorage.removeItem(STORAGE_POS);
+      localStorage.removeItem(STORAGE_SIZE);
+    } catch {
+      // 무시
+    }
+  };
+
   const handleInputChange = (val: string) => {
     setInput(val);
     setError("");
@@ -487,7 +577,6 @@ export default function SeolhwaGuideChat() {
     }
   };
 
-  // 메시지 전송 -> think -> talk -> idle
   const sendMessage = async (rawText: string) => {
     const text = rawText.trim();
     if (!text || sending) return;
@@ -545,7 +634,6 @@ export default function SeolhwaGuideChat() {
         },
       ]);
 
-      // 답변 길이에 맞춰 4.5~12초 동안 '말하기(talk)' 영상 재생 후 idle 복귀
       setIsTalking(true);
       if (talkTimerRef.current) window.clearTimeout(talkTimerRef.current);
       const talkDuration = Math.min(12000, Math.max(4500, replyText.length * 110));
@@ -559,7 +647,6 @@ export default function SeolhwaGuideChat() {
     }
   };
 
-  // 닫기 / 열기 / 새 대화
   const handleClose = () => {
     setOpen(false);
     setShowTeaser(false);
@@ -593,9 +680,10 @@ export default function SeolhwaGuideChat() {
     setPinnedContext("");
     setError("");
     setIsTalking(false);
+    setShowHistory(false);
   };
 
-  // PC 헤더 드래그 이동 핸들러
+  // PC 헤더 드래그 이동
   const onHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (isMobile) return;
     const target = e.target as HTMLElement;
@@ -618,8 +706,8 @@ export default function SeolhwaGuideChat() {
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== e.pointerId) return;
     const winEl = windowRef.current;
-    const w = winEl?.offsetWidth || 392;
-    const h = winEl?.offsetHeight || 650;
+    const w = winEl?.offsetWidth || size?.width || DEFAULT_WIDTH;
+    const h = winEl?.offsetHeight || size?.height || DEFAULT_HEIGHT;
     const next = clampPosition(
       {
         left: drag.origLeft + (e.clientX - drag.startX),
@@ -652,7 +740,92 @@ export default function SeolhwaGuideChat() {
     }
   };
 
-  // 가장 최근 설화의 후속 질문이 있으면 그것을, 없으면 현재 메뉴 추천 질문을 표시
+  // PC 8방향 자유 크기 조절
+  const onResizePointerDown =
+    (dir: ResizeDir) => (e: React.PointerEvent<HTMLDivElement>) => {
+      if (isMobile) return;
+      e.stopPropagation();
+      e.preventDefault();
+      const winEl = windowRef.current;
+      if (!winEl) return;
+      const rect = winEl.getBoundingClientRect();
+      resizeRef.current = {
+        pointerId: e.pointerId,
+        dir,
+        startX: e.clientX,
+        startY: e.clientY,
+        origLeft: rect.left,
+        origTop: rect.top,
+        origWidth: rect.width,
+        origHeight: rect.height,
+      };
+      // 현재 화면 위치를 절대 좌표(left/top)로 고정해 반대쪽 모서리가 흔들리지 않도록 처리
+      latestPosRef.current = { left: Math.round(rect.left), top: Math.round(rect.top) };
+      latestSizeRef.current = { width: Math.round(rect.width), height: Math.round(rect.height) };
+      setPos(latestPosRef.current);
+      setSize(latestSizeRef.current);
+      setResizing(true);
+      e.currentTarget.setPointerCapture(e.pointerId);
+    };
+
+  const onResizePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rs = resizeRef.current;
+    if (!rs || rs.pointerId !== e.pointerId) return;
+    const dx = e.clientX - rs.startX;
+    const dy = e.clientY - rs.startY;
+    const maxW = Math.max(MIN_WIDTH, Math.min(760, window.innerWidth - 20));
+    const maxH = Math.max(MIN_HEIGHT, Math.min(920, window.innerHeight - 24));
+
+    let nextLeft = rs.origLeft;
+    let nextTop = rs.origTop;
+    let nextWidth = rs.origWidth;
+    let nextHeight = rs.origHeight;
+
+    if (rs.dir.includes("e")) {
+      const rightLimit = window.innerWidth - 8;
+      nextWidth = Math.min(Math.max(MIN_WIDTH, rs.origWidth + dx), maxW, rightLimit - rs.origLeft);
+    }
+    if (rs.dir.includes("w")) {
+      const desiredW = Math.min(Math.max(MIN_WIDTH, rs.origWidth - dx), maxW, rs.origLeft + rs.origWidth - 8);
+      nextLeft = rs.origLeft + (rs.origWidth - desiredW);
+      nextWidth = desiredW;
+    }
+    if (rs.dir.includes("s")) {
+      const bottomLimit = window.innerHeight - 8;
+      nextHeight = Math.min(Math.max(MIN_HEIGHT, rs.origHeight + dy), maxH, bottomLimit - rs.origTop);
+    }
+    if (rs.dir.includes("n")) {
+      const desiredH = Math.min(Math.max(MIN_HEIGHT, rs.origHeight - dy), maxH, rs.origTop + rs.origHeight - 8);
+      nextTop = rs.origTop + (rs.origHeight - desiredH);
+      nextHeight = desiredH;
+    }
+
+    const finalSize = { width: Math.round(nextWidth), height: Math.round(nextHeight) };
+    const finalPos = clampPosition({ left: nextLeft, top: nextTop }, finalSize.width, finalSize.height);
+    latestSizeRef.current = finalSize;
+    latestPosRef.current = finalPos;
+    setSize(finalSize);
+    setPos(finalPos);
+  };
+
+  const onResizePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rs = resizeRef.current;
+    if (!rs || rs.pointerId !== e.pointerId) return;
+    resizeRef.current = null;
+    setResizing(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // 무시
+    }
+    try {
+      if (latestSizeRef.current) localStorage.setItem(STORAGE_SIZE, JSON.stringify(latestSizeRef.current));
+      if (latestPosRef.current) localStorage.setItem(STORAGE_POS, JSON.stringify(latestPosRef.current));
+    } catch {
+      // 무시
+    }
+  };
+
   const activeChips = useMemo(() => {
     const lastSeolhwa = [...messages].reverse().find((m) => m.role === "seolhwa" && !m.isGreeting);
     if (lastSeolhwa?.followups && lastSeolhwa.followups.length > 0) {
@@ -660,6 +833,32 @@ export default function SeolhwaGuideChat() {
     }
     return serviceMeta.chips;
   }, [messages, serviceMeta.chips]);
+
+  // 자막 모드용 최신 설화 답변 및 직전 사용자 질문
+  const latestPair = useMemo(() => {
+    let lastSeolhwa: ChatMessage | null = null;
+    let lastUser: ChatMessage | null = null;
+    for (let i = messages.length - 1; i >= 0; i -= 1) {
+      const m = messages[i];
+      if (!lastSeolhwa && m.role === "seolhwa") {
+        lastSeolhwa = m;
+        continue;
+      }
+      if (lastSeolhwa && m.role === "user") {
+        lastUser = m;
+        break;
+      }
+    }
+    return {
+      lastSeolhwa,
+      lastUser: lastSeolhwa?.isGreeting ? null : lastUser,
+    };
+  }, [messages]);
+
+  const userTurnCount = useMemo(
+    () => messages.filter((m) => m.role === "user").length,
+    [messages],
+  );
 
   if (!mounted || !isFortuneRoute) return null;
 
@@ -672,14 +871,38 @@ export default function SeolhwaGuideChat() {
           ? styles.stateDotTalk
           : "";
 
-  const windowInlineStyle =
-    !isMobile && pos
-      ? { left: `${pos.left}px`, top: `${pos.top}px`, right: "auto", bottom: "auto" }
-      : isMobile && sheetMaxHeight
-        ? { height: `${sheetMaxHeight}px` }
-        : !isMobile
-          ? { right: "24px", bottom: "24px" }
-          : undefined;
+  const windowInlineStyle = !isMobile
+    ? {
+        ...(pos
+          ? { left: `${pos.left}px`, top: `${pos.top}px`, right: "auto", bottom: "auto" }
+          : { right: "24px", bottom: "24px" }),
+        ...(size ? { width: `${size.width}px`, height: `${size.height}px` } : {}),
+      }
+    : sheetMaxHeight
+      ? { height: `${sheetMaxHeight}px` }
+      : undefined;
+
+  const renderSeolhwaBubble = (msg: ChatMessage, compact: boolean) => (
+    <div key={msg.id} className={styles.msgRowSeolhwa}>
+      <div className={`${styles.bubbleSeolhwa} ${compact ? styles.bubbleSeolhwaSubtitle : ""}`}>
+        {msg.text}
+        {msg.reason && (
+          <div className={styles.bubbleActionRow}>
+            <details className={styles.reasonToggle}>
+              <summary>명리 근거 보기 ▾</summary>
+              <p>{msg.reason}</p>
+            </details>
+          </div>
+        )}
+      </div>
+      {msg.suggestDosa && (
+        <Link href="/consult" className={styles.dosaLinkBtn}>
+          <span>도사님과 1:1 심층 상담</span>
+          <ArrowRight size={13} aria-hidden="true" />
+        </Link>
+      )}
+    </div>
+  );
 
   return (
     <>
@@ -687,11 +910,7 @@ export default function SeolhwaGuideChat() {
       {!open && (
         <aside className={styles.launcherWrap} aria-label="설화 AI 상담 열기">
           {showTeaser && (
-            <div
-              role="status"
-              className={styles.teaserBubble}
-              onClick={handleOpen}
-            >
+            <div role="status" className={styles.teaserBubble} onClick={handleOpen}>
               <button
                 type="button"
                 className={styles.teaserClose}
@@ -731,11 +950,7 @@ export default function SeolhwaGuideChat() {
 
       {/* 열림 상태: 모바일 어두운 배경 */}
       {open && isMobile && (
-        <div
-          className={styles.mobileBackdrop}
-          onClick={handleClose}
-          aria-hidden="true"
-        />
+        <div className={styles.mobileBackdrop} onClick={handleClose} aria-hidden="true" />
       )}
 
       {/* 열림 상태: 설화 4종 동적 배경 상담창 */}
@@ -745,9 +960,83 @@ export default function SeolhwaGuideChat() {
           role="dialog"
           aria-modal={isMobile ? "true" : undefined}
           aria-label="설화 AI 상담창"
-          className={`${styles.windowRoot} ${dragging ? styles.windowDragging : ""}`}
+          className={`${styles.windowRoot} ${dragging || resizing ? styles.windowActiveMove : ""}`}
           style={windowInlineStyle}
         >
+          {/* PC 전용 8방향 자유 크기 조절 핸들 */}
+          {!isMobile && (
+            <>
+              <div
+                className={`${styles.resizeHandle} ${styles.resizeN}`}
+                onPointerDown={onResizePointerDown("n")}
+                onPointerMove={onResizePointerMove}
+                onPointerUp={onResizePointerUp}
+                onPointerCancel={onResizePointerUp}
+                aria-hidden="true"
+              />
+              <div
+                className={`${styles.resizeHandle} ${styles.resizeS}`}
+                onPointerDown={onResizePointerDown("s")}
+                onPointerMove={onResizePointerMove}
+                onPointerUp={onResizePointerUp}
+                onPointerCancel={onResizePointerUp}
+                aria-hidden="true"
+              />
+              <div
+                className={`${styles.resizeHandle} ${styles.resizeE}`}
+                onPointerDown={onResizePointerDown("e")}
+                onPointerMove={onResizePointerMove}
+                onPointerUp={onResizePointerUp}
+                onPointerCancel={onResizePointerUp}
+                aria-hidden="true"
+              />
+              <div
+                className={`${styles.resizeHandle} ${styles.resizeW}`}
+                onPointerDown={onResizePointerDown("w")}
+                onPointerMove={onResizePointerMove}
+                onPointerUp={onResizePointerUp}
+                onPointerCancel={onResizePointerUp}
+                aria-hidden="true"
+              />
+              <div
+                className={`${styles.resizeHandle} ${styles.resizeNW}`}
+                onPointerDown={onResizePointerDown("nw")}
+                onPointerMove={onResizePointerMove}
+                onPointerUp={onResizePointerUp}
+                onPointerCancel={onResizePointerUp}
+                aria-hidden="true"
+              />
+              <div
+                className={`${styles.resizeHandle} ${styles.resizeNE}`}
+                onPointerDown={onResizePointerDown("ne")}
+                onPointerMove={onResizePointerMove}
+                onPointerUp={onResizePointerUp}
+                onPointerCancel={onResizePointerUp}
+                aria-hidden="true"
+              />
+              <div
+                className={`${styles.resizeHandle} ${styles.resizeSW}`}
+                onPointerDown={onResizePointerDown("sw")}
+                onPointerMove={onResizePointerMove}
+                onPointerUp={onResizePointerUp}
+                onPointerCancel={onResizePointerUp}
+                aria-hidden="true"
+              />
+              <div
+                className={`${styles.resizeHandle} ${styles.resizeSE}`}
+                onPointerDown={onResizePointerDown("se")}
+                onPointerMove={onResizePointerMove}
+                onPointerUp={onResizePointerUp}
+                onPointerCancel={onResizePointerUp}
+                onDoubleClick={handleResetBounds}
+                title="드래그해 크기 조절 (더블클릭: 기본 크기 복원)"
+                aria-label="창 크기 조절"
+              >
+                <span className={styles.resizeGripDots} />
+              </div>
+            </>
+          )}
+
           {/* 배경 영상 4종 레이어 + 가독성 그라데이션 스크림 */}
           <div className={styles.videoStage} aria-hidden="true">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -760,7 +1049,6 @@ export default function SeolhwaGuideChat() {
               }}
             />
 
-            {/* 1. 기본 대기 (idle) */}
             {!videoMissing.idle && (
               <video
                 ref={(el) => {
@@ -784,7 +1072,6 @@ export default function SeolhwaGuideChat() {
               />
             )}
 
-            {/* 2. 경청·듣기 (listen) */}
             {preloadOthers && !videoMissing.listen && (
               <video
                 ref={(el) => {
@@ -802,7 +1089,6 @@ export default function SeolhwaGuideChat() {
               />
             )}
 
-            {/* 3. 말하기·답변 (talk) */}
             {preloadOthers && !videoMissing.talk && (
               <video
                 ref={(el) => {
@@ -820,7 +1106,6 @@ export default function SeolhwaGuideChat() {
               />
             )}
 
-            {/* 4. 생각·풀이 (think) */}
             {preloadOthers && !videoMissing.think && (
               <video
                 ref={(el) => {
@@ -850,6 +1135,11 @@ export default function SeolhwaGuideChat() {
               onPointerMove={onHeaderPointerMove}
               onPointerUp={onHeaderPointerUp}
               onPointerCancel={onHeaderPointerUp}
+              onDoubleClick={(e) => {
+                if ((e.target as HTMLElement).closest("button")) return;
+                handleResetBounds();
+              }}
+              title={!isMobile ? "드래그해 이동 · 더블클릭해 기본 위치/크기 복원" : undefined}
             >
               <span className={styles.sheetGrabBar} aria-hidden="true" />
               <div className={styles.headerLeft}>
@@ -862,12 +1152,22 @@ export default function SeolhwaGuideChat() {
               <div className={styles.headerActions}>
                 <button
                   type="button"
+                  className={`${styles.modeToggleBtn} ${showHistory ? styles.modeToggleBtnActive : ""}`}
+                  onClick={handleToggleViewMode}
+                  title={showHistory ? "설화 크게 보기 (자막 모드)" : "이전 대화 전체 보기"}
+                  aria-pressed={showHistory}
+                >
+                  <MessagesSquare size={12.5} strokeWidth={2.2} aria-hidden="true" />
+                  <span>{showHistory ? "자막" : userTurnCount > 0 ? `대화 ${userTurnCount}` : "대화"}</span>
+                </button>
+                <button
+                  type="button"
                   className={styles.headerIconBtn}
                   onClick={handleResetChat}
                   title="새 대화 시작"
                   aria-label="새 대화 시작"
                 >
-                  <RotateCcw size={15} strokeWidth={2.2} aria-hidden="true" />
+                  <RotateCcw size={14} strokeWidth={2.2} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -876,55 +1176,74 @@ export default function SeolhwaGuideChat() {
                   title="닫기"
                   aria-label="설화 상담창 닫기"
                 >
-                  <X size={17} strokeWidth={2.4} aria-hidden="true" />
+                  <X size={16} strokeWidth={2.4} aria-hidden="true" />
                 </button>
               </div>
             </div>
 
             {/* 설화 얼굴이 가려지지 않는 투명 공간 */}
-            <div className={styles.faceSpacer} aria-hidden="true" />
+            <div
+              className={showHistory ? styles.faceSpacer : styles.faceSpacerCompact}
+              aria-hidden="true"
+            />
 
-            {/* 대화 말풍선 목록 */}
-            <div ref={scrollRef} className={styles.messagesArea}>
-              {messages.map((msg) =>
-                msg.role === "user" ? (
-                  <div key={msg.id} className={styles.msgRowUser}>
-                    <div className={styles.bubbleUser}>{msg.text}</div>
-                  </div>
-                ) : (
-                  <div key={msg.id} className={styles.msgRowSeolhwa}>
-                    <div className={styles.bubbleSeolhwa}>
-                      {msg.text}
-                      {msg.reason && (
-                        <details className={styles.reasonToggle}>
-                          <summary>명리 근거 보기 ▾</summary>
-                          <p>{msg.reason}</p>
-                        </details>
-                      )}
+            {/* 자막 모드(기본): 최신 답변 1개만 깔끔하게 / 대화 모드: 전체 스크롤 */}
+            {showHistory ? (
+              <div ref={scrollRef} className={styles.messagesArea}>
+                {messages.map((msg) =>
+                  msg.role === "user" ? (
+                    <div key={msg.id} className={styles.msgRowUser}>
+                      <div className={styles.bubbleUser}>{msg.text}</div>
                     </div>
-                    {msg.suggestDosa && (
-                      <Link href="/consult" className={styles.dosaLinkBtn}>
-                        <span>도사님과 1:1 심층 상담</span>
-                        <ArrowRight size={13} aria-hidden="true" />
-                      </Link>
+                  ) : (
+                    renderSeolhwaBubble(msg, false)
+                  ),
+                )}
+
+                {sending && (
+                  <div className={styles.msgRowSeolhwa}>
+                    <div className={styles.typingIndicator} role="status">
+                      <span>설화가 사주를 살피고 있어요</span>
+                      <span className={styles.typingDot} />
+                      <span className={styles.typingDot} />
+                      <span className={styles.typingDot} />
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className={styles.subtitleStage}>
+                {sending ? (
+                  <>
+                    {messages[messages.length - 1]?.role === "user" && (
+                      <div className={styles.compactQuestionEcho}>
+                        {messages[messages.length - 1].text}
+                      </div>
                     )}
-                  </div>
-                ),
-              )}
+                    <div className={styles.msgRowSeolhwa}>
+                      <div className={styles.typingIndicator} role="status">
+                        <span>설화가 사주를 살피고 있어요</span>
+                        <span className={styles.typingDot} />
+                        <span className={styles.typingDot} />
+                        <span className={styles.typingDot} />
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {latestPair.lastUser && (
+                      <div className={styles.compactQuestionEcho}>
+                        {latestPair.lastUser.text}
+                      </div>
+                    )}
+                    {latestPair.lastSeolhwa &&
+                      renderSeolhwaBubble(latestPair.lastSeolhwa, true)}
+                  </>
+                )}
+              </div>
+            )}
 
-              {sending && (
-                <div className={styles.msgRowSeolhwa}>
-                  <div className={styles.typingIndicator} role="status">
-                    <span>설화가 사주를 살피고 있어요</span>
-                    <span className={styles.typingDot} />
-                    <span className={styles.typingDot} />
-                    <span className={styles.typingDot} />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* 추천 질문 칩 */}
+            {/* 추천 질문 칩 (가로 슬림 한 줄) */}
             {activeChips.length > 0 && (
               <div className={styles.quickChips}>
                 {activeChips.map((chip) => (
@@ -987,7 +1306,7 @@ export default function SeolhwaGuideChat() {
                   onClick={() => void sendMessage(input)}
                   aria-label="전송"
                 >
-                  <ArrowUp size={18} strokeWidth={2.6} aria-hidden="true" />
+                  <ArrowUp size={17} strokeWidth={2.6} aria-hidden="true" />
                 </button>
               </div>
               {error && (

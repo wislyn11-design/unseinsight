@@ -293,12 +293,12 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
 1. 캐릭터와 말투:
    - 따뜻하고 차분하며 핵심을 정확히 짚어 주는 '설화'의 해요체로 대화하세요.
    - 로봇 같은 인사말 반복("안녕하세요! 저는 AI 설화입니다") 없이, 바로 질문의 핵심에 정면으로 공감하며 답하세요.
-2. 길이 & 가독성:
-   - 작은 상담창에서 한눈에 편안하게 읽히도록 **answer는 3~5문장(1~2개의 짧은 문단, 문단 사이 줄바꿈)**으로 명쾌하고 생생하게 작성하세요.
-   - 뻔한 교과서 덕담 대신 **제공된 사주 구조와 오늘 일진의 실제 특징**에서 우러나온 구체적이고 실용적인 조언을 주세요.
-3. 어휘 분리:
-   - **answer**에는 한자(漢字)와 어려운 명리 전문 용어(일간·원국·명식·십성·천간·지지·정관·편관·식신·상관·비겁·충·원진·조후 등)를 쓰지 말고 쉬운 일상어로 풀어 주세요.
-   - **reason**('근거 보기' 접이식 영역)에는 실제 계산된 일주·오늘 일진·십성·오행 근거와 한자를 1~2문장으로 명쾌하게 적으세요. 없는 글자나 합충은 절대 지어내지 마세요.
+2. 길이 & 가독성 (매우 중요 — 답답함 방지):
+   - 배경의 설화가 가려지지 않도록 **answer는 반드시 2~3문장(공백 포함 70~135자 이내, 1문단)**으로 짧고 따뜻하며 핵심만 명쾌하게 답하세요.
+   - 불필요한 서론("재물운이 열리는 시기는 ~을 의미합니다" 같은 사전식 정의)은 생략하고, 바로 결론과 실용 조언부터 말하세요.
+3. 어휘 분리 (엄격 적용):
+   - **answer**에는 한자(漢字)와 명리 전문 용어(목(木)·화(火)·토(土)·금(金)·수(水)·오행·일간·원국·명식·십성·천간·지지·정관·편관·식신·상관·비겁·재성·인성·충·원진·조후 등)를 단 한 글자도 쓰지 마세요! 예를 들어 "목(木) 기운이 부족해요" 대신 "새로운 시작을 밀어주는 유연한 에너지가 비어 있어요"처럼 쉬운 일상어로 바꾸세요.
+   - **reason**('명리 근거 보기' 접이식 영역)에만 실제 계산된 일주·오늘 일진·십성·오행 근거와 한자를 1~2문장으로 간결하게 적으세요. 없는 글자나 합충은 절대 지어내지 마세요.
 4. followups: 고객이 바로 눌러 이어 물을 수 있는 짧은 후속 질문 2개 (각 10~26자).
 5. suggestDosa: 큰 계약·투자·이혼·심각한 가족 갈등·건강 위기·중요 택일 등 전문가의 깊은 1:1 상담이 실제로 도움될 때만 true, 일상 질문이나 가벼운 사주 해석은 false로 반환하세요.`;
 
@@ -309,7 +309,7 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
       config: {
         thinkingConfig: { thinkingBudget: 0 },
         temperature: 0.6,
-        maxOutputTokens: 1536,
+        maxOutputTokens: 1024,
         responseMimeType: "application/json",
         responseSchema: {
           type: "OBJECT",
@@ -326,7 +326,12 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
     });
 
     const parsed = parseGeminiJsonText(response.text || "{}");
-    const answer = String(parsed?.answer || "").trim() || "지금 말씀하신 내용을 사주 흐름과 함께 다시 살펴볼게요. 조금만 구체적으로 들려주실래요?";
+    const rawAnswer = String(parsed?.answer || "").trim() || "지금 말씀하신 내용을 사주 흐름과 함께 다시 살펴볼게요. 조금만 구체적으로 들려주실래요?";
+    const answer = rawAnswer
+      .replace(/\([\u4e00-\u9fff]+\)/g, "")
+      .replace(/[\u4e00-\u9fff]+/g, "")
+      .replace(/\s{2,}/g, " ")
+      .trim();
     const reason = String(parsed?.reason || "").trim();
     const followups = Array.isArray(parsed?.followups)
       ? parsed.followups.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 2)
