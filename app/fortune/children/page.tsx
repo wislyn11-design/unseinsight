@@ -644,7 +644,7 @@ export default function ChildrenFortunePage() {
       }
 
       const sortedKey = [...cleanIds].sort().join("_");
-      const cacheKey = `family_compat_v2:${sortedKey}`;
+      const cacheKey = `family_compat_v3:${sortedKey}`;
 
       if (!forceRefresh) {
         const cached = readCache<FamilyCompatReport>(cacheKey);

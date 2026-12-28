@@ -671,12 +671,28 @@ export function buildFamilyCompatibilityContext(members = []) {
           },
         );
 
-        // 개인 심리 신호 보강 (compatibility.js의 extractIndividualDynamics 결과 재활용)
-        if (first.psychologySignals.length === 0 && compat.chartFacts?.a?.dynamics?.psychologySignals) {
-          first.psychologySignals = compat.chartFacts.a.dynamics.psychologySignals.slice(0, 4);
+        // 개인 핵심 십성 구조 (정형 문장 복붙을 막기 위해 간결한 팩트 태그로만 전달)
+        if (first.psychologySignals.length === 0 && compat.chartFacts?.a?.dynamics) {
+          const d = compat.chartFacts.a.dynamics;
+          const tags = [];
+          for (const ex of d.excessGroups || []) tags.push(`${ex.group}(${ex.elementLabel}) ${ex.count}자 과다`);
+          for (const ms of d.missingGroups || []) tags.push(`${ms.group}(${ms.elementLabel}) 0자 결핍`);
+          for (const ic of d.internalClashes || []) tags.push(`원국 내부 ${ic.positions} ${ic.label}`);
+          for (const ih of d.internalHarmonies || []) {
+            if (ih.type === "자체 삼합" || ih.type === "자체 방합") tags.push(ih.label);
+          }
+          first.psychologySignals = tags.slice(0, 6);
         }
-        if (second.psychologySignals.length === 0 && compat.chartFacts?.b?.dynamics?.psychologySignals) {
-          second.psychologySignals = compat.chartFacts.b.dynamics.psychologySignals.slice(0, 4);
+        if (second.psychologySignals.length === 0 && compat.chartFacts?.b?.dynamics) {
+          const d = compat.chartFacts.b.dynamics;
+          const tags = [];
+          for (const ex of d.excessGroups || []) tags.push(`${ex.group}(${ex.elementLabel}) ${ex.count}자 과다`);
+          for (const ms of d.missingGroups || []) tags.push(`${ms.group}(${ms.elementLabel}) 0자 결핍`);
+          for (const ic of d.internalClashes || []) tags.push(`원국 내부 ${ic.positions} ${ic.label}`);
+          for (const ih of d.internalHarmonies || []) {
+            if (ih.type === "자체 삼합" || ih.type === "자체 방합") tags.push(ih.label);
+          }
+          second.psychologySignals = tags.slice(0, 6);
         }
 
         const cross = compat.chartFacts?.cross || {};
@@ -707,7 +723,19 @@ export function buildFamilyCompatibilityContext(members = []) {
           skyEarthCombos: (cross.skyEarthCombos || []).slice(0, 3).map((s) => s.detail),
           crossClashes: (cross.crossClashes || []).slice(0, 4).map((c) => `${c.posA}-${c.posB} ${c.label}${c.isDayToDay ? "(일지 정충)" : ""}`),
           crossGrievances: (cross.crossGrievances || []).slice(0, 4).map((g) => `${g.posA}-${g.posB} ${g.label}`),
-          functionalRemedies: (cross.functionalRemedies || []).slice(0, 4).map((f) => f.note || f.label || f),
+          functionalRemedies: (cross.functionalRemedies || []).slice(0, 4).map((f) => (typeof f === "string" ? f : f.label || f.type || "")).filter(Boolean),
+          relationContext:
+            pairType === "parent-child"
+              ? `부모(${first.displayLabel}) → 자녀(${second.displayLabel})`
+              : pairType === "child-child"
+                ? (first.gender && second.gender
+                    ? first.gender === second.gender
+                      ? (first.gender === "남" ? "형제" : "자매")
+                      : "남매"
+                    : "자녀 사이")
+                : pairType === "parent-parent"
+                  ? "부부(부모 축)"
+                  : "가족",
         });
       } catch {
         rawPairs.push({
@@ -759,6 +787,17 @@ export function buildFamilyCompatibilityContext(members = []) {
 
   const parents = analyzedMembers.filter((m) => m.isParent);
   const children = analyzedMembers.filter((m) => m.isChild);
+  const childGenders = new Set(children.map((c) => c.gender).filter((g) => g === "남" || g === "여"));
+  const siblingTerm =
+    children.length < 2
+      ? ""
+      : childGenders.size === 2
+        ? "남매"
+        : childGenders.has("남")
+          ? "형제"
+          : childGenders.has("여")
+            ? "자매"
+            : "자녀들";
 
   // 가족 퍼즐 특이 구조 자동 감지 (부모에게 없는 오행을 특정 자녀가 채워 주는 구조 등)
   const familyPuzzleSignals = [];
@@ -786,7 +825,7 @@ export function buildFamilyCompatibilityContext(members = []) {
         notes.push("부모 두 분이 같은 중심 오행(비견)이라 양쪽 모두 자기 기준과 고집이 뚜렷함");
       }
       if ((pPair.dayBranchTags || []).includes("충")) {
-        notes.push("부모 일지가 정충(正沖)이라 평소 보완력은 크지만 자녀 교육 이견 시 정면충돌 위험이 큼");
+        notes.push("부모 두 분의 생활 리듬·자존심 자리가 정면으로 부딪히는 구조(일지 충)라, 평소 보완력은 크지만 자녀 교육 이견 시 양보 없는 대립 위험이 큼");
       }
       if ((pPair.complementaryElements || []).length >= 2) {
         notes.push(`부모 간 상호 보완 오행(${pPair.complementaryElements.join("·")})이 풍부해 합심하면 가정 기반이 매우 단단함`);
@@ -830,6 +869,7 @@ export function buildFamilyCompatibilityContext(members = []) {
     parentCount: parents.length,
     childCount: children.length,
     isMultiChild: children.length >= 2,
+    siblingTerm,
     isGroup: analyzedMembers.length >= 3,
     selectionSummary: analyzedMembers.map((m) => m.displayLabel).join(" · "),
     avgPairScore: avgScore,

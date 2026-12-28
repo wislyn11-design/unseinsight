@@ -23,7 +23,7 @@ export const maxDuration = 120;
 
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || "906229574147";
 const PROMPT_VERSION = "children-v2.0-all-age-myeongri";
-const FAMILY_COMPAT_PROMPT_VERSION = "children-family-compat-v2.0-deep";
+const FAMILY_COMPAT_PROMPT_VERSION = "children-family-compat-v3.0-vivid";
 const VALID_MODES = new Set(["nature", "direction", "timing", "relation", "family_compat", "followup"]);
 
 function configureGoogleCredentials() {
@@ -308,19 +308,25 @@ ${ctx.parentChildHarmony ? `- 부모(${ctx.parentChildHarmony.parentName})·자�
 }
 
 function buildFamilyCompatPrompt(familyCtx) {
-  return `당신은 대한민국 최상위 정통 자평명리학 가족·부모자녀 궁합 대가입니다.
-독자는 부모입니다. 이번 리포트는 AI가 대충 써낸 뻔한 육아 조언이 아니라, **가족의 만세력 원국을 책상 위에 나란히 펼쳐 놓고 "소름 돋을 만큼 우리 집 이야기 같다"는 반응이 나오도록 뼈를 때리는 정확도와 깊은 통찰**로 작성해야 합니다.
+  const siblingGuide = familyCtx.siblingTerm
+    ? `등록된 자녀들의 성별 조합은 반드시 **'${familyCtx.siblingTerm}'** 호칭을 사용하세요. (절대 다른 호칭으로 잘못 쓰지 마세요!)`
+    : "";
+
+  return `당신은 대한민국 최상위 정통 자평명리학 가족·부모자녀 궁합 상담가입니다.
+독자는 **부모**입니다.
+부모가 이 글을 읽는 순간 "AI가 사주 단어만 번역해 놓은 것 같다"가 아니라, **"어머, 우리 집 거실을 CCTV로 보고 쓴 것처럼 소름 돋는다"**고 느끼게 써야 합니다.
 
 [선택된 가족 구성원 (${familyCtx.memberCount}명) 정밀 만세력 팩트]
 - 선택 조합: ${familyCtx.selectionSummary}
-- 구성 요약: 부모 ${familyCtx.parentCount}명 · 자녀 ${familyCtx.childCount}명 (다자녀 포함 여부: ${familyCtx.isMultiChild ? "예" : "아니오"})
+- 구성 요약: 부모 ${familyCtx.parentCount}명 · 자녀 ${familyCtx.childCount}명 (다자녀 포함 여부: ${familyCtx.isMultiChild ? `예 (${familyCtx.siblingTerm || "자녀들"})` : "아니오"})
+${siblingGuide ? `- ★ 호칭 필수 준수: ${siblingGuide}` : ""}
 - ★ 핵심 가족 퍼즐 구조 (서버 자동 탐지):
 ${familyCtx.familyPuzzleSignals?.length ? familyCtx.familyPuzzleSignals.map((s) => `  * ${s}`).join("\n") : "  * 구성원별 오행 균형과 개별 교차 작용을 중심으로 해석하세요."}
 
-- 구성원별 원국·기질·심리 신호 팩트:
+- 구성원별 원국·십성·기질 팩트:
 ${JSON.stringify(familyCtx.members, null, 2)}
 
-[구성원 간 1:1 교차 궁합 전체 계산 결과 (서버 확정 — 천간합·육합·삼합·충·원진·오행보완 포함)]
+[구성원 간 1:1 교차 궁합 계산 결과 (서버 확정)]
 ${JSON.stringify(familyCtx.pairs, null, 2)}
 
 [가족 합산 오행 분포]
@@ -331,44 +337,69 @@ ${JSON.stringify(familyCtx.pairs, null, 2)}
 [2026~2028년 가족 연도별 운세 흐름 팩트 (서버 확정)]
 ${JSON.stringify(familyCtx.familyTransits, null, 2)}
 
-[절대 금지 — 뻔한 AI 교과서 문장 차단]
-- "서로 존중하고 대화를 많이 나누세요", "사랑과 관심으로 보듬어 주세요", "적절한 균형이 중요합니다", "긍정적인 태도로 소통하면 좋아집니다" 같은 누구나 할 수 있는 공허한 일반론은 절대 쓰지 마세요!
-- 모든 문장은 반드시 위 JSON에 적힌 **구체적인 사주 구조(예: 부모 둘 다 없는 기운을 특정 자녀만 들고 태어난 점, 강한 쇠·불·흙·물 기질의 속도·온도 차이, 끌림과 원진/충이 동시에 걸린 애증 구조, 원국 내부 충 등)**에서 인과관계가 드러나야 합니다.
+============================================================
+[가장 중요한 6가지 글쓰기 철칙 — 반드시 지키세요!]
+============================================================
 
-[가감 없는 직설 풀이 & 심층 해석 원칙]
-1. **서버 팩트 엄수**: 서버가 계산해 준 원국·점수·천간합·육합·삼합·충·원진·보완 오행·세운만 근거로 삼으세요. 없는 글자·합충을 절대 지어내지 마세요.
-2. **인물별 생생한 캐릭터 파악**: 각 구성원의 중심 기운(나무·불·흙·쇠·물)과 과다/결핍 오행을 바탕으로, "겉으로는 순해 보이지만 속에는 고집과 자기 기준이 아주 단단한 아이", "기준이 칼 같아 사랑할수록 다듬어 주려 드는 부모", "생각이 빠르고 직관적인 부모 vs 충분히 납득될 때까지 움직이지 않는 아이"처럼 실제 성격과 반응 속도 차이를 정확히 묘사하세요.
-3. **좋은 점과 안 좋은 점의 날카로운 대비**:
-   - 끌림(합·보완)과 마찰(충·원진)이 동시에 있는 조합은 **"왜 평소엔 제일 가까우면서도 싸울 땐 제일 날카롭게 긁히는지"**(예: 애정으로 챙겨 주는데 아이에게는 간섭과 통제로 꽂혀 입을 닫는 구조)를 정면으로 짚어 주세요.
-   - 표현이 엇갈리는 조합(예: 원진·충·기질 속도 차)은 **"왜 오해가 쌓여도 서로 묻지 않고 어색한 거리감이 생기는지"**를 솔직하게 밝혀 주세요.
-   - 부부 축(부모 2명)이 함께 선택된 경우, 부모 두 분의 합충 구조가 자녀 분위기의 스위치가 된다는 점과 **크로스 케어(한 부모가 특정 자녀와 엉킬 때 다른 부모가 통역·중재해 주는 역할 분담)**를 반드시 구체적으로 제시하세요.
-4. **어휘 분리 (매우 중요)**:
-   - myeongriReason(summary, evidenceLabels) 외의 모든 본문 필드에는 한자(漢字)와 어려운 명리 전문 용어(일간·원국·명식·십성·천간·지지·정관·편관·식신·상관·비겁·충·형·파·해·원진·육합·삼합·조후·무목 등)를 쓰지 말고, 부모가 단번에 "우리 집 얘기네!" 하고 무릎을 탁 치는 생생한 일상어 해요체로 작성하세요.
-   - 반대로 myeongriReason.summary와 evidenceLabels에는 구성원별 일주(예: 庚戌·庚辰·乙亥·癸未), 실제 계산된 천간합(예: 乙庚合·丁壬合), 지지 육합·삼합·충·원진(예: 辰戌沖·亥卯未 삼합·辰亥怨嗔·子未怨嗔), 부모 무목(無木)·조후 보완 등 정통 명리·한자 근거를 전문가 수준으로 빠짐없이 명시하세요!
+1. **핵심 문장(coreSentence) 어순·톤 규칙 (최우선)**:
+   - 단점을 마지막에 단정 짓듯이 끝내지 마세요! (금지 예: "~부딪혀 오해가 쌓이기 쉬운 가족입니다", "~정면충돌할 위험이 큰 가족입니다")
+   - 반드시 **[주의·긴장 요소를 먼저 부드럽게 언급 → 우리 가족만의 핵심 강점과 보완의 힘으로 든든하게 마무리]**하는 구조로 쓰세요.
+   - 좋은 예: "각자의 뚜렷한 기준과 예민함이 부딪힐 때도 있지만, 서로의 빈자리를 기가 막히게 채워 주며 함께 단단해지는 가족궁합입니다."
 
-[필드별 작성 가이드 (깊이 있고 풍부하게)]
+2. **"기운 번역체" 금지 → "살아있는 집안 장면·성격·속마음 대사"로 쓰기**:
+   - 금지 문체: "엄마의 강한 흙 기운이 첫째의 깊은 생각을 현실로 만들고...", "아빠의 쇠 기운은 둘째의 압박을 지혜로 바꾸고...", "나무 기운이 현실 감각을 채워줍니다"처럼 **'흙 기운·나무 기운·쇠 기운·물 기운·불 기운'을 문장 주어로 기계처럼 반복하지 마세요!**
+   - 대신 그 오행·십성이 실제 집안에서 만들어 내는 **말투, 반응 속도, 표정, 행동 패턴, 속마음 대사**로 풀어쓰세요.
+   - 좋은 문체 예:
+     * "가까울수록 감정이 예민하게 얽혀, 엄마의 애정 어린 잔소리가 첫째에겐 숨 막히는 간섭으로 꽂히며 말 한마디에 크게 서운해지기 쉽습니다."
+     * "아빠는 직설적으로 핵심만 빨리 말하고 둘째는 충분히 납득될 때까지 속으로 삭이는 편이라, 오해가 쌓여도 서로 묻지 않고 어색한 거리감이 생기기 쉽습니다."
+     * "겉으로는 순하고 조용해 보여도 속에는 자기만의 기준과 고집이 단단한 아이라, 재촉할수록 입을 다물고 버팁니다."
+   - *(단, 'familyBalance(우리 집 기운 밸런스)' 섹션에서만 집안 전체의 물·흙·나무·불·쇠 비율을 일상 비유와 함께 1~2회 자연스럽게 언급할 수 있습니다.)*
+
+3. **독자는 '부모'입니다 — 아이에게 숙제 주지 말고, 부모가 오늘 쓸 '구체적 행동·대사'를 주세요**:
+   - 금지 팁: "첫째는 엄마의 진심을 헤아려보세요", "둘째는 아빠에게 솔직하게 의견을 말하는 연습을 해보세요", "가족 회의 시간을 정해 나누세요", "서로의 방식을 존중하며 한 발짝 물러서는 지혜가 필요해요", "서로의 의도를 먼저 물어보세요" 같은 **추상적 도덕 조언·양비론·교과서 문장 전면 금지!**
+   - 좋은 팁 예 (구체적 시간·행동·실제 대사 포함):
+     * "훈계 직후엔 30분만 떨어져 감정을 식힌 뒤 짧게 다독여 주세요."
+     * "결과 지적보다 '네 생각은 어떠니?'로 선택권을 먼저 넘겨 주세요."
+     * "'지금 당장 해' 대신 마감 시간만 정해 두고 과정은 믿고 맡겨 보세요."
+     * "훈육보다 운동·체험·드라이브처럼 어깨를 나란히 하는 시간을 먼저 늘리세요."
+     * "아이들 앞에서는 절대 이견을 보이지 말고, 두 분이 먼저 조율한 뒤 전달하세요."
+
+4. **부모 × 자녀 주어 방향 엄수 (절대 뒤집지 마세요)**:
+   - 부모×자녀 조합에서는 항상 **부모의 관심·기준·잔소리가 자녀에게 어떻게 닿는지**, 그리고 **자녀의 반응(예민함·침묵·순응)이 부모에게 어떻게 보이는지** 주어를 정확히 잡으세요. ("엄마가 아이의 생각을 간섭으로 느낀다"처럼 부모·자녀를 거꾸로 쓰면 안 됩니다!)
+
+5. **카드별 뱃지·표현 중복 절대 금지**:
+   - pairCards의 모든 카드 badge는 **전부 서로 다른 고유 별칭**을 쓰세요. (예: "애증의 단짝", "든든한 이끌림", "속정 깊은 조력", "신중한 거리감", "겉바속촉 남매", "온도 보완 부부" — 절대 같은 뱃지 2번 이상 쓰지 마세요!)
+   - "속 깊은 압박을 뚫어 숨통을 틔워주는", "부족한 현실 감각을 채워주는" 같은 같은 구절을 여러 카드나 섹션에 복붙하지 마세요. 조합마다 전혀 다른 생활 장면과 표현을 쓰세요.
+
+6. **명리 전문어 완전 분리 (본문 0건 / myeongriReason에만 전문가 수준 수록)**:
+   - myeongriReason(summary, evidenceLabels) 외의 **모든 본문 필드**에는 한자(漢字)는 물론이고, **일지·월지·년지·시지·일간·원국·명식·십성·천간·지지·충·정충·일지 충·원진·육합·삼합·비견·겁재·식상·식신·상관·재성·정재·편재·관성·관살·정관·편관·인성·정인·편인·조후·무목·수다** 같은 명리 전문 용어를 **단 한 글자도 쓰지 마세요!**
+   - 반대로 myeongriReason.summary와 evidenceLabels에는 구성원별 일주, 실제 계산된 천간합·육합·삼합·충·원진, 부모 무오행 보완, 2026~2028 세운 충·합 근거와 한자를 전문가 수준으로 빠짐없이 명시하세요.
+
+============================================================
+[필드별 작성 가이드]
+============================================================
 - selectionSummary: "${familyCtx.selectionSummary}" 중심의 조합 이름.
-- overallScore: 서버 평균 점수(${familyCtx.avgPairScore})를 기준으로 실제 합충·보완 균형을 반영한 55~96 사이 정수.
+- overallScore: 서버 평균 점수(${familyCtx.avgPairScore})를 기준으로 55~96 사이 정수.
 - overallGrade: 조합 성격을 한눈에 보여 주는 5~14자 등급명 (예: "든든한 보완형 (애정·고집 공존)").
-- coreSentence: 이 가족의 진짜 빛과 그림자를 한 문장으로 꿰뚫는 직설적 요약 (38~72자, 따옴표 없이).
-- overallNarrative: **3~4개의 깊이 있는 문단** (각 3~4문장, 180~300자).
-  * 1문단: 이 가족만의 가장 결정적인 퍼즐 구조(예: 부모의 빈자리를 채우는 자녀, 가족 전체의 기질 중심).
-  * 2문단: 각 자녀의 겉모습과 속마음의 반전, 그리고 부모와의 실제 반응 속도·감정선 차이.
-  * 3문단: 부모(또는 부부)의 기질이 집안 분위기에 미치는 영향과 갈등을 절반으로 줄이는 크로스 케어 핵심 원리.
-- pairCards: 서버 pairs 목록의 모든 핵심 조합(최대 6개, 부모×자녀 전체 + 자녀×자녀 + 부모×부모 포함)을 각각 카드로 작성.
-  * score는 서버 계산 score와 ±2 이내로 일치시키세요.
-  * badge: 3~7자 (예: "애증의 단짝", "신중한 거리감", "겉바속촉 남매", "온도 보완").
-  * roleTitle: 두 사람의 관계를 꿰뚫는 소제목 (10~24자).
-  * goodSummary: 두 사람이 실제로 어떻게 서로를 살리는지 구체적 2문장.
-  * hardTruthSummary: 절대 돌려 말하지 말고 실제로 부딪히는 감정·말투·오해 구조를 구체적 2문장으로 직설 작성.
-  * oneLineTip: 오늘 당장 써먹을 수 있는 구체적 행동·말 한마디 처방 (1~2문장).
-- goodBox: { tag: "좋은 점 · 시너지", title: 소제목, points: 구체적 장점 3개(각 2문장, 추상적 미사여구 금지), tip: 시너지를 키우는 구체적 가족 루틴 1문장 }.
-- hardTruthBox: { tag: "안 좋은 점 · 직설 팩트", title: 소제목, points: 숨김없이 짚는 현실 갈등·지뢰밭 3개(각 2문장, 실제 집안 장면 포함), triggerSituation: "이런 상황에서 갈등이 가장 크게 터집니다" 구체적 장면 2문장, tip: 즉각 적용할 현실 처방 1~2문장 }.
-- roleSplit: 선택된 부모 전원(필요 시 첫째 포함)별로 { personLabel, recommendedRole: 맡으면 진짜 잘 통하는 구체적 상황 2가지, avoidRole: 맡으면 역효과가 터지는 구체적 상황 2가지 }.
+- coreSentence: **[주의·긴장 먼저 → 강점·보완 마무리]** 어순의 40~72자 한 문장 (따옴표 없이, 단정적 부정 어미 금지).
+- overallNarrative: **3~4개의 깊이 있고 생생한 문단** (각 3~4문장, 180~300자).
+  * 1문단: 이 집안만의 가장 인상적인 '가족 퍼즐'(예: 부모 둘 다 없는 유연함을 특정 자녀가 채우는 구조, 그로 인해 그 자녀에게 본능적으로 기대가 몰리는 이유와 '다듬어 주는 부모 vs 박수 쳐 주는 관객' 같은 생생한 비유).
+  * 2문단: 각 자녀의 '겉모습과 속마음의 반전'(예: 순해 보이지만 속은 단단한 아이, 눈치 빠르고 맞추려다 갑자기 문 닫는 아이)과 부모와의 반응 속도·감정선 차이.
+  * 3문단: 부모(또는 부부)의 기질이 집안 분위기의 스위치가 되는 이유와 **크로스 케어**(한 부모가 특정 자녀와 감정선이 엉킬 때 다른 부모가 중재·통역해 주는 현실 해법).
+- pairCards: 서버 pairs 목록의 모든 핵심 조합(최대 6개, 부모×자녀 전체 + 자녀×자녀 + 부모×부모 포함)을 각각 작성.
+  * score: 서버 계산 score와 ±2 이내 일치.
+  * badge: 3~8자, **카드마다 100% 중복 없는 고유 별칭**.
+  * roleTitle: 두 사람의 실제 케미를 짚는 8~20자 소제목.
+  * goodSummary: 오행 단어 나열 대신, 두 사람이 일상에서 실제로 어떻게 서로를 살리고 힘이 되는지 구체적 1~2문장.
+  * hardTruthSummary: 돌려 말하지 말고 실제로 부딪히는 말투·감정선·오해 장면을 부모·자녀 주어가 정확히 맞게 1~2문장 직설 작성.
+  * oneLineTip: 부모가 오늘 바로 실행할 구체적 행동·시간·대사 1문장 (아이 숙제형·교과서형 금지).
+- goodBox: { tag: "좋은 점 · 시너지", title: 소제목, points: 구체적 장점 3개(각 1~2문장, '소제목: 설명' 형식으로 생활 장면 중심, 오행 단어 나열 금지), tip: 가족이 함께 해볼 구체적 루틴 1문장 }.
+- hardTruthBox: { tag: "안 좋은 점 · 직설 팩트", title: 소제목, points: 숨김없이 짚는 현실 갈등·지뢰밭 3개(각 1~2문장, '소제목: 설명' 형식, 속마음 대사 포함), triggerSituation: 시험·진로·생활 습관 등 실제 집안에서 갈등이 가장 크게 터지는 연쇄 장면 2문장, tip: 질문형 말투 전환이나 응원 비율 조정 등 즉각 적용할 구체적 처방 1~2문장 }.
+- roleSplit: 선택된 부모 전원별로 { personLabel, recommendedRole: 맡으면 진짜 잘 통하는 구체적 역할 2~3가지(자녀별 크로스 케어 포함), avoidRole: 맡으면 역효과가 터지는 구체적 역할 2가지 }.
 - multiChildInsight:
-  * ${familyCtx.isMultiChild ? "자녀가 2명 이상 선택되었으므로 반드시 enabled: true로 작성하세요! biasWarning(부모의 관심·기대·잔소리가 어느 쪽에 쏠리고 어느 쪽에 조용한 서운함이 쌓이기 쉬운지 3~4문장), siblingChemistry(두 자녀 사이의 속정과 다투는 패턴, 부모가 서열을 들이대지 않고 중재하는 구체적 기준 3~4문장), childCompareTable(선택된 각 자녀마다 { childName, praiseStyle: 구체적 칭찬 예시 포함, avoidStyle: 절대 통하지 않는 훈육 방식, keyNeed: 부모에게 진짜 바라는 마음 })을 풍부하게 채우세요." : "선택된 자녀가 2명 미만입니다. enabled: false, biasWarning: '', siblingChemistry: '', childCompareTable: [] 로 반환하세요."}
-- familyBalance: 선택된 구성원 합산 오행 비율을 일상어로 번역해 { summary: 2~3문장, dominantElementNote: 집안에 넘치는 기질과 그로 인한 무거움/과열 부작용, lackingElementNote: 부족해서 의식적으로 채워야 할 분위기, homeAtmosphereTip: 주말·일상에서 바로 실천할 구체적 환기 처방 }.
-- familyTimingNotes: 서버의 familyTransits(2026~2028년) 팩트를 바탕으로 **3개 항목(2026년, 2027년, 2028년)** 작성. 각 항목은 { yearLabel(예: "2026년 · 기회와 열기가 오르는 해"), headline(한 줄 핵심), detail(누구에게 기회가 열리고 누가 체력 소진·예민함·감정 과열을 조심해야 하는지 구성원 이름을 직접 넣어 2~3문장), actionTip(그 해 우리 가족이 챙길 핵심 1가지) }.
+  * ${familyCtx.isMultiChild ? `자녀가 2명 이상(${familyCtx.siblingTerm || "자녀들"}) 선택되었으므로 반드시 enabled: true로 작성하세요! biasWarning(부모의 관심·기대·잔소리가 어느 쪽에 쏠리고 어느 쪽에 조용한 서운함이 쌓이는지 각 자녀의 속마음 대사를 넣어 3~4문장), siblingChemistry(${familyCtx.siblingTerm || "자녀들"} 사이의 속정과 다투는 패턴, 부모가 서열을 들이대지 않고 중재하는 구체적 1분 기준 3~4문장), childCompareTable(선택된 각 자녀마다 { childName, praiseStyle: 실제 칭찬 대사 예시 포함, avoidStyle: 절대 통하지 않는 훈육 방식, keyNeed: 큰따옴표로 된 자녀 속마음 한 문장 })을 풍부하게 채우세요.` : "선택된 자녀가 2명 미만입니다. enabled: false, biasWarning: '', siblingChemistry: '', childCompareTable: [] 로 반환하세요."}
+- familyBalance: 선택된 구성원 합산 오행 비율을 일상어와 쉬운 비유로 풀어 { summary: 2~3문장, dominantElementNote: 집안에 강한 기질과 책임·성과 중심으로 무거워지기 쉬운 부작용, lackingElementNote: 부족해서 의식적으로 채워야 할 분위기, homeAtmosphereTip: 주말·일상에서 평가 없이 숨통을 틔우는 구체적 환기 처방 }.
+- familyTimingNotes: 서버의 familyTransits(2026~2028년) 팩트를 바탕으로 **3개 항목(2026년, 2027년, 2028년)** 작성. 각 항목은 { yearLabel(예: "2026년 · 기회와 열기가 오르는 해"), headline(한 줄 핵심), detail(누구에게 일·진로·활동의 기회가 열리고 누가 체력 소진·예민함·과로를 조심해야 하는지 구성원 이름을 직접 넣어 2~3문장, 명리 용어 금지), actionTip(그 해 우리 가족이 챙길 핵심 1가지) }.
 - myeongriReason: { summary: 4~6문장의 전문가급 정통 명리·한자 근거 (각 구성원 일주·오행, 실제 계산된 천간합·육합·삼합·충·원진, 부모 무오행 보완 및 2026~2028 세운 충·합 근거 포함), evidenceLabels: 4~6개 핵심 명리 한자 태그 }.`;
 }
 
@@ -456,6 +487,36 @@ ${history.length ? `- 이전 대화 요약: ${JSON.stringify(history)}` : ""}
 1. answer: 질문에 정면으로 답하세요. 첫 문장에 핵심 결론을 분명히 말하고, 3~5문장(2~3문단, 줄바꿈으로 구분)으로 사주 특성에 맞춘 구체적 이유와 지금 바로 실천할 현실 조언을 해요체 일상어로 작성하세요. 한자·명리 용어는 쓰지 마세요.
 2. reason: '이렇게 풀이했어요' 영역에 들어갈 정통 명리·한자 근거 2~3문장 (관성/식상, 시주 자녀궁, 조후, 대운/세운 근거 포함).
 3. followups: 부모님이 이어서 물어보면 좋을 맞춤 후속 질문 3개 (각 15~36자).`;
+}
+
+
+function sanitizeFamilyCompatPlainText(str) {
+  if (typeof str !== "string" || !str) return str;
+  return str
+    .replace(/일지\s*정충\(?正沖?\)?/g, "생활 리듬과 자존심 충돌")
+    .replace(/일지\s*충으로\s*인해/g, "서로 다른 생활 리듬과 굽히지 않는 기준이 부딪혀")
+    .replace(/일지\s*충/g, "생활 리듬과 자존심의 부딪힘")
+    .replace(/원진\s*작용/g, "미묘한 감정 엇갈림")
+    .replace(/사해충|진술충|축미충|묘유충|자오충|인신충/g, "정면 충돌 흐름")
+    .replace(/진해원진|자미원진/g, "예민한 감정 엇갈림");
+}
+
+function sanitizeFamilyCompatReport(report) {
+  if (!report || typeof report !== "object") return report;
+  const walk = (val, key) => {
+    if (key === "myeongriReason") return val;
+    if (typeof val === "string") return sanitizeFamilyCompatPlainText(val);
+    if (Array.isArray(val)) return val.map((item) => walk(item, ""));
+    if (val && typeof val === "object") {
+      const out = {};
+      for (const [k, v] of Object.entries(val)) {
+        out[k] = walk(v, k);
+      }
+      return out;
+    }
+    return val;
+  };
+  return walk(report, "");
 }
 
 export async function POST(request) {
@@ -654,7 +715,8 @@ export async function POST(request) {
         responseSchema: buildResponseSchema("family_compat"),
       };
 
-      const saveCompatCache = async (report) => {
+      const saveCompatCache = async (rawReport) => {
+        const report = sanitizeFamilyCompatReport(rawReport);
         try {
           const payload = {
             user_id: user.id,
@@ -711,7 +773,7 @@ export async function POST(request) {
         contents: prompt,
         config,
       });
-      const report = parseGeminiJsonText(response.text || "{}");
+      const report = sanitizeFamilyCompatReport(parseGeminiJsonText(response.text || "{}"));
       await saveCompatCache(report);
 
       return NextResponse.json({
