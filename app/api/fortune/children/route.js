@@ -23,8 +23,8 @@ export const maxDuration = 120;
 
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || "906229574147";
 const PROMPT_VERSION = "children-v2.0-all-age-myeongri";
-const FAMILY_COMPAT_PROMPT_VERSION = "children-family-compat-v3.0-vivid";
-const VALID_MODES = new Set(["nature", "direction", "timing", "relation", "family_compat", "followup"]);
+const FAMILY_COMPAT_PROMPT_VERSION = "children-family-compat-v4.0-story";
+const VALID_MODES = new Set(["nature", "direction", "timing", "relation", "family_compat", "family_compat_history", "followup"]);
 
 function configureGoogleCredentials() {
   if (process.env.GOOGLE_APPLICATION_CREDENTIALS) return;
@@ -206,24 +206,19 @@ function buildResponseSchema(mode) {
           score: INT,
           badge: STR,
           roleTitle: STR,
-          goodSummary: STR,
-          hardTruthSummary: STR,
+          story: STR,
+          childVoice: STR,
           oneLineTip: STR,
         }),
       ),
-      goodBox: objSchema({
-        tag: STR,
-        title: STR,
-        points: arrSchema(STR),
-        tip: STR,
-      }),
-      hardTruthBox: objSchema({
-        tag: STR,
-        title: STR,
-        points: arrSchema(STR),
-        triggerSituation: STR,
-        tip: STR,
-      }),
+      storyChapters: arrSchema(
+        objSchema({
+          tag: STR,
+          title: STR,
+          body: arrSchema(STR),
+          keyAdvice: STR,
+        }),
+      ),
       roleSplit: arrSchema(
         objSchema({
           personLabel: STR,
@@ -312,9 +307,9 @@ function buildFamilyCompatPrompt(familyCtx) {
     ? `등록된 자녀들의 성별 조합은 반드시 **'${familyCtx.siblingTerm}'** 호칭을 사용하세요. (절대 다른 호칭으로 잘못 쓰지 마세요!)`
     : "";
 
-  return `당신은 대한민국 최상위 정통 자평명리학 가족·부모자녀 궁합 상담가입니다.
+  return `당신은 대한민국 최상위 정통 자평명리학 가족·자녀운 상담가입니다.
 독자는 **부모**입니다.
-부모가 이 글을 읽는 순간 "AI가 사주 단어만 번역해 놓은 것 같다"가 아니라, **"어머, 우리 집 거실을 CCTV로 보고 쓴 것처럼 소름 돋는다"**고 느끼게 써야 합니다.
+이번 풀이는 장단점을 기계적으로 반으로 가르는 체크리스트가 아니라, **네 사람(또는 선택된 가족)의 만세력이 한 지붕 아래에서 만났을 때 실제로 어떤 관계와 마음이 오가는지 — 자식과 가족의 입장에서 깊이 공감되게 풀어내는 이야기형 사주 풀이**입니다.
 
 [선택된 가족 구성원 (${familyCtx.memberCount}명) 정밀 만세력 팩트]
 - 선택 조합: ${familyCtx.selectionSummary}
@@ -338,69 +333,61 @@ ${JSON.stringify(familyCtx.pairs, null, 2)}
 ${JSON.stringify(familyCtx.familyTransits, null, 2)}
 
 ============================================================
-[가장 중요한 6가지 글쓰기 철칙 — 반드시 지키세요!]
+[가장 중요한 6가지 글쓰기 원칙]
 ============================================================
 
-1. **핵심 문장(coreSentence) 어순·톤 규칙 (최우선)**:
-   - 단점을 마지막에 단정 짓듯이 끝내지 마세요! (금지 예: "~부딪혀 오해가 쌓이기 쉬운 가족입니다", "~정면충돌할 위험이 큰 가족입니다")
-   - 반드시 **[주의·긴장 요소를 먼저 부드럽게 언급 → 우리 가족만의 핵심 강점과 보완의 힘으로 든든하게 마무리]**하는 구조로 쓰세요.
-   - 좋은 예: "각자의 뚜렷한 기준과 예민함이 부딪힐 때도 있지만, 서로의 빈자리를 기가 막히게 채워 주며 함께 단단해지는 가족궁합입니다."
+1. **장단점 이분법 금지 → '자식과 가족의 입장'에서 하나의 호흡으로 풀기**:
+   - "좋은 점은 ~이고, 안 좋은 점은 ~입니다"처럼 억지로 둘로 쪼개지 마세요!
+   - 대신 두 사람의 사주가 만나서 만들어 내는 **자연스러운 관계의 흐름**을 하나의 이야기로 서술하세요: 서로 끌리고 의지하는 이유 → 가까워질수록 자식이 속으로 느끼는 부담이나 어긋나는 순간 → 그 마음을 이해했을 때 관계가 한 단계 깊어지는 지점을 부드럽고 솔직하게 연결하세요.
+   - 부딪히거나 서운해지는 지점도 절대 숨기지 않고 솔직하게 짚되, 비난이나 단정이 아니라 **"아, 우리 아이가 그래서 그랬구나!" 하고 무릎을 치게 만드는 따뜻한 통찰**로 풀어내세요.
 
-2. **"기운 번역체" 금지 → "살아있는 집안 장면·성격·속마음 대사"로 쓰기**:
-   - 금지 문체: "엄마의 강한 흙 기운이 첫째의 깊은 생각을 현실로 만들고...", "아빠의 쇠 기운은 둘째의 압박을 지혜로 바꾸고...", "나무 기운이 현실 감각을 채워줍니다"처럼 **'흙 기운·나무 기운·쇠 기운·물 기운·불 기운'을 문장 주어로 기계처럼 반복하지 마세요!**
-   - 대신 그 오행·십성이 실제 집안에서 만들어 내는 **말투, 반응 속도, 표정, 행동 패턴, 속마음 대사**로 풀어쓰세요.
-   - 좋은 문체 예:
-     * "가까울수록 감정이 예민하게 얽혀, 엄마의 애정 어린 잔소리가 첫째에겐 숨 막히는 간섭으로 꽂히며 말 한마디에 크게 서운해지기 쉽습니다."
-     * "아빠는 직설적으로 핵심만 빨리 말하고 둘째는 충분히 납득될 때까지 속으로 삭이는 편이라, 오해가 쌓여도 서로 묻지 않고 어색한 거리감이 생기기 쉽습니다."
-     * "겉으로는 순하고 조용해 보여도 속에는 자기만의 기준과 고집이 단단한 아이라, 재촉할수록 입을 다물고 버팁니다."
-   - *(단, 'familyBalance(우리 집 기운 밸런스)' 섹션에서만 집안 전체의 물·흙·나무·불·쇠 비율을 일상 비유와 함께 1~2회 자연스럽게 언급할 수 있습니다.)*
+2. **핵심 문장(coreSentence) 어순 규칙**:
+   - 단점을 마지막에 단정 짓듯이 끝내지 마세요.
+   - 반드시 **[각자의 개성·긴장 지점을 먼저 부드럽게 언급 → 서로의 빈자리를 채우며 함께 성장하는 우리 가족의 강점으로 든든하게 마무리]**하는 어순으로 쓰세요.
 
-3. **독자는 '부모'입니다 — 아이에게 숙제 주지 말고, 부모가 오늘 쓸 '구체적 행동·대사'를 주세요**:
-   - 금지 팁: "첫째는 엄마의 진심을 헤아려보세요", "둘째는 아빠에게 솔직하게 의견을 말하는 연습을 해보세요", "가족 회의 시간을 정해 나누세요", "서로의 방식을 존중하며 한 발짝 물러서는 지혜가 필요해요", "서로의 의도를 먼저 물어보세요" 같은 **추상적 도덕 조언·양비론·교과서 문장 전면 금지!**
-   - 좋은 팁 예 (구체적 시간·행동·실제 대사 포함):
-     * "훈계 직후엔 30분만 떨어져 감정을 식힌 뒤 짧게 다독여 주세요."
-     * "결과 지적보다 '네 생각은 어떠니?'로 선택권을 먼저 넘겨 주세요."
-     * "'지금 당장 해' 대신 마감 시간만 정해 두고 과정은 믿고 맡겨 보세요."
-     * "훈육보다 운동·체험·드라이브처럼 어깨를 나란히 하는 시간을 먼저 늘리세요."
-     * "아이들 앞에서는 절대 이견을 보이지 말고, 두 분이 먼저 조율한 뒤 전달하세요."
+3. **"기운 번역체" 금지 → 살아있는 사람·관계·감정 묘사**:
+   - "엄마의 강한 흙 기운이~", "아빠의 쇠 기운이~", "나무 기운이 현실 감각을~"처럼 오행 단어를 문장 주어로 기계처럼 반복하지 마세요!
+   - 그 사주 구조가 실제 일상에서 만들어 내는 **말투, 반응 속도, 속마음, 애정 표현 방식, 집안 분위기**로 번역해 쓰세요.
+   - *(단, 'familyBalance' 섹션에서만 집안 전체의 오행 구성을 쉬운 자연 비유로 1~2회 설명할 수 있습니다.)*
 
-4. **부모 × 자녀 주어 방향 엄수 (절대 뒤집지 마세요)**:
-   - 부모×자녀 조합에서는 항상 **부모의 관심·기준·잔소리가 자녀에게 어떻게 닿는지**, 그리고 **자녀의 반응(예민함·침묵·순응)이 부모에게 어떻게 보이는지** 주어를 정확히 잡으세요. ("엄마가 아이의 생각을 간섭으로 느낀다"처럼 부모·자녀를 거꾸로 쓰면 안 됩니다!)
+4. **맞춤 조언(oneLineTip)은 반드시 이 사주 조합에서만 나오는 고유한 행동 처방으로**:
+   - 교과서식 도덕 조언("서로 존중하세요", "가족 회의를 하세요", "솔직히 대화해 보세요", "아이가 먼저 이해하려 노력해 보세요")을 절대 쓰지 마세요.
+   - 독자는 부모이므로 아이에게 숙제를 주지 말고, **이 두 사람의 구체적인 성향 차이(예: 말 속도, 완벽주의, 과묵함, 독립심, 고집)에 딱 맞는 부모의 현실 행동·대화법**을 조합마다 전혀 다르게 새롭게 작성하세요.
 
-5. **카드별 뱃지·표현 중복 절대 금지**:
-   - pairCards의 모든 카드 badge는 **전부 서로 다른 고유 별칭**을 쓰세요. (예: "애증의 단짝", "든든한 이끌림", "속정 깊은 조력", "신중한 거리감", "겉바속촉 남매", "온도 보완 부부" — 절대 같은 뱃지 2번 이상 쓰지 마세요!)
-   - "속 깊은 압박을 뚫어 숨통을 틔워주는", "부족한 현실 감각을 채워주는" 같은 같은 구절을 여러 카드나 섹션에 복붙하지 마세요. 조합마다 전혀 다른 생활 장면과 표현을 쓰세요.
+5. **주어 방향·호칭·고유성 엄수**:
+   - 부모×자녀 조합에서는 항상 **부모의 태도가 자녀 마음에 어떻게 닿는지** 주어를 정확히 잡으세요.
+   - pairCards의 모든 badge와 roleTitle은 **카드마다 100% 중복 없는 고유 표현**을 쓰세요.
+   - 자녀 간 호칭은 서버가 지정한 '${familyCtx.siblingTerm || "자녀들"}'을 정확히 지키세요.
 
 6. **명리 전문어 완전 분리 (본문 0건 / myeongriReason에만 전문가 수준 수록)**:
-   - myeongriReason(summary, evidenceLabels) 외의 **모든 본문 필드**에는 한자(漢字)는 물론이고, **일지·월지·년지·시지·일간·원국·명식·십성·천간·지지·충·정충·일지 충·원진·육합·삼합·비견·겁재·식상·식신·상관·재성·정재·편재·관성·관살·정관·편관·인성·정인·편인·조후·무목·수다** 같은 명리 전문 용어를 **단 한 글자도 쓰지 마세요!**
-   - 반대로 myeongriReason.summary와 evidenceLabels에는 구성원별 일주, 실제 계산된 천간합·육합·삼합·충·원진, 부모 무오행 보완, 2026~2028 세운 충·합 근거와 한자를 전문가 수준으로 빠짐없이 명시하세요.
+   - myeongriReason(summary, evidenceLabels) 외의 모든 본문 필드에는 한자(漢字)와 명리 전문 용어(일지·월지·년지·시지·일간·원국·명식·십성·천간·지지·충·정충·일지 충·원진·육합·삼합·비견·겁재·식상·식신·상관·재성·정재·편재·관성·관살·정관·편관·인성·정인·편인·조후·무목·수다 등)를 단 한 글자도 쓰지 마세요.
+   - 반대로 myeongriReason.summary와 evidenceLabels에는 구성원별 일주, 실제 계산된 천간합·육합·삼합·충·원진, 부모 결핍 오행 보완, 2026~2028 세운 근거와 한자를 전문가 수준으로 빠짐없이 명시하세요.
 
 ============================================================
 [필드별 작성 가이드]
 ============================================================
 - selectionSummary: "${familyCtx.selectionSummary}" 중심의 조합 이름.
 - overallScore: 서버 평균 점수(${familyCtx.avgPairScore})를 기준으로 55~96 사이 정수.
-- overallGrade: 조합 성격을 한눈에 보여 주는 5~14자 등급명 (예: "든든한 보완형 (애정·고집 공존)").
-- coreSentence: **[주의·긴장 먼저 → 강점·보완 마무리]** 어순의 40~72자 한 문장 (따옴표 없이, 단정적 부정 어미 금지).
-- overallNarrative: **3~4개의 깊이 있고 생생한 문단** (각 3~4문장, 180~300자).
-  * 1문단: 이 집안만의 가장 인상적인 '가족 퍼즐'(예: 부모 둘 다 없는 유연함을 특정 자녀가 채우는 구조, 그로 인해 그 자녀에게 본능적으로 기대가 몰리는 이유와 '다듬어 주는 부모 vs 박수 쳐 주는 관객' 같은 생생한 비유).
-  * 2문단: 각 자녀의 '겉모습과 속마음의 반전'(예: 순해 보이지만 속은 단단한 아이, 눈치 빠르고 맞추려다 갑자기 문 닫는 아이)과 부모와의 반응 속도·감정선 차이.
-  * 3문단: 부모(또는 부부)의 기질이 집안 분위기의 스위치가 되는 이유와 **크로스 케어**(한 부모가 특정 자녀와 감정선이 엉킬 때 다른 부모가 중재·통역해 주는 현실 해법).
+- overallGrade: 조합 성격을 한눈에 보여 주는 5~14자 등급명.
+- coreSentence: [긴장/개성 먼저 → 보완/강점 마무리] 어순의 40~72자 한 문장 (따옴표 없이).
+- overallNarrative: **2~3개의 풍부하고 따뜻한 도입 문단** (각 3문장, 160~260자). 우리 집 네 사람(또는 선택 가족)이 한 식구로 묶였을 때 가장 먼저 눈에 띄는 가족만의 색깔과 정서적 흐름을 이야기하듯 풀어 주세요.
 - pairCards: 서버 pairs 목록의 모든 핵심 조합(최대 6개, 부모×자녀 전체 + 자녀×자녀 + 부모×부모 포함)을 각각 작성.
   * score: 서버 계산 score와 ±2 이내 일치.
   * badge: 3~8자, **카드마다 100% 중복 없는 고유 별칭**.
-  * roleTitle: 두 사람의 실제 케미를 짚는 8~20자 소제목.
-  * goodSummary: 오행 단어 나열 대신, 두 사람이 일상에서 실제로 어떻게 서로를 살리고 힘이 되는지 구체적 1~2문장.
-  * hardTruthSummary: 돌려 말하지 말고 실제로 부딪히는 말투·감정선·오해 장면을 부모·자녀 주어가 정확히 맞게 1~2문장 직설 작성.
-  * oneLineTip: 부모가 오늘 바로 실행할 구체적 행동·시간·대사 1문장 (아이 숙제형·교과서형 금지).
-- goodBox: { tag: "좋은 점 · 시너지", title: 소제목, points: 구체적 장점 3개(각 1~2문장, '소제목: 설명' 형식으로 생활 장면 중심, 오행 단어 나열 금지), tip: 가족이 함께 해볼 구체적 루틴 1문장 }.
-- hardTruthBox: { tag: "안 좋은 점 · 직설 팩트", title: 소제목, points: 숨김없이 짚는 현실 갈등·지뢰밭 3개(각 1~2문장, '소제목: 설명' 형식, 속마음 대사 포함), triggerSituation: 시험·진로·생활 습관 등 실제 집안에서 갈등이 가장 크게 터지는 연쇄 장면 2문장, tip: 질문형 말투 전환이나 응원 비율 조정 등 즉각 적용할 구체적 처방 1~2문장 }.
-- roleSplit: 선택된 부모 전원별로 { personLabel, recommendedRole: 맡으면 진짜 잘 통하는 구체적 역할 2~3가지(자녀별 크로스 케어 포함), avoidRole: 맡으면 역효과가 터지는 구체적 역할 2가지 }.
+  * roleTitle: 두 사람의 관계를 단번에 공감하게 만드는 인상적인 핵심 표현 (10~24자).
+  * story: **좋은 점·안 좋은 점을 나누지 않고 하나의 호흡으로 쓰는 3~4문장 (180~290자)**. 두 사람의 만세력이 만났을 때 서로 어떤 든든한 힘이 되어 주는지, 그리고 일상의 어떤 순간에 자식(또는 상대)의 마음이 움츠러들거나 오해가 생기는지 자연스럽게 이어서 풀어 주세요.
+  * childVoice: 이 관계에서 **자녀(부부 조합일 경우 서로)가 속으로 품고 있을 법한 진심 어린 속마음 한 문장** (큰따옴표 없이, 1인칭 자연스러운 구어체).
+  * oneLineTip: 부모가 일상에서 바로 써먹을 수 있는 이 조합만의 구체적 행동·말투 조언 1문장.
+- storyChapters: **우리 가족 만세력 심층 이야기 3개 챕터** (장단점 이분법 대신 가족 스토리 3장 구성!). 각 항목은 { tag(짧은 분류 태그), title(소름 돋는 핵심 소제목), body(2~3개의 풍부한 문단 배열, 각 150~260자), keyAdvice(이 챕터의 핵심 현실 포인트 1문장) }:
+  * 1장: 이 집안의 가장 놀라운 '가족 퍼즐' (부모의 빈자리를 채우는 자녀, 가족 전체의 기운이 어떻게 맞물려 돌아가는지)
+  * 2장: 자식 입장에서 들여다본 우리 아이들의 겉과 속 (겉모습과 속마음의 반전, 사랑이 때로 부담으로 바뀌는 미묘한 순간)
+  * 3장: 가족이 부딪힐 때 숨통을 틔워 주는 관계의 스위치 (부모 축의 영향력, 한 부모가 막힐 때 다른 부모가 통역·중재해 주는 크로스 케어 해법)
+- roleSplit: 선택된 부모 전원별로 { personLabel, recommendedRole: 맡으면 자녀와 가장 잘 통하는 구체적 역할 2가지, avoidRole: 맡으면 갈등이 커지기 쉬운 역할 2가지 }.
 - multiChildInsight:
-  * ${familyCtx.isMultiChild ? `자녀가 2명 이상(${familyCtx.siblingTerm || "자녀들"}) 선택되었으므로 반드시 enabled: true로 작성하세요! biasWarning(부모의 관심·기대·잔소리가 어느 쪽에 쏠리고 어느 쪽에 조용한 서운함이 쌓이는지 각 자녀의 속마음 대사를 넣어 3~4문장), siblingChemistry(${familyCtx.siblingTerm || "자녀들"} 사이의 속정과 다투는 패턴, 부모가 서열을 들이대지 않고 중재하는 구체적 1분 기준 3~4문장), childCompareTable(선택된 각 자녀마다 { childName, praiseStyle: 실제 칭찬 대사 예시 포함, avoidStyle: 절대 통하지 않는 훈육 방식, keyNeed: 큰따옴표로 된 자녀 속마음 한 문장 })을 풍부하게 채우세요.` : "선택된 자녀가 2명 미만입니다. enabled: false, biasWarning: '', siblingChemistry: '', childCompareTable: [] 로 반환하세요."}
-- familyBalance: 선택된 구성원 합산 오행 비율을 일상어와 쉬운 비유로 풀어 { summary: 2~3문장, dominantElementNote: 집안에 강한 기질과 책임·성과 중심으로 무거워지기 쉬운 부작용, lackingElementNote: 부족해서 의식적으로 채워야 할 분위기, homeAtmosphereTip: 주말·일상에서 평가 없이 숨통을 틔우는 구체적 환기 처방 }.
-- familyTimingNotes: 서버의 familyTransits(2026~2028년) 팩트를 바탕으로 **3개 항목(2026년, 2027년, 2028년)** 작성. 각 항목은 { yearLabel(예: "2026년 · 기회와 열기가 오르는 해"), headline(한 줄 핵심), detail(누구에게 일·진로·활동의 기회가 열리고 누가 체력 소진·예민함·과로를 조심해야 하는지 구성원 이름을 직접 넣어 2~3문장, 명리 용어 금지), actionTip(그 해 우리 가족이 챙길 핵심 1가지) }.
-- myeongriReason: { summary: 4~6문장의 전문가급 정통 명리·한자 근거 (각 구성원 일주·오행, 실제 계산된 천간합·육합·삼합·충·원진, 부모 무오행 보완 및 2026~2028 세운 충·합 근거 포함), evidenceLabels: 4~6개 핵심 명리 한자 태그 }.`;
+  * ${familyCtx.isMultiChild ? `자녀가 2명 이상(${familyCtx.siblingTerm || "자녀들"}) 선택되었으므로 반드시 enabled: true로 작성하세요! biasWarning(부모의 관심과 기대가 자연스럽게 쏠리기 쉬운 구조와 각 자녀가 속으로 느낄 수 있는 서운함을 따뜻하고 솔직하게 3~4문장), siblingChemistry(${familyCtx.siblingTerm || "자녀들"} 사이의 진짜 속정과 다툴 때 부모가 중립을 지키는 현실 기준 3~4문장), childCompareTable(선택된 각 자녀마다 { childName, praiseStyle: 실제 칭찬 말 예시 포함, avoidStyle: 피해야 할 훈육 방식, keyNeed: 아이가 부모에게 가장 바라는 마음 한 문장 })을 충실히 채우세요.` : "선택된 자녀가 2명 미만입니다. enabled: false, biasWarning: '', siblingChemistry: '', childCompareTable: [] 로 반환하세요."}
+- familyBalance: 선택된 가족 전체 오행 구성을 쉬운 비유로 풀어 { summary: 2~3문장, dominantElementNote: 집안에 강한 기질이 주는 든든함과 무거워지기 쉬운 면, lackingElementNote: 가족에게 숨통을 틔워 줄 보완 분위기, homeAtmosphereTip: 주말·일상에서 온 가족이 함께 즐기기 좋은 분위기 환기 처방 }.
+- familyTimingNotes: 서버의 familyTransits(2026~2028년) 팩트를 바탕으로 **3개 항목(2026년, 2027년, 2028년)** 작성. 각 항목은 { yearLabel, headline, detail(구성원 이름을 직접 넣어 누구에게 기회가 열리고 누가 체력·감정 여유를 챙겨야 하는지 2~3문장, 명리 용어 금지), actionTip }.
+- myeongriReason: { summary: 4~6문장의 전문가급 정통 명리·한자 근거, evidenceLabels: 4~6개 핵심 명리 한자 태그 }.`;
 }
 
 function buildModePrompt(ctx, mode, extra = {}) {
@@ -539,6 +526,52 @@ export async function POST(request) {
     } = await supabase.auth.getUser();
     if (!user) {
       return NextResponse.json({ success: false, error: "로그인 후 자녀운을 확인해 주세요." }, { status: 401 });
+    }
+
+    /* =====================================================================
+       MODE: family_compat_history (4번 탭 저장된 가족 궁합 DB 기록 조회)
+    ===================================================================== */
+    if (mode === "family_compat_history") {
+      const { data: rows, error: histErr } = await supabase
+        .from("saju_interpretations")
+        .select("id, saju_chart_id, period_key, title, structured_result, input_snapshot, prompt_version, created_at, generation_status")
+        .eq("user_id", user.id)
+        .eq("interpretation_type", "overall")
+        .like("period_key", "children:family_compat:%")
+        .eq("generation_status", "completed")
+        .order("created_at", { ascending: false })
+        .limit(12);
+
+      if (histErr) throw histErr;
+
+      const items = (rows || [])
+        .filter(
+          (r) =>
+            r?.structured_result &&
+            r?.prompt_version === FAMILY_COMPAT_PROMPT_VERSION &&
+            Array.isArray(r?.structured_result?.pairCards),
+        )
+        .map((r) => ({
+          id: r.id,
+          periodKey: r.period_key,
+          selectedChartIds: Array.isArray(r?.input_snapshot?.selectedChartIds)
+            ? r.input_snapshot.selectedChartIds
+            : [],
+          selectionSummary:
+            r?.input_snapshot?.selectionSummary ||
+            r?.structured_result?.selectionSummary ||
+            r.title ||
+            "저장된 가족 궁합",
+          overallScore: Number(r?.structured_result?.overallScore) || 80,
+          overallGrade: String(r?.structured_result?.overallGrade || ""),
+          createdAt: r.created_at,
+          report: sanitizeFamilyCompatReport(r.structured_result),
+        }));
+
+      return NextResponse.json({
+        success: true,
+        items,
+      });
     }
 
     /* =====================================================================
@@ -731,7 +764,8 @@ export async function POST(request) {
             engine_version: orderedRows[0]?.engine_version || "manseryeok-v1",
             input_snapshot: {
               mode: "family_compat",
-              selectedChartIds: sortedIds,
+              selectedChartIds: uniqueIds,
+              sortedChartIds: sortedIds,
               selectionSummary: familyCtx.selectionSummary,
             },
             generation_status: "completed",
@@ -741,16 +775,20 @@ export async function POST(request) {
           };
 
           if (existingCacheRow?.id) {
-            await supabase
+            const { error: updErr } = await supabase
               .from("saju_interpretations")
-              .update(payload)
+              .update({ ...payload, created_at: new Date().toISOString() })
               .eq("id", existingCacheRow.id)
               .eq("user_id", user.id);
+            if (updErr) console.error("부모·자식 궁합 DB 업데이트 오류:", updErr.message, updErr.code);
           } else {
-            await supabase.from("saju_interpretations").insert(payload);
+            const { error: insErr } = await supabase
+              .from("saju_interpretations")
+              .insert(payload);
+            if (insErr) console.error("부모·자식 궁합 DB 저장 오류:", insErr.message, insErr.code);
           }
         } catch (saveErr) {
-          console.warn("부모·자식 궁합 캐시 저장 경고:", saveErr?.message || saveErr);
+          console.error("부모·자식 궁합 DB 저장 예외:", saveErr?.message || saveErr);
         }
       };
 
@@ -760,9 +798,10 @@ export async function POST(request) {
           model: FORTUNE_AI_MODEL,
           contents: prompt,
           config,
-          meta: compatMeta,
+          meta: { ...compatMeta, savedToDb: true },
           startedAt,
           dbMs,
+          transformReport: sanitizeFamilyCompatReport,
           onComplete: saveCompatCache,
           errorMessage: "부모·자식 궁합 풀이를 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
         });
@@ -958,13 +997,17 @@ export async function POST(request) {
         };
 
         if (existingCacheRow?.id) {
-          await supabase
+          const { error: updErr } = await supabase
             .from("saju_interpretations")
-            .update(payload)
+            .update({ ...payload, created_at: new Date().toISOString() })
             .eq("id", existingCacheRow.id)
             .eq("user_id", user.id);
+          if (updErr) console.error("자녀운 DB 업데이트 오류:", updErr.message, updErr.code);
         } else {
-          await supabase.from("saju_interpretations").insert(payload);
+          const { error: insErr } = await supabase
+            .from("saju_interpretations")
+            .insert(payload);
+          if (insErr) console.error("자녀운 DB 저장 오류:", insErr.message, insErr.code);
         }
       } catch (saveErr) {
         console.warn("자녀운 캐시 저장 경고:", saveErr?.message || saveErr);

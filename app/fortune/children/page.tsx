@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, MessageCircle, Trash2, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Check, Database, MessageCircle, RefreshCw, Trash2, UserPlus, Users } from "lucide-react";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
   SAJU_LIST_UPDATED_EVENT,
@@ -100,18 +100,18 @@ type FamilyCompatReport = {
     score: number;
     badge: string;
     roleTitle: string;
-    goodSummary: string;
-    hardTruthSummary: string;
+    story?: string;
+    childVoice?: string;
+    goodSummary?: string;
+    hardTruthSummary?: string;
     oneLineTip: string;
   }[];
-  goodBox: { tag: string; title: string; points: string[]; tip: string };
-  hardTruthBox: {
+  storyChapters?: {
     tag: string;
     title: string;
-    points: string[];
-    triggerSituation: string;
-    tip: string;
-  };
+    body: string[];
+    keyAdvice: string;
+  }[];
   roleSplit: { personLabel: string; recommendedRole: string; avoidRole: string }[];
   multiChildInsight: {
     enabled: boolean;
@@ -137,6 +137,17 @@ type FamilyCompatReport = {
     actionTip: string;
   }[];
   myeongriReason: MyeongriReason;
+};
+
+type SavedCompatHistoryItem = {
+  id: string;
+  periodKey: string;
+  selectedChartIds: string[];
+  selectionSummary: string;
+  overallScore: number;
+  overallGrade: string;
+  createdAt: string;
+  report: FamilyCompatReport;
 };
 
 type RelationReport = {
@@ -354,6 +365,9 @@ export default function ChildrenFortunePage() {
   const [compatLoading, setCompatLoading] = useState(false);
   const [compatError, setCompatError] = useState("");
   const [lastCompatKey, setLastCompatKey] = useState("");
+  const [savedCompatHistory, setSavedCompatHistory] = useState<SavedCompatHistoryItem[]>([]);
+  const [compatHistoryLoaded, setCompatHistoryLoaded] = useState(false);
+  const [compatFromDb, setCompatFromDb] = useState(false);
 
   // 하단 초미니멀 채팅창 & 이어 묻기
   const [chatInput, setChatInput] = useState("");
@@ -634,7 +648,36 @@ export default function ChildrenFortunePage() {
     [chartId, viewMode, applyMeta],
   );
 
-  // 4번 탭: 부모·자식 궁합 실행 함수
+  // 4번 탭: DB에 저장된 가족 궁합 기록 불러오기
+  const fetchCompatHistory = useCallback(async (autoOpenLatest = false) => {
+    try {
+      const res = await fetch("/api/fortune/children", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "family_compat_history" }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success || !Array.isArray(data.items)) return;
+      const list = data.items as SavedCompatHistoryItem[];
+      setSavedCompatHistory(list);
+      setCompatHistoryLoaded(true);
+
+      if (autoOpenLatest && list.length > 0) {
+        const latest = list[0];
+        const sortedKey = [...(latest.selectedChartIds || [])].sort().join("_");
+        setCompatReport((cur) => cur ?? latest.report);
+        setLastCompatKey((cur) => cur || sortedKey);
+        setCompatFromDb(true);
+        if (latest.selectedChartIds?.length >= 2) {
+          setSelectedCompatIds(latest.selectedChartIds);
+        }
+      }
+    } catch {
+      // 기록 조회 실패 시에도 신규 풀이 정상 진행
+    }
+  }, []);
+
+  // 4번 탭: 부모·자식 궁합 실행 함수 (DB 30일 자동 저장 + 즉시 불러오기)
   const runFamilyCompatibility = useCallback(
     async (idsToRun: string[], forceRefresh = false) => {
       const cleanIds = Array.from(new Set(idsToRun.filter(Boolean)));
@@ -644,13 +687,24 @@ export default function ChildrenFortunePage() {
       }
 
       const sortedKey = [...cleanIds].sort().join("_");
-      const cacheKey = `family_compat_v3:${sortedKey}`;
+      const cacheKey = `family_compat_v4:${sortedKey}`;
 
       if (!forceRefresh) {
+        const fromDbList = savedCompatHistory.find(
+          (item) => [...(item.selectedChartIds || [])].sort().join("_") === sortedKey,
+        );
+        if (fromDbList?.report) {
+          setCompatReport(fromDbList.report);
+          setLastCompatKey(sortedKey);
+          setCompatFromDb(true);
+          setCompatError("");
+          return;
+        }
         const cached = readCache<FamilyCompatReport>(cacheKey);
         if (cached) {
           setCompatReport(cached);
           setLastCompatKey(sortedKey);
+          setCompatFromDb(true);
           setCompatError("");
           return;
         }
@@ -677,6 +731,7 @@ export default function ChildrenFortunePage() {
       setCompatLoading(true);
       setCompatError("");
       setCompatReport(null);
+      setCompatFromDb(false);
 
       try {
         const data = await fetchFortuneStream<Record<string, unknown>>(
@@ -698,6 +753,8 @@ export default function ChildrenFortunePage() {
         writeCache(cacheKey, rep);
         setCompatReport(rep);
         setLastCompatKey(sortedKey);
+        setCompatFromDb(true);
+        void fetchCompatHistory(false);
       } catch (err) {
         setCompatError(
           err instanceof Error ? err.message : "부모·자식 궁합 풀이를 불러오지 못했습니다.",
@@ -706,7 +763,7 @@ export default function ChildrenFortunePage() {
         setCompatLoading(false);
       }
     },
-    [familyMembers],
+    [familyMembers, savedCompatHistory, fetchCompatHistory],
   );
 
   // 활성 탭 진입 시 자동 로드
@@ -718,6 +775,8 @@ export default function ChildrenFortunePage() {
       void fetchModeReport("direction");
     } else if (activeTab === "children-timing" && !timingReport && !timingLoading && !timingError) {
       void fetchModeReport("timing");
+    } else if (activeTab === "children-compat" && !compatHistoryLoaded) {
+      void fetchCompatHistory(!compatReport);
     } else if (activeTab === "children-relation" && !relationReport && !relationLoading && !relationError) {
       void fetchModeReport("relation");
     }
@@ -737,6 +796,9 @@ export default function ChildrenFortunePage() {
     relationReport,
     relationLoading,
     relationError,
+    compatHistoryLoaded,
+    compatReport,
+    fetchCompatHistory,
     fetchModeReport,
   ]);
 
@@ -1250,7 +1312,7 @@ export default function ChildrenFortunePage() {
                     </div>
                     <div className={styles.narrativeStack}>
                       {natureReport.narrative.map((para, idx) => (
-                        <p key={idx} className={styles.bodyPara}>
+                        <p key={idx} className={`${styles.bodyPara} fortune-reading-body`}>
                           {para}
                         </p>
                       ))}
@@ -1430,7 +1492,7 @@ export default function ChildrenFortunePage() {
                     </div>
                     <div className={styles.narrativeStack}>
                       {directionReport.narrative.map((para, i) => (
-                        <p key={i} className={styles.bodyPara}>
+                        <p key={i} className={`${styles.bodyPara} fortune-reading-body`}>
                           {para}
                         </p>
                       ))}
@@ -1653,7 +1715,7 @@ export default function ChildrenFortunePage() {
                   <h2 className={styles.compatSelectorTitle}>궁합을 볼 가족을 선택하세요</h2>
                   <p className={styles.compatSelectorSub}>
                     아빠 · 엄마 · 첫째 · 둘째 등 원하는 가족을 2명 이상 고르고{" "}
-                    <strong>궁합 보기</strong>를 누르면 좋은 점과 안 좋은 점을 가감 없이 풀이해 드립니다.
+                    <strong>궁합 보기</strong>를 누르면 만세력을 바탕으로 자식과 가족의 입장에서 깊이 있게 풀이해 드립니다.
                   </p>
                 </div>
                 {familyMembers.length >= 2 && (
@@ -1763,6 +1825,40 @@ export default function ChildrenFortunePage() {
                   <ArrowRight size={20} aria-hidden="true" />
                 </button>
               </div>
+
+              {savedCompatHistory.length > 0 && (
+                <div className={styles.savedHistoryBar}>
+                  <span className={styles.savedHistoryLabel}>
+                    <Database size={16} aria-hidden="true" />
+                    <span>저장된 가족 궁합 기록 (클릭하면 바로 열립니다)</span>
+                  </span>
+                  <div className={styles.savedHistoryChips}>
+                    {savedCompatHistory.map((item) => {
+                      const itemKey = [...(item.selectedChartIds || [])].sort().join("_");
+                      const isCurrent = Boolean(compatReport && lastCompatKey === itemKey);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            if (item.selectedChartIds?.length >= 2) {
+                              setSelectedCompatIds(item.selectedChartIds);
+                            }
+                            setCompatReport(item.report);
+                            setLastCompatKey(itemKey);
+                            setCompatFromDb(true);
+                            setCompatError("");
+                          }}
+                          className={`${styles.savedHistoryChip} ${isCurrent ? styles.savedHistoryChipActive : ""}`}
+                        >
+                          <span>{item.selectionSummary}</span>
+                          <span>({item.overallScore}점)</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </section>
 
             {compatError && (
@@ -1795,22 +1891,42 @@ export default function ChildrenFortunePage() {
                 {/* 1. 핵심 한 문장 & 종합 궁합 점수 */}
                 <section className={styles.coreSentenceCard}>
                   <div className={styles.coreTop}>
-                    <span className={styles.coreBadge}>
-                      {compatReport.selectionSummary || "부모·자식 궁합 종합"}
-                    </span>
-                    <button
-                      type="button"
-                      className={styles.askBtn}
-                      onClick={() =>
-                        focusAskAbout(
-                          `부모·자식 궁합 (${compatReport.selectionSummary})`,
-                          `${compatReport.selectionSummary} / ${compatReport.overallScore}점(${compatReport.overallGrade}) / 핵심: ${compatReport.coreSentence} / 갈등: ${compatReport.hardTruthBox?.triggerSituation || ""}`,
-                          true,
-                        )
-                      }
-                    >
-                      이 결과로 자녀운 상담하기
-                    </button>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <span className={styles.coreBadge}>
+                        {compatReport.selectionSummary || "부모·자식 궁합 종합"}
+                      </span>
+                      {compatFromDb && (
+                        <span className={styles.dbSavedPill}>
+                          <Database size={14} aria-hidden="true" />
+                          <span>DB 저장됨</span>
+                        </span>
+                      )}
+                    </div>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        className={styles.subtleBtn}
+                        disabled={compatLoading || selectedCompatIds.length < 2}
+                        onClick={() => void runFamilyCompatibility(selectedCompatIds, true)}
+                        style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
+                      >
+                        <RefreshCw size={15} aria-hidden="true" />
+                        <span>다시 풀이</span>
+                      </button>
+                      <button
+                        type="button"
+                        className={styles.askBtn}
+                        onClick={() =>
+                          focusAskAbout(
+                            `부모·자식 궁합 (${compatReport.selectionSummary})`,
+                            `${compatReport.selectionSummary} / ${compatReport.overallScore}점(${compatReport.overallGrade}) / 핵심: ${compatReport.coreSentence}`,
+                            true,
+                          )
+                        }
+                      >
+                        이 결과로 자녀운 상담하기
+                      </button>
+                    </div>
                   </div>
                   <div className={styles.compatScoreRow}>
                     <span className={styles.compatScoreNum}>
@@ -1823,13 +1939,32 @@ export default function ChildrenFortunePage() {
                   <p className={styles.coreText}>“{compatReport.coreSentence}”</p>
                 </section>
 
-                {/* 2. 조합별 한눈에 비교 카드 */}
+                {/* 2. 우리 가족 만세력 종합 이야기 */}
+                {Array.isArray(compatReport.overallNarrative) && compatReport.overallNarrative.length > 0 && (
+                  <section className={styles.card}>
+                    <div className={styles.cardHeader}>
+                      <h2 className={`${styles.cardTitle} fortune-reading-subtitle`}>
+                        <span className={styles.cardAccent} aria-hidden="true" />
+                        <span>우리 가족의 만세력이 만나는 모습</span>
+                      </h2>
+                    </div>
+                    <div className={styles.narrativeStack}>
+                      {compatReport.overallNarrative.map((para, i) => (
+                        <p key={i} className={`${styles.bodyPara} fortune-reading-body`}>
+                          {para}
+                        </p>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* 3. 가족 조합별 만세력 궁합 풀이 (장단점 분리 없이 자연스러운 이야기 호흡) */}
                 {Array.isArray(compatReport.pairCards) && compatReport.pairCards.length > 0 && (
                   <section className={styles.card}>
                     <div className={styles.cardHeader}>
-                      <h2 className={styles.cardTitle}>
+                      <h2 className={`${styles.cardTitle} fortune-reading-subtitle`}>
                         <span className={styles.cardAccent} aria-hidden="true" />
-                        <span>가족 조합별 한눈에 비교</span>
+                        <span>가족 조합별 궁합 이야기</span>
                       </h2>
                     </div>
                     <div className={styles.pairCardGrid}>
@@ -1842,86 +1977,50 @@ export default function ChildrenFortunePage() {
                             </span>
                           </div>
                           {pc.roleTitle && <p className={styles.pairRoleTitle}>{pc.roleTitle}</p>}
-                          <p className={styles.pairGoodLine}>
-                            <strong>✦ 좋은 점:</strong> {pc.goodSummary}
+                          <p className={`${styles.pairStoryBody} fortune-reading-body`}>
+                            {pc.story ||
+                              [pc.goodSummary, pc.hardTruthSummary].filter(Boolean).join(" ")}
                           </p>
-                          <p className={styles.pairWarnLine}>
-                            <strong>△ 안 좋은 점:</strong> {pc.hardTruthSummary}
-                          </p>
-                          {pc.oneLineTip && <p className={styles.pairTipLine}>💡 {pc.oneLineTip}</p>}
+                          {pc.childVoice && (
+                            <div className={styles.pairChildVoice}>
+                              <span className={styles.pairChildVoiceLabel}>마음속 이야기</span>
+                              “{pc.childVoice}”
+                            </div>
+                          )}
+                          {pc.oneLineTip && (
+                            <p className={styles.pairTipBox}>💡 {pc.oneLineTip}</p>
+                          )}
                         </div>
                       ))}
                     </div>
                   </section>
                 )}
 
-                {/* 3. 가감 없는 좋은 점 vs 안 좋은 점 (직설 팩트 · 지뢰밭) */}
-                {(compatReport.goodBox || compatReport.hardTruthBox) && (
+                {/* 4. 자식과 가족의 입장에서 본 심층 궁합 이야기 (3개 챕터) */}
+                {Array.isArray(compatReport.storyChapters) && compatReport.storyChapters.length > 0 && (
                   <section className={styles.card}>
                     <div className={styles.cardHeader}>
-                      <h2 className={styles.cardTitle}>
+                      <h2 className={`${styles.cardTitle} fortune-reading-subtitle`}>
                         <span className={styles.cardAccent} aria-hidden="true" />
-                        <span>가감 없는 좋은 점 vs 안 좋은 점</span>
+                        <span>자식과 가족의 입장에서 본 심층 궁합</span>
                       </h2>
                     </div>
-                    <div className={styles.compareGrid}>
-                      {compatReport.goodBox && (
-                        <div className={`${styles.compareCard} ${styles.compareCardGood}`}>
-                          <span className={`${styles.compareTag} ${styles.compareTagGood}`}>
-                            ✦ {compatReport.goodBox.tag || "좋은 점 · 시너지"}
-                          </span>
-                          <h3 className={styles.compareTitle}>{compatReport.goodBox.title}</h3>
-                          <ul className={styles.compareList}>
-                            {(compatReport.goodBox.points || []).map((pt, i) => (
-                              <li key={i}>{pt}</li>
+                    <div className={styles.storyChapterStack}>
+                      {compatReport.storyChapters.map((ch, idx) => (
+                        <div key={idx} className={styles.storyChapterCard}>
+                          {ch.tag && <span className={styles.storyChapterTag}>{ch.tag}</span>}
+                          <h3 className={styles.storyChapterTitle}>{ch.title}</h3>
+                          <div className={styles.narrativeStack}>
+                            {(ch.body || []).map((para, pi) => (
+                              <p key={pi} className={`${styles.bodyPara} fortune-reading-body`}>
+                                {para}
+                              </p>
                             ))}
-                          </ul>
-                          {compatReport.goodBox.tip && (
-                            <div className={styles.compareTip}>💡 {compatReport.goodBox.tip}</div>
+                          </div>
+                          {ch.keyAdvice && (
+                            <p className={styles.storyChapterAdvice}>💡 {ch.keyAdvice}</p>
                           )}
                         </div>
-                      )}
-
-                      {compatReport.hardTruthBox && (
-                        <div className={`${styles.compareCard} ${styles.compareCardWarn}`}>
-                          <span className={`${styles.compareTag} ${styles.compareTagWarn}`}>
-                            △ {compatReport.hardTruthBox.tag || "안 좋은 점 · 직설 팩트"}
-                          </span>
-                          <h3 className={styles.compareTitle}>{compatReport.hardTruthBox.title}</h3>
-                          <ul className={styles.compareList}>
-                            {(compatReport.hardTruthBox.points || []).map((pt, i) => (
-                              <li key={i}>{pt}</li>
-                            ))}
-                          </ul>
-                          {compatReport.hardTruthBox.triggerSituation && (
-                            <div className={styles.hardTruthTrigger}>
-                              <strong>갈등이 가장 크게 터지는 상황</strong>
-                              {compatReport.hardTruthBox.triggerSituation}
-                            </div>
-                          )}
-                          {compatReport.hardTruthBox.tip && (
-                            <div className={styles.compareTip}>💡 {compatReport.hardTruthBox.tip}</div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  </section>
-                )}
-
-                {/* 4. 종합 궁합 상세 풀이 */}
-                {Array.isArray(compatReport.overallNarrative) && compatReport.overallNarrative.length > 0 && (
-                  <section className={styles.card}>
-                    <div className={styles.cardHeader}>
-                      <h2 className={styles.cardTitle}>
-                        <span className={styles.cardAccent} aria-hidden="true" />
-                        <span>선택한 가족의 기운과 관계 흐름</span>
-                      </h2>
-                    </div>
-                    <div className={styles.narrativeStack}>
-                      {compatReport.overallNarrative.map((para, i) => (
-                        <p key={i} className={styles.bodyPara}>
-                          {para}
-                        </p>
                       ))}
                     </div>
                   </section>
@@ -2014,7 +2113,7 @@ export default function ChildrenFortunePage() {
                         <span>우리 집 기운 밸런스와 분위기 처방</span>
                       </h2>
                     </div>
-                    <p className={styles.bodyPara}>{compatReport.familyBalance.summary}</p>
+                    <p className={`${styles.bodyPara} fortune-reading-body`}>{compatReport.familyBalance.summary}</p>
                     <div className={styles.balanceGrid}>
                       {compatReport.familyBalance.dominantElementNote && (
                         <div className={styles.balanceBox}>
@@ -2141,7 +2240,7 @@ export default function ChildrenFortunePage() {
                         <span>서로의 기운이 만나는 방식</span>
                       </h2>
                     </div>
-                    <p className={styles.bodyPara}>{relationReport.harmonyNote}</p>
+                    <p className={`${styles.bodyPara} fortune-reading-body`}>{relationReport.harmonyNote}</p>
                   </section>
                 )}
 

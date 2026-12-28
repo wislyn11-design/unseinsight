@@ -390,9 +390,9 @@
 
 .coreSub {
   margin: 0;
-  font-size: 23px;
+  font-size: 25px;
   color: #66443a;
-  line-height: 1.75;
+  line-height: 1.82;
   word-break: keep-all;
 }
 
@@ -418,8 +418,9 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  font-size: 28px;
+  font-size: var(--fortune-reading-desktop-subtitle, 28px);
   font-weight: 800;
+  letter-spacing: -0.02em;
   color: #241612;
   word-break: keep-all;
 }
@@ -440,8 +441,9 @@
 
 .bodyPara {
   margin: 0;
-  font-size: 25px;
+  font-size: var(--fortune-reading-desktop-body, 26px);
   line-height: 1.9;
+  letter-spacing: -0.015em;
   color: #36221c;
   word-break: keep-all;
 }
@@ -540,8 +542,8 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  font-size: 24px;
-  line-height: 1.84;
+  font-size: var(--fortune-reading-desktop-body, 26px);
+  line-height: 1.88;
   color: #432b23;
   word-break: keep-all;
 }
@@ -551,8 +553,8 @@
   padding: 16px 20px;
   border-radius: 14px;
   background: rgba(154, 62, 40, 0.06);
-  font-size: 22px;
-  line-height: 1.75;
+  font-size: 24px;
+  line-height: 1.8;
   color: #593b32;
   word-break: keep-all;
 }
@@ -612,8 +614,8 @@
 
 .spectrumDesc {
   margin: 0;
-  font-size: 23px;
-  line-height: 1.82;
+  font-size: var(--fortune-reading-desktop-body, 26px);
+  line-height: 1.86;
   color: #593b32;
   word-break: keep-all;
 }
@@ -649,7 +651,7 @@
 
 .qaQuestion {
   margin: 0 0 10px;
-  font-size: 25px;
+  font-size: var(--fortune-reading-desktop-subtitle, 28px);
   font-weight: 800;
   color: #7c2f1e;
   word-break: keep-all;
@@ -657,8 +659,8 @@
 
 .qaAnswer {
   margin: 0;
-  font-size: 24px;
-  line-height: 1.86;
+  font-size: var(--fortune-reading-desktop-body, 26px);
+  line-height: 1.88;
   color: #432b23;
   word-break: keep-all;
 }
@@ -770,8 +772,8 @@
 
 .periodDetailText {
   margin: 0;
-  font-size: 24px;
-  line-height: 1.86;
+  font-size: var(--fortune-reading-desktop-body, 26px);
+  line-height: 1.88;
   color: #432b23;
   word-break: keep-all;
 }
@@ -782,9 +784,10 @@
   border-radius: 12px;
   background: #ffffff;
   border: 1px solid #edd7cb;
-  font-size: 21px;
+  font-size: 24px;
   font-weight: 700;
   color: #b84d33;
+  line-height: 1.75;
   word-break: keep-all;
 }
 
@@ -812,7 +815,7 @@
 }
 
 .yearNum {
-  font-size: 23px;
+  font-size: var(--fortune-reading-desktop-subtitle, 28px);
   font-weight: 900;
   color: #241612;
 }
@@ -847,8 +850,8 @@
 
 .yearSummary {
   margin: 0;
-  font-size: 20px;
-  line-height: 1.72;
+  font-size: 22px;
+  line-height: 1.78;
   color: #593b32;
   word-break: keep-all;
 }
@@ -882,8 +885,8 @@
   background: #fff5f5;
   border: 1px solid #fecaca;
   color: #991b1b;
-  font-size: 21px;
-  line-height: 1.72;
+  font-size: 24px;
+  line-height: 1.82;
   word-break: keep-all;
 }
 
@@ -893,9 +896,9 @@
   background: #eefaf4;
   border: 1px solid #bce4d3;
   color: #0b4f3f;
-  font-size: 21px;
+  font-size: 24px;
   font-weight: 700;
-  line-height: 1.72;
+  line-height: 1.82;
   word-break: keep-all;
 }
 
@@ -951,8 +954,8 @@
 
 .checkDetail {
   margin: 6px 0 0;
-  font-size: 22px;
-  line-height: 1.76;
+  font-size: 25px;
+  line-height: 1.82;
   color: #6d4c41;
   word-break: keep-all;
 }
@@ -982,8 +985,8 @@
 
 .reasonBody {
   margin: 16px 0 0;
-  font-size: 23px;
-  line-height: 1.85;
+  font-size: 25px;
+  line-height: 1.88;
   color: #4c3128;
   word-break: keep-all;
 }
@@ -1042,8 +1045,8 @@
   background: #ffffff;
   border: 1px solid #eedad0;
   color: #2b1b16;
-  font-size: 24px;
-  line-height: 1.86;
+  font-size: var(--fortune-reading-desktop-body, 26px);
+  line-height: 1.88;
   white-space: pre-line;
   word-break: keep-all;
 }
@@ -1303,9 +1306,9 @@
 
 .compatSelectorSub {
   margin: 6px 0 0;
-  font-size: 19px;
+  font-size: 22px;
   color: #6b493f;
-  line-height: 1.55;
+  line-height: 1.68;
 }
 
 .compatQuickActions {
@@ -1436,7 +1439,7 @@
 }
 
 .compatSelectionInfo {
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
   color: #4f2f25;
   word-break: keep-all;
@@ -1507,18 +1510,18 @@
 
 .pairCardGrid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: 1fr;
+  gap: 20px;
 }
 
 .pairCard {
   border-radius: 18px;
   border: 1.5px solid #eedad0;
   background: #fffcf9;
-  padding: 22px 24px;
+  padding: 28px 30px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 .pairCardTop {
@@ -1530,7 +1533,7 @@
 }
 
 .pairCardLabel {
-  font-size: 23px;
+  font-size: var(--fortune-reading-desktop-subtitle, 28px);
   font-weight: 900;
   color: #241612;
 }
@@ -1543,15 +1546,15 @@
   border-radius: 9999px;
   background: #ffebe0;
   color: #9a3e28;
-  font-size: 17.5px;
+  font-size: 20px;
   font-weight: 850;
 }
 
 .pairRoleTitle {
   margin: 0;
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 800;
-  color: #6b3424;
+  color: #8c3520;
 }
 
 .pairGoodLine {
@@ -1580,10 +1583,10 @@
 
 .pairTipLine {
   margin: 0;
-  font-size: 19px;
+  font-size: 24px;
   font-weight: 700;
   color: #5a382e;
-  line-height: 1.65;
+  line-height: 1.78;
   word-break: keep-all;
 }
 
@@ -1622,23 +1625,23 @@
 }
 
 .roleSplitPerson {
-  font-size: 23px;
+  font-size: var(--fortune-reading-desktop-subtitle, 28px);
   font-weight: 900;
   color: #241612;
 }
 
 .roleSplitGood {
   margin: 0;
-  font-size: 21px;
-  line-height: 1.75;
+  font-size: 25px;
+  line-height: 1.84;
   color: #0f513f;
   word-break: keep-all;
 }
 
 .roleSplitAvoid {
   margin: 0;
-  font-size: 20px;
-  line-height: 1.72;
+  font-size: 25px;
+  line-height: 1.84;
   color: #92331b;
   word-break: keep-all;
 }
@@ -1654,8 +1657,8 @@
   border-radius: 16px;
   background: #fff7ed;
   border: 1.5px solid #f2cca4;
-  font-size: 22px;
-  line-height: 1.8;
+  font-size: var(--fortune-reading-desktop-body, 26px);
+  line-height: 1.88;
   color: #4f2814;
   word-break: keep-all;
 }
@@ -1663,7 +1666,7 @@
 .multiChildCallout strong {
   display: block;
   margin-bottom: 6px;
-  font-size: 20px;
+  font-size: 24px;
   color: #9a3e28;
 }
 
@@ -1678,8 +1681,8 @@
   width: 100%;
   border-collapse: collapse;
   background: #ffffff;
-  font-size: 21px;
-  line-height: 1.7;
+  font-size: 24px;
+  line-height: 1.82;
 }
 
 .compareTable th {
@@ -1716,8 +1719,8 @@
   border: 1px solid #eedad0;
   background: #fffaf7;
   padding: 18px 20px;
-  font-size: 21px;
-  line-height: 1.76;
+  font-size: var(--fortune-reading-desktop-body, 26px);
+  line-height: 1.86;
   color: #432b23;
   word-break: keep-all;
 }
@@ -1725,7 +1728,7 @@
 .balanceBox strong {
   display: block;
   margin-bottom: 6px;
-  font-size: 19px;
+  font-size: 23px;
   color: #9a3e28;
 }
 
@@ -1768,12 +1771,12 @@
   border-radius: 9999px;
   background: #9a3e28;
   color: #ffe6be;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 850;
 }
 
 .timingNoteHead {
-  font-size: 22px;
+  font-size: 26px;
   font-weight: 850;
   color: #241612;
   word-break: keep-all;
@@ -1781,8 +1784,8 @@
 
 .timingNoteDetail {
   margin: 0;
-  font-size: 23px;
-  line-height: 1.84;
+  font-size: var(--fortune-reading-desktop-body, 26px);
+  line-height: 1.88;
   color: #36221c;
   word-break: keep-all;
 }
@@ -1793,10 +1796,169 @@
   border-radius: 12px;
   background: #ffffff;
   border: 1px solid #edd7cb;
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 700;
   color: #9a3e28;
-  line-height: 1.65;
+  line-height: 1.78;
+  word-break: keep-all;
+}
+
+
+/* ===== 통합 이야기형 가족 궁합 카드 & DB 저장 기록 바 (PC 26px / 28px 사주총평 기준) ===== */
+.savedHistoryBar {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed #e9d0c2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.savedHistoryLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 18px;
+  font-weight: 800;
+  color: #7c3824;
+}
+
+.savedHistoryChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.savedHistoryChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 16px;
+  border-radius: 9999px;
+  border: 1.5px solid #e6cbbe;
+  background: #ffffff;
+  color: #4a2a20;
+  font-size: 17.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.savedHistoryChip:hover {
+  border-color: #9a3e28;
+  background: #fff4ec;
+  color: #9a3e28;
+}
+
+.savedHistoryChipActive {
+  border-color: #9a3e28;
+  background: #fff1e6;
+  color: #8c2f1b;
+  font-weight: 800;
+}
+
+.dbSavedPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  background: #eef9f3;
+  border: 1px solid #bce4d1;
+  color: #0f5c47;
+  font-size: 16.5px;
+  font-weight: 800;
+}
+
+.pairStoryBody {
+  margin: 0;
+  font-size: var(--fortune-reading-desktop-body, 26px);
+  line-height: 1.9;
+  letter-spacing: -0.015em;
+  color: #2c1b16;
+  word-break: keep-all;
+}
+
+.pairChildVoice {
+  margin: 2px 0 0;
+  padding: 18px 22px;
+  border-radius: 16px;
+  border-left: 5px solid #c76242;
+  background: #fff5ee;
+  color: #5b2b1e;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.82;
+  word-break: keep-all;
+}
+
+.pairChildVoiceLabel {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 18px;
+  font-weight: 850;
+  color: #9a3e28;
+}
+
+.pairTipBox {
+  margin: 2px 0 0;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1.5px solid #edd7cb;
+  font-size: 24px;
+  font-weight: 700;
+  color: #6b2f1f;
+  line-height: 1.78;
+  word-break: keep-all;
+}
+
+.storyChapterStack {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.storyChapterCard {
+  border-radius: 20px;
+  border: 1.5px solid #edd8cc;
+  background: linear-gradient(180deg, #fffaf6 0%, #ffffff 100%);
+  padding: 26px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.storyChapterTag {
+  align-self: flex-start;
+  padding: 6px 15px;
+  border-radius: 9999px;
+  background: #ffebe0;
+  color: #9a3e28;
+  font-size: 18px;
+  font-weight: 850;
+}
+
+.storyChapterTitle {
+  margin: 0;
+  font-size: var(--fortune-reading-desktop-subtitle, 28px);
+  font-weight: 850;
+  line-height: 1.45;
+  color: #241612;
+  letter-spacing: -0.02em;
+  word-break: keep-all;
+}
+
+.storyChapterAdvice {
+  margin: 4px 0 0;
+  padding: 16px 20px;
+  border-radius: 14px;
+  background: #fff3ea;
+  border: 1px solid #efd0be;
+  font-size: 24px;
+  font-weight: 700;
+  color: #7c2f1e;
+  line-height: 1.78;
   word-break: keep-all;
 }
 
@@ -2300,5 +2462,60 @@
   .timingNoteTip {
     padding: 10px 12px;
     font-size: 14px;
+  }
+
+  .savedHistoryBar {
+    margin-top: 12px;
+    padding-top: 12px;
+    gap: 8px;
+  }
+  .savedHistoryLabel {
+    font-size: 13.5px;
+  }
+  .savedHistoryChip {
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+  .dbSavedPill {
+    padding: 4px 10px;
+    font-size: 12px;
+  }
+  .pairStoryBody {
+    font-size: var(--fortune-reading-mobile-body, 16px);
+    line-height: 1.82;
+  }
+  .pairChildVoice {
+    padding: 12px 14px;
+    border-radius: 12px;
+    border-left-width: 4px;
+    font-size: 15px;
+    line-height: 1.72;
+  }
+  .pairChildVoiceLabel {
+    font-size: 12.5px;
+    margin-bottom: 4px;
+  }
+  .pairTipBox {
+    padding: 11px 13px;
+    border-radius: 11px;
+    font-size: 14.5px;
+    line-height: 1.68;
+  }
+  .storyChapterCard {
+    padding: 16px 15px;
+    border-radius: 15px;
+    gap: 10px;
+  }
+  .storyChapterTag {
+    padding: 4px 11px;
+    font-size: 12.5px;
+  }
+  .storyChapterTitle {
+    font-size: 17.5px;
+  }
+  .storyChapterAdvice {
+    padding: 11px 13px;
+    font-size: 14.5px;
+    line-height: 1.68;
   }
 }
