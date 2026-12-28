@@ -1737,6 +1737,69 @@
   }
 }
 
+
+.timingNotesStack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.timingNoteCard {
+  border-radius: 18px;
+  border: 1.5px solid #edd7cb;
+  background: #fffaf7;
+  padding: 20px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timingNoteTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.timingNoteYear {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 14px;
+  border-radius: 9999px;
+  background: #9a3e28;
+  color: #ffe6be;
+  font-size: 18px;
+  font-weight: 850;
+}
+
+.timingNoteHead {
+  font-size: 22px;
+  font-weight: 850;
+  color: #241612;
+  word-break: keep-all;
+}
+
+.timingNoteDetail {
+  margin: 0;
+  font-size: 23px;
+  line-height: 1.84;
+  color: #36221c;
+  word-break: keep-all;
+}
+
+.timingNoteTip {
+  margin: 2px 0 0;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 1px solid #edd7cb;
+  font-size: 20px;
+  font-weight: 700;
+  color: #9a3e28;
+  line-height: 1.65;
+  word-break: keep-all;
+}
+
 /* ===== 모바일 최적화 (사주총평과 동일한 자연스러운 비율) ===== */
 @media (max-width: 767px) {
   .page {
@@ -2215,6 +2278,27 @@
     font-size: 14.5px;
   }
   .balanceBox strong {
+    font-size: 14px;
+  }
+
+  .timingNoteCard {
+    padding: 15px 14px;
+    border-radius: 14px;
+    gap: 8px;
+  }
+  .timingNoteYear {
+    padding: 4px 11px;
+    font-size: 13px;
+  }
+  .timingNoteHead {
+    font-size: 16px;
+  }
+  .timingNoteDetail {
+    font-size: 15px;
+    line-height: 1.72;
+  }
+  .timingNoteTip {
+    padding: 10px 12px;
     font-size: 14px;
   }
 }

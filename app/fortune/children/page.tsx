@@ -130,6 +130,12 @@ type FamilyCompatReport = {
     lackingElementNote: string;
     homeAtmosphereTip: string;
   };
+  familyTimingNotes?: {
+    yearLabel: string;
+    headline: string;
+    detail: string;
+    actionTip: string;
+  }[];
   myeongriReason: MyeongriReason;
 };
 
@@ -230,50 +236,61 @@ function formatBriefPillars(chartData?: Record<string, unknown> | null): string 
 }
 
 function buildFamilyMemberOptions(items: SavedSajuSummary[]): FamilyMemberOption[] {
-  const mapped = items
-    .filter((item) => Boolean(item.chartId))
-    .map((item) => {
-      const rel = String(item.relationLabel || "").trim();
-      const isSelf = Boolean(item.isPrimary || item.isSelf || rel === "본인");
-      const isSpouse = rel === "배우자" || rel === "연인";
-      const isParent = isSelf || isSpouse;
-      const isChild = !isParent && (item.profileKind === "child" || rel === "자녀");
-      const isMale = item.gender === "male";
+  const validItems = items.filter((item) => Boolean(item.chartId));
+  const primaryItem = validItems.find(
+    (it) => it.isPrimary || it.isSelf || String(it.relationLabel || "").trim() === "본인",
+  );
+  const primaryBirthYear = Number(String(primaryItem?.birthDate || "").slice(0, 4)) || null;
 
-      let roleLabel = rel || "가족";
-      let sortOrder = 30;
+  const mapped = validItems.map((item) => {
+    const rel = String(item.relationLabel || "").trim();
+    const isSelf = Boolean(item.isPrimary || item.isSelf || rel === "본인");
+    const birthYear = Number(String(item.birthDate || "").slice(0, 4)) || null;
+    const isExplicitSpouse = ["배우자", "연인", "남편", "아내", "아빠", "엄마", "부", "모"].includes(rel);
+    const isExplicitChild = item.profileKind === "child" || ["자녀", "아들", "딸"].includes(rel);
 
-      if (isParent) {
-        roleLabel = isMale ? "아빠" : "엄마";
-        sortOrder = isMale ? 1 : 2;
-      } else if (isChild) {
-        roleLabel = "자녀";
-        sortOrder = 10;
-      }
+    let isParent = isSelf || isExplicitSpouse;
+    let isChild = !isParent && isExplicitChild;
+    if (!isParent && !isChild && primaryBirthYear && birthYear) {
+      if (birthYear - primaryBirthYear >= 15) isChild = true;
+      else if (Math.abs(birthYear - primaryBirthYear) <= 15) isParent = true;
+    }
 
-      const cleanName = String(item.profileName || "").trim();
-      const showName =
-        cleanName && cleanName !== "내 사주" && cleanName !== "다른 사람" ? cleanName : roleLabel;
+    const isMale = item.gender === "male";
+    let roleLabel = rel || "가족";
+    let sortOrder = 30;
 
-      const displayLabel = isParent
-        ? showName !== roleLabel
-          ? `${roleLabel}(${showName})`
-          : roleLabel
-        : showName;
+    if (isParent) {
+      roleLabel = isMale ? "아빠" : "엄마";
+      sortOrder = isMale ? 1 : 2;
+    } else if (isChild) {
+      roleLabel = "자녀";
+      sortOrder = 10;
+    }
 
-      return {
-        chartId: item.chartId,
-        birthProfileId: item.birthProfileId,
-        profileName: showName,
-        roleLabel: isSelf ? `${roleLabel}·본인` : roleLabel,
-        displayLabel,
-        isParent,
-        isChild,
-        gender: item.gender,
-        birthDate: item.birthDate || "",
-        sortOrder,
-      };
-    });
+    const cleanName = String(item.profileName || "").trim();
+    const showName =
+      cleanName && cleanName !== "내 사주" && cleanName !== "다른 사람" ? cleanName : roleLabel;
+
+    const displayLabel = isParent
+      ? showName !== roleLabel
+        ? `${roleLabel}(${showName})`
+        : roleLabel
+      : showName;
+
+    return {
+      chartId: item.chartId,
+      birthProfileId: item.birthProfileId,
+      profileName: showName,
+      roleLabel: isSelf ? `${roleLabel}·본인` : roleLabel,
+      displayLabel,
+      isParent,
+      isChild,
+      gender: item.gender,
+      birthDate: item.birthDate || "",
+      sortOrder,
+    };
+  });
 
   // 아빠 -> 엄마 -> 자녀(생년월일 오래된 순: 첫째, 둘째...) -> 기타 가족
   return mapped.sort((a, b) => {
@@ -627,7 +644,7 @@ export default function ChildrenFortunePage() {
       }
 
       const sortedKey = [...cleanIds].sort().join("_");
-      const cacheKey = `family_compat:${sortedKey}`;
+      const cacheKey = `family_compat_v2:${sortedKey}`;
 
       if (!forceRefresh) {
         const cached = readCache<FamilyCompatReport>(cacheKey);
@@ -2019,6 +2036,35 @@ export default function ChildrenFortunePage() {
                     )}
                   </section>
                 )}
+
+                {/* 7-2. 2026~2028년 우리 가족 연도별 시기 포인트 */}
+                {Array.isArray(compatReport.familyTimingNotes) &&
+                  compatReport.familyTimingNotes.length > 0 && (
+                    <section className={styles.card}>
+                      <div className={styles.cardHeader}>
+                        <h2 className={styles.cardTitle}>
+                          <span className={styles.cardAccent} aria-hidden="true" />
+                          <span>2026~2028년 우리 가족이 챙길 시기 포인트</span>
+                        </h2>
+                      </div>
+                      <div className={styles.timingNotesStack}>
+                        {compatReport.familyTimingNotes.map((tn, idx) => (
+                          <div key={idx} className={styles.timingNoteCard}>
+                            <div className={styles.timingNoteTop}>
+                              <span className={styles.timingNoteYear}>{tn.yearLabel}</span>
+                              {tn.headline && (
+                                <span className={styles.timingNoteHead}>{tn.headline}</span>
+                              )}
+                            </div>
+                            <p className={styles.timingNoteDetail}>{tn.detail}</p>
+                            {tn.actionTip && (
+                              <p className={styles.timingNoteTip}>💡 {tn.actionTip}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  )}
 
                 {/* 8. 정통 명리·한자 근거 */}
                 {compatReport.myeongriReason?.summary && (

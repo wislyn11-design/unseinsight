@@ -493,8 +493,100 @@ export function buildChildrenAnalysisContext({
 
 
 /**
- * 4번 탭 '부모·자식 궁합' 전용: 선택된 가족 구성원(2명~8명)의 개별 원국 + 모든 조합 교차 궁합 + 가정 전체 오행 합산
+ * 4번 탭 '부모·자식 궁합' 전용 (v2 심층 엔진):
+ * - 선택된 가족 구성원(2~8명)의 개별 원국 + 심리 신호 + 원국 내부 충/합
+ * - 모든 구성원 쌍의 4기둥 전체 교차 작용(천간합·육합·삼합·충·원진·기능보완)
+ * - 부모 결핍 오행을 자녀가 채우는 '가족 퍼즐(유일 오행 보유자)' 자동 감지
+ * - 2026~2028년(병오·정미·무신) 구성원별 상승/과열/충돌 세운 브리핑
  */
+const FAMILY_STEM_PAIRS = ["갑기", "을경", "병신", "정임", "무계"];
+const FAMILY_BRANCH_CLASHES = ["자오", "축미", "인신", "묘유", "진술", "사해"];
+const FAMILY_BRANCH_HARMONIES = ["자축", "인해", "묘술", "진유", "사신", "오미"];
+
+function pairInList(list, a, b) {
+  return list.includes(a + b) || list.includes(b + a);
+}
+
+function extractCrossStemCombos(aName, aSaju, bName, bSaju) {
+  const posList = [
+    ["년주", "year"],
+    ["월주", "month"],
+    ["일주", "day"],
+    ["시주", "hour"],
+  ];
+  const combos = [];
+  for (const [posA, kA] of posList) {
+    const gA = aSaju?.[kA]?.gan;
+    if (!gA || !GAN_HAN[gA]) continue;
+    for (const [posB, kB] of posList) {
+      const gB = bSaju?.[kB]?.gan;
+      if (!gB || !GAN_HAN[gB]) continue;
+      if (pairInList(FAMILY_STEM_PAIRS, gA, gB)) {
+        const isDayToDay = kA === "day" && kB === "day";
+        combos.push({
+          label: `${gA}${gB}합(${GAN_HAN[gA]}${GAN_HAN[gB]}合)`,
+          detail: `${aName} ${posA}(${gA}) ↔ ${bName} ${posB}(${gB})${isDayToDay ? " [일간 정합 · 강한 끌림과 기준 결속]" : ""}`,
+          isDayToDay,
+        });
+      }
+    }
+  }
+  return combos;
+}
+
+function computeMemberTransit2026_2028(member) {
+  const saju = member.saju;
+  const core = member.core;
+  const branches = [
+    ["년지", saju?.year?.ji],
+    ["월지", saju?.month?.ji],
+    ["일지", saju?.day?.ji],
+    ["시지", saju?.hour?.ji],
+  ].filter(([, ji]) => Boolean(ji && JI_HAN[ji]));
+
+  const favEls = (core.childrenMyeongri?.favorableElements || []).map((t) => String(t).slice(0, 1));
+  const excessEls = (core.excessElements || []).map((e) => e.element);
+  const climate = core.climate || "";
+
+  const targetYears = UPCOMING_SAEUN.slice(0, 3); // 2026 병오, 2027 정미, 2028 무신
+  return targetYears.map((yr) => {
+    const gEl = GAN_EL[yr.gan];
+    const jEl = JI_EL[yr.ji];
+    const clashes = [];
+    const harmonies = [];
+    for (const [pos, ji] of branches) {
+      if (pairInList(FAMILY_BRANCH_CLASHES, ji, yr.ji)) {
+        clashes.push(`${pos} ${ji}(${JI_HAN[ji]})-${yr.ji}(${JI_HAN[yr.ji]})충`);
+      }
+      if (pairInList(FAMILY_BRANCH_HARMONIES, ji, yr.ji)) {
+        harmonies.push(`${pos} ${ji}(${JI_HAN[ji]})-${yr.ji}(${JI_HAN[yr.ji]})합`);
+      }
+    }
+    const bringsFav = favEls.includes(gEl) || favEls.includes(jEl);
+    const addsExcess = excessEls.includes(gEl) || excessEls.includes(jEl);
+    const overheatRisk =
+      (gEl === "화" || jEl === "화" || jEl === "토") &&
+      (climate.includes("조열") ||
+        (Number(core.elementCounts?.["화(火)"]) || 0) >= 3 ||
+        (Number(core.elementCounts?.["토(土)"]) || 0) >= 3);
+
+    let signal = "안정·정돈";
+    if (bringsFav && !overheatRisk && clashes.length === 0) signal = "상승·기회";
+    else if (overheatRisk || clashes.length > 0) signal = "과열·변동·체력 주의";
+    else if (addsExcess) signal = "부담 가중·속도 조절";
+
+    return {
+      year: yr.year,
+      ganji: yr.label,
+      signal,
+      bringsFavorable: bringsFav,
+      overheatRisk,
+      clashes,
+      harmonies,
+    };
+  });
+}
+
 export function buildFamilyCompatibilityContext(members = []) {
   const analyzedMembers = members.map((m) => {
     const saju = unwrapChart(m.chartData);
@@ -503,7 +595,25 @@ export function buildFamilyCompatibilityContext(members = []) {
     const lifeStage = resolveLifeStage(m.isParent ? "parent_view" : "child_view", ageInfo);
     const core = analyzeSingleChartCore(saju, gender);
 
-    return {
+    // 원국 내부 충/합 요약
+    const posArr = [
+      ["년지", saju?.year?.ji],
+      ["월지", saju?.month?.ji],
+      ["일지", saju?.day?.ji],
+      ["시지", saju?.hour?.ji],
+    ].filter(([, ji]) => Boolean(ji && JI_HAN[ji]));
+    const internalClashes = [];
+    for (let i = 0; i < posArr.length; i += 1) {
+      for (let j = i + 1; j < posArr.length; j += 1) {
+        if (pairInList(FAMILY_BRANCH_CLASHES, posArr[i][1], posArr[j][1])) {
+          internalClashes.push(
+            `${posArr[i][0]}(${posArr[i][1]})-${posArr[j][0]}(${posArr[j][1]}) 충`,
+          );
+        }
+      }
+    }
+
+    const built = {
       chartId: m.chartId,
       profileName: m.profileName || "가족",
       roleLabel: m.roleLabel || (m.isParent ? (gender === "남" ? "아빠" : "엄마") : "자녀"),
@@ -517,10 +627,14 @@ export function buildFamilyCompatibilityContext(members = []) {
       lifeStage: { key: lifeStage.key, label: lifeStage.label, badge: lifeStage.badge },
       saju,
       core,
+      internalClashes,
+      psychologySignals: [],
     };
+    built.transits = computeMemberTransit2026_2028(built);
+    return built;
   });
 
-  // 모든 구성원 쌍(pair)에 대해 정밀 교차 궁합 계산 (부모×자녀 우선 정렬, 최대 10쌍)
+  // 모든 구성원 쌍(pair)에 대해 정밀 교차 궁합 계산 (부모×자녀 우선, 남매·부부 포함)
   const rawPairs = [];
   for (let i = 0; i < analyzedMembers.length; i += 1) {
     for (let j = i + 1; j < analyzedMembers.length; j += 1) {
@@ -556,6 +670,23 @@ export function buildFamilyCompatibilityContext(members = []) {
             genders: [first.gender === "남" ? "남" : "여", second.gender === "남" ? "남" : "여"],
           },
         );
+
+        // 개인 심리 신호 보강 (compatibility.js의 extractIndividualDynamics 결과 재활용)
+        if (first.psychologySignals.length === 0 && compat.chartFacts?.a?.dynamics?.psychologySignals) {
+          first.psychologySignals = compat.chartFacts.a.dynamics.psychologySignals.slice(0, 4);
+        }
+        if (second.psychologySignals.length === 0 && compat.chartFacts?.b?.dynamics?.psychologySignals) {
+          second.psychologySignals = compat.chartFacts.b.dynamics.psychologySignals.slice(0, 4);
+        }
+
+        const cross = compat.chartFacts?.cross || {};
+        const stemCombos = extractCrossStemCombos(
+          first.displayLabel,
+          first.saju,
+          second.displayLabel,
+          second.saju,
+        );
+
         rawPairs.push({
           priority,
           pairType,
@@ -565,12 +696,18 @@ export function buildFamilyCompatibilityContext(members = []) {
           score: compat.score,
           grade: compat.grade,
           stemRelation: compat.chartFacts?.stem || null,
-          branchTags: compat.chartFacts?.branch?.tags || [],
+          dayBranchTags: compat.chartFacts?.branch?.tags || [],
+          dayBranchFacts: compat.chartFacts?.branch?.facts || [],
           complementaryElements: compat.complementaryElements || [],
-          aToB: compat.chartFacts?.complement?.toB || [],
-          bToA: compat.chartFacts?.complement?.toA || [],
-          functionalRemedies: (compat.chartFacts?.cross?.functionalRemedies || []).slice(0, 4),
-          crossClashes: (compat.chartFacts?.cross?.crossClashes || []).slice(0, 4),
+          aGivesToB: (compat.chartFacts?.complement?.toB || []).map((e) => EL_HAN[e] || e),
+          bGivesToA: (compat.chartFacts?.complement?.toA || []).map((e) => EL_HAN[e] || e),
+          crossStemCombos: stemCombos.slice(0, 4),
+          crossSixHarmonies: (cross.crossSixHarmonies || []).slice(0, 4).map((h) => h.label || `${h.posA}-${h.posB} 육합`),
+          crossGroupHarmonies: (cross.crossGroupHarmonies || []).slice(0, 3).map((g) => g.label || g.group),
+          skyEarthCombos: (cross.skyEarthCombos || []).slice(0, 3).map((s) => s.detail),
+          crossClashes: (cross.crossClashes || []).slice(0, 4).map((c) => `${c.posA}-${c.posB} ${c.label}${c.isDayToDay ? "(일지 정충)" : ""}`),
+          crossGrievances: (cross.crossGrievances || []).slice(0, 4).map((g) => `${g.posA}-${g.posB} ${g.label}`),
+          functionalRemedies: (cross.functionalRemedies || []).slice(0, 4).map((f) => f.note || f.label || f),
         });
       } catch {
         rawPairs.push({
@@ -582,18 +719,24 @@ export function buildFamilyCompatibilityContext(members = []) {
           score: 72,
           grade: "보통",
           stemRelation: null,
-          branchTags: [],
+          dayBranchTags: [],
+          dayBranchFacts: [],
           complementaryElements: [],
-          aToB: [],
-          bToA: [],
-          functionalRemedies: [],
+          aGivesToB: [],
+          bGivesToA: [],
+          crossStemCombos: [],
+          crossSixHarmonies: [],
+          crossGroupHarmonies: [],
+          skyEarthCombos: [],
           crossClashes: [],
+          crossGrievances: [],
+          functionalRemedies: [],
         });
       }
     }
   }
 
-  rawPairs.sort((x, y) => x.priority - y.priority);
+  rawPairs.sort((x, y) => x.priority - y.priority || y.score - x.score);
   const pairs = rawPairs.slice(0, 10).map(({ priority: _p, ...rest }) => rest);
 
   // 선택된 가족 전체의 오행 합산 분포 계산
@@ -609,13 +752,74 @@ export function buildFamilyCompatibilityContext(members = []) {
   const sortedEls = Object.entries(familyTotals).sort((a, b) => b[1] - a[1]);
   const dominantElements = sortedEls
     .filter(([, v]) => v / totalGlyphs >= 0.25)
-    .map(([k, v]) => `${EL_HAN[k]} (${v}자)`);
+    .map(([k, v]) => `${EL_HAN[k]} (${v}자, ${Math.round((v / totalGlyphs) * 100)}%)`);
   const lackingElements = sortedEls
     .filter(([, v]) => v === 0 || v / totalGlyphs <= 0.1)
-    .map(([k, v]) => `${EL_HAN[k]} (${v}자)`);
+    .map(([k, v]) => `${EL_HAN[k]} (${v}자, ${Math.round((v / totalGlyphs) * 100)}%)`);
 
   const parents = analyzedMembers.filter((m) => m.isParent);
   const children = analyzedMembers.filter((m) => m.isChild);
+
+  // 가족 퍼즐 특이 구조 자동 감지 (부모에게 없는 오행을 특정 자녀가 채워 주는 구조 등)
+  const familyPuzzleSignals = [];
+  for (const el of ["목", "화", "토", "금", "수"]) {
+    const keyHan = EL_HAN[el];
+    if (parents.length > 0 && children.length > 0) {
+      const parentsZero = parents.every((p) => (Number(p.core.elementCounts?.[keyHan]) || 0) === 0);
+      if (parentsZero) {
+        const carriers = children.filter((c) => (Number(c.core.elementCounts?.[keyHan]) || 0) >= 1);
+        if (carriers.length > 0) {
+          familyPuzzleSignals.push(
+            `부모 전원에게 없는 ${keyHan}(${EL_PLAIN[el]}) 기운을 ${carriers.map((c) => `${c.displayLabel}(${c.core.elementCounts[keyHan]}자)`).join(", ")}가 단독으로 채워 주는 핵심 퍼즐 구조입니다.`,
+          );
+        }
+      }
+    }
+  }
+
+  // 부모 두 분의 기질 대비(같은 오행·일지 충·조후 보완 등) 감지
+  if (parents.length >= 2) {
+    const pPair = pairs.find((p) => p.pairType === "parent-parent");
+    if (pPair) {
+      const notes = [];
+      if (pPair.stemRelation?.relation === "같은 오행") {
+        notes.push("부모 두 분이 같은 중심 오행(비견)이라 양쪽 모두 자기 기준과 고집이 뚜렷함");
+      }
+      if ((pPair.dayBranchTags || []).includes("충")) {
+        notes.push("부모 일지가 정충(正沖)이라 평소 보완력은 크지만 자녀 교육 이견 시 정면충돌 위험이 큼");
+      }
+      if ((pPair.complementaryElements || []).length >= 2) {
+        notes.push(`부모 간 상호 보완 오행(${pPair.complementaryElements.join("·")})이 풍부해 합심하면 가정 기반이 매우 단단함`);
+      }
+      if (notes.length > 0) {
+        familyPuzzleSignals.push(`부부 축 역학(${pPair.pairLabel}): ${notes.join(" / ")}`);
+      }
+    }
+  }
+
+  // 2026~2028년 연도별 가족 세운 요약
+  const familyTransits = [2026, 2027, 2028].map((yr) => {
+    const yrMeta = UPCOMING_SAEUN.find((u) => u.year === yr);
+    const rising = [];
+    const caution = [];
+    const steady = [];
+    for (const m of analyzedMembers) {
+      const t = (m.transits || []).find((x) => x.year === yr);
+      if (!t) continue;
+      const detail = `${m.displayLabel}${t.clashes.length ? `(${t.clashes.join(", ")})` : t.overheatRisk ? "(과열·체력주의)" : ""}`;
+      if (t.signal.includes("상승")) rising.push(detail);
+      else if (t.signal.includes("주의") || t.signal.includes("부담")) caution.push(detail);
+      else steady.push(detail);
+    }
+    return {
+      year: yr,
+      ganji: yrMeta?.label || `${yr}년`,
+      risingMembers: rising,
+      cautionMembers: caution,
+      steadyMembers: steady,
+    };
+  });
+
   const avgScore =
     pairs.length > 0
       ? Math.round(pairs.reduce((acc, p) => acc + (Number(p.score) || 72), 0) / pairs.length)
@@ -629,6 +833,8 @@ export function buildFamilyCompatibilityContext(members = []) {
     isGroup: analyzedMembers.length >= 3,
     selectionSummary: analyzedMembers.map((m) => m.displayLabel).join(" · "),
     avgPairScore: avgScore,
+    familyPuzzleSignals,
+    familyTransits,
     members: analyzedMembers.map((m) => ({
       chartId: m.chartId,
       displayLabel: m.displayLabel,
@@ -638,16 +844,23 @@ export function buildFamilyCompatibilityContext(members = []) {
       isChild: m.isChild,
       gender: m.gender,
       birthDate: m.birthDate,
-      ageLabel: m.ageInfo?.koreanAge ? `만 ${m.ageInfo.manAge}세` : "연령 미상",
+      ageLabel:
+        m.ageInfo?.internationalAge !== null && m.ageInfo?.internationalAge !== undefined
+          ? `만 ${m.ageInfo.internationalAge}세`
+          : "연령 미상",
       lifeStage: m.lifeStage.label,
       pillarsLabel: m.core.pillarsLabel,
+      pillarLines: m.core.pillarLines,
       dayPillar: m.core.dayPillar,
       dayElement: m.core.dayElement,
+      dayElementPlain: m.core.dayElementPlain,
       strengthTendency: m.core.strengthTendency,
       climate: m.core.climate,
       elementCounts: m.core.elementCounts,
       missingElements: m.core.missingElements,
       excessElements: m.core.excessElements,
+      internalClashes: m.internalClashes,
+      psychologySignals: m.psychologySignals,
       childrenMyeongri: m.core.childrenMyeongri,
     })),
     pairs,
