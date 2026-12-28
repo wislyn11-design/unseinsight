@@ -1,15 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { UserPlus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Check, MessageCircle, Trash2, UserPlus, Users } from "lucide-react";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
   SAJU_LIST_UPDATED_EVENT,
   createStoredSajuChart,
   loadActiveSajuChart,
+  loadChildSajuCharts,
+  loadSajuChartById,
+  loadSajuChartList,
   persistActiveSajuChart,
   type SajuChart,
+  type SavedSajuSummary,
 } from "@/app/lib/saju/chart-storage";
 import { enrichDaeunSinsal } from "@/app/lib/saju/transit-sinsal-adapter";
 import SajuBirthForm, { type SajuBirthEntry } from "@/app/components/saju/SajuBirthForm";
@@ -21,6 +25,7 @@ type ChildrenTabHash =
   | "children-nature"
   | "children-direction"
   | "children-timing"
+  | "children-compat"
   | "children-relation";
 
 type LifeStageMeta = {
@@ -84,6 +89,50 @@ type TimingReport = {
   myeongriReason: MyeongriReason;
 };
 
+type FamilyCompatReport = {
+  selectionSummary: string;
+  overallScore: number;
+  overallGrade: string;
+  coreSentence: string;
+  overallNarrative: string[];
+  pairCards: {
+    pairLabel: string;
+    score: number;
+    badge: string;
+    roleTitle: string;
+    goodSummary: string;
+    hardTruthSummary: string;
+    oneLineTip: string;
+  }[];
+  goodBox: { tag: string; title: string; points: string[]; tip: string };
+  hardTruthBox: {
+    tag: string;
+    title: string;
+    points: string[];
+    triggerSituation: string;
+    tip: string;
+  };
+  roleSplit: { personLabel: string; recommendedRole: string; avoidRole: string }[];
+  multiChildInsight: {
+    enabled: boolean;
+    biasWarning: string;
+    siblingChemistry: string;
+    childCompareTable: {
+      childName: string;
+      praiseStyle: string;
+      avoidStyle: string;
+      keyNeed: string;
+    }[];
+  };
+  familyBalance: {
+    summary: string;
+    dominantElementNote: string;
+    lackingElementNote: string;
+    homeAtmosphereTip: string;
+  };
+  myeongriReason: MyeongriReason;
+};
+
 type RelationReport = {
   coreSentence: string;
   relationType: string;
@@ -96,6 +145,28 @@ type RelationReport = {
   myeongriReason: MyeongriReason;
 };
 
+type FamilyMemberOption = {
+  chartId: string;
+  birthProfileId: string;
+  profileName: string;
+  roleLabel: string;
+  displayLabel: string;
+  isParent: boolean;
+  isChild: boolean;
+  gender: "male" | "female";
+  birthDate: string;
+  sortOrder: number;
+};
+
+type DeletableChildItem = {
+  birthProfileId: string;
+  chartId?: string;
+  profileName: string;
+  birthDate: string;
+  calendarLabel: string;
+  isCurrent: boolean;
+};
+
 type FollowupMsg = {
   role: "user" | "ai";
   text: string;
@@ -104,11 +175,16 @@ type FollowupMsg = {
   followups?: string[];
 };
 
-const SUB_TABS: { hash: ChildrenTabHash; mode: "nature" | "direction" | "timing" | "relation"; label: string }[] = [
+const SUB_TABS: {
+  hash: ChildrenTabHash;
+  mode: "nature" | "direction" | "timing" | "family_compat" | "relation";
+  label: string;
+}[] = [
   { hash: "children-nature", mode: "nature", label: "자녀 인연 · 타고난 기질" },
   { hash: "children-direction", mode: "direction", label: "성장 · 삶의 방향" },
   { hash: "children-timing", mode: "timing", label: "앞으로의 운 · 타이밍" },
-  { hash: "children-relation", mode: "relation", label: "부모 관계 · 소통 상담" },
+  { hash: "children-compat", mode: "family_compat", label: "부모·자식 궁합" },
+  { hash: "children-relation", mode: "relation", label: "자녀운 상담" },
 ];
 
 const CACHE_PREFIX = "unseinsight:children-v2:";
@@ -153,6 +229,59 @@ function formatBriefPillars(chartData?: Record<string, unknown> | null): string 
   return list.join(" · ");
 }
 
+function buildFamilyMemberOptions(items: SavedSajuSummary[]): FamilyMemberOption[] {
+  const mapped = items
+    .filter((item) => Boolean(item.chartId))
+    .map((item) => {
+      const rel = String(item.relationLabel || "").trim();
+      const isSelf = Boolean(item.isPrimary || item.isSelf || rel === "본인");
+      const isSpouse = rel === "배우자" || rel === "연인";
+      const isParent = isSelf || isSpouse;
+      const isChild = !isParent && (item.profileKind === "child" || rel === "자녀");
+      const isMale = item.gender === "male";
+
+      let roleLabel = rel || "가족";
+      let sortOrder = 30;
+
+      if (isParent) {
+        roleLabel = isMale ? "아빠" : "엄마";
+        sortOrder = isMale ? 1 : 2;
+      } else if (isChild) {
+        roleLabel = "자녀";
+        sortOrder = 10;
+      }
+
+      const cleanName = String(item.profileName || "").trim();
+      const showName =
+        cleanName && cleanName !== "내 사주" && cleanName !== "다른 사람" ? cleanName : roleLabel;
+
+      const displayLabel = isParent
+        ? showName !== roleLabel
+          ? `${roleLabel}(${showName})`
+          : roleLabel
+        : showName;
+
+      return {
+        chartId: item.chartId,
+        birthProfileId: item.birthProfileId,
+        profileName: showName,
+        roleLabel: isSelf ? `${roleLabel}·본인` : roleLabel,
+        displayLabel,
+        isParent,
+        isChild,
+        gender: item.gender,
+        birthDate: item.birthDate || "",
+        sortOrder,
+      };
+    });
+
+  // 아빠 -> 엄마 -> 자녀(생년월일 오래된 순: 첫째, 둘째...) -> 기타 가족
+  return mapped.sort((a, b) => {
+    if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+    return (a.birthDate || "9999").localeCompare(b.birthDate || "9999");
+  });
+}
+
 export default function ChildrenFortunePage() {
   const [chartId, setChartId] = useState("");
   const [profileName, setProfileName] = useState("");
@@ -165,14 +294,23 @@ export default function ChildrenFortunePage() {
   const [loadError, setLoadError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
 
-  // + 자녀사주 추가 모달 (만세력 SajuBirthForm 재사용)
+  // + 자녀/가족 사주 추가 모달 (만세력 SajuBirthForm 재사용)
   const [addModalOpen, setAddModalOpen] = useState(false);
+  const [addModalRelation, setAddModalRelation] = useState<"자녀" | "배우자">("자녀");
+  const [addModalFromCompat, setAddModalFromCompat] = useState(false);
   const [addBusy, setAddBusy] = useState(false);
 
-  // 4개 전 연령 공통 탭
+  // 자녀사주 삭제 모달 상태
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deletableChildren, setDeletableChildren] = useState<DeletableChildItem[]>([]);
+  const [deleteListLoading, setDeleteListLoading] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deletingProfileId, setDeletingProfileId] = useState("");
+
+  // 5개 서브탭
   const [activeTab, setActiveTab] = useState<ChildrenTabHash>("children-nature");
 
-  // 탭별 리포트 & 로딩/오류 상태
+  // 1·2·3·5번 탭 리포트 상태
   const [natureReport, setNatureReport] = useState<NatureReport | null>(null);
   const [natureLoading, setNatureLoading] = useState(false);
   const [natureError, setNatureError] = useState("");
@@ -191,9 +329,19 @@ export default function ChildrenFortunePage() {
   const [relationError, setRelationError] = useState("");
   const [checkedItems, setCheckedItems] = useState<Record<number, boolean>>({});
 
+  // 4번 탭: 부모·자식 자유 선택 궁합 상태
+  const [familyMembers, setFamilyMembers] = useState<FamilyMemberOption[]>([]);
+  const [familyListLoading, setFamilyListLoading] = useState(false);
+  const [selectedCompatIds, setSelectedCompatIds] = useState<string[]>([]);
+  const [compatReport, setCompatReport] = useState<FamilyCompatReport | null>(null);
+  const [compatLoading, setCompatLoading] = useState(false);
+  const [compatError, setCompatError] = useState("");
+  const [lastCompatKey, setLastCompatKey] = useState("");
+
   // 하단 초미니멀 채팅창 & 이어 묻기
   const [chatInput, setChatInput] = useState("");
   const [pinnedSection, setPinnedSection] = useState<string | null>(null);
+  const [pinnedExtraContext, setPinnedExtraContext] = useState("");
   const [followups, setFollowups] = useState<FollowupMsg[]>([]);
   const [followupSending, setFollowupSending] = useState(false);
   const [chatError, setChatError] = useState("");
@@ -211,6 +359,12 @@ export default function ChildrenFortunePage() {
     }
   }, []);
 
+  const openAddFamilyModal = (relation: "자녀" | "배우자" = "자녀", fromCompat = false) => {
+    setAddModalRelation(relation);
+    setAddModalFromCompat(fromCompat);
+    setAddModalOpen(true);
+  };
+
   const resetAllReports = useCallback(() => {
     setNatureReport(null);
     setNatureError("");
@@ -223,8 +377,38 @@ export default function ChildrenFortunePage() {
     setCheckedItems({});
     setFollowups([]);
     setPinnedSection(null);
+    setPinnedExtraContext("");
     setChatError("");
   }, []);
+
+  // 전체 가족 사주 목록 로드 (4번 탭 부모·자식 궁합 선택용)
+  const refreshFamilyMembers = useCallback(
+    async (signal?: AbortSignal) => {
+      setFamilyListLoading(true);
+      try {
+        const { items } = await loadSajuChartList(signal);
+        if (signal?.aborted) return;
+        const options = buildFamilyMemberOptions(items);
+        setFamilyMembers(options);
+        setSelectedCompatIds((prev) => {
+          const validPrev = prev.filter((id) => options.some((m) => m.chartId === id));
+          if (validPrev.length >= 2) return validPrev;
+          if (options.length >= 2) {
+            const firstParent = options.find((m) => m.isParent);
+            const firstChild = options.find((m) => m.isChild);
+            if (firstParent && firstChild) return [firstParent.chartId, firstChild.chartId];
+            return options.slice(0, 2).map((m) => m.chartId);
+          }
+          return options.map((m) => m.chartId);
+        });
+      } catch {
+        // 무시
+      } finally {
+        if (!signal?.aborted) setFamilyListLoading(false);
+      }
+    },
+    [],
+  );
 
   // 현재 활성 사주 로드 (공통 ActiveSajuSwitcher와 100% 연동)
   useEffect(() => {
@@ -255,6 +439,7 @@ export default function ChildrenFortunePage() {
         setPillarsLabel(
           formatBriefPillars((entry as { chartData?: Record<string, unknown> }).chartData),
         );
+        void refreshFamilyMembers(controller.signal);
       } catch (err) {
         if (controller.signal.aborted) return;
         setLoadError(err instanceof Error ? err.message : "저장된 만세력을 불러오지 못했습니다.");
@@ -264,9 +449,9 @@ export default function ChildrenFortunePage() {
     }
     void loadChart();
     return () => controller.abort();
-  }, [reloadTick]);
+  }, [reloadTick, refreshFamilyMembers]);
 
-  // 상단 공통 사주 전환 & '+ 자녀사주 추가' 모달 이벤트 수신
+  // 상단 공통 사주 전환 & 추가/삭제 모달 이벤트 수신
   useEffect(() => {
     const onSajuChanged = (event: Event) => {
       const nextChartId = (event as CustomEvent<{ chartId?: string }>).detail?.chartId;
@@ -276,16 +461,26 @@ export default function ChildrenFortunePage() {
         setReloadTick((v) => v + 1);
       }
     };
+    const onListUpdated = () => {
+      void refreshFamilyMembers();
+    };
     const onOpenAddModal = () => {
-      setAddModalOpen(true);
+      openAddFamilyModal("자녀", false);
+    };
+    const onOpenDeleteModal = () => {
+      setDeleteModalOpen(true);
     };
     window.addEventListener(ACTIVE_SAJU_CHANGED_EVENT, onSajuChanged);
+    window.addEventListener(SAJU_LIST_UPDATED_EVENT, onListUpdated);
     window.addEventListener("children:open-add-modal", onOpenAddModal);
+    window.addEventListener("children:open-delete-modal", onOpenDeleteModal);
     return () => {
       window.removeEventListener(ACTIVE_SAJU_CHANGED_EVENT, onSajuChanged);
+      window.removeEventListener(SAJU_LIST_UPDATED_EVENT, onListUpdated);
       window.removeEventListener("children:open-add-modal", onOpenAddModal);
+      window.removeEventListener("children:open-delete-modal", onOpenDeleteModal);
     };
-  }, [chartId, resetAllReports]);
+  }, [chartId, resetAllReports, refreshFamilyMembers]);
 
   // 사이드바 & URL 해시 연동
   useEffect(() => {
@@ -325,7 +520,7 @@ export default function ChildrenFortunePage() {
     if (typeof meta.parentName === "string") setParentName(meta.parentName);
   }, []);
 
-  // 탭별 데이터 로드 함수
+  // 1·2·3·5번 탭 데이터 로드 함수
   const fetchModeReport = useCallback(
     async (mode: "nature" | "direction" | "timing" | "relation", forceRefresh = false) => {
       if (!chartId) return;
@@ -422,6 +617,81 @@ export default function ChildrenFortunePage() {
     [chartId, viewMode, applyMeta],
   );
 
+  // 4번 탭: 부모·자식 궁합 실행 함수
+  const runFamilyCompatibility = useCallback(
+    async (idsToRun: string[], forceRefresh = false) => {
+      const cleanIds = Array.from(new Set(idsToRun.filter(Boolean)));
+      if (cleanIds.length < 2) {
+        setCompatError("궁합을 확인할 가족을 2명 이상 선택해 주세요.");
+        return;
+      }
+
+      const sortedKey = [...cleanIds].sort().join("_");
+      const cacheKey = `family_compat:${sortedKey}`;
+
+      if (!forceRefresh) {
+        const cached = readCache<FamilyCompatReport>(cacheKey);
+        if (cached) {
+          setCompatReport(cached);
+          setLastCompatKey(sortedKey);
+          setCompatError("");
+          return;
+        }
+      } else {
+        clearCache(cacheKey);
+      }
+
+      const memberRoles: Record<
+        string,
+        { roleLabel: string; displayLabel: string; isParent: boolean; isChild: boolean }
+      > = {};
+      for (const id of cleanIds) {
+        const found = familyMembers.find((m) => m.chartId === id);
+        if (found) {
+          memberRoles[id] = {
+            roleLabel: found.roleLabel.replace("·본인", ""),
+            displayLabel: found.displayLabel,
+            isParent: found.isParent,
+            isChild: found.isChild,
+          };
+        }
+      }
+
+      setCompatLoading(true);
+      setCompatError("");
+      setCompatReport(null);
+
+      try {
+        const data = await fetchFortuneStream<Record<string, unknown>>(
+          "/api/fortune/children",
+          {
+            mode: "family_compat",
+            selectedChartIds: cleanIds,
+            memberRoles,
+            forceRefresh,
+          },
+          {
+            onPartial: (partial) => {
+              if (!partial?.coreSentence) return;
+              setCompatReport(partial as unknown as FamilyCompatReport);
+            },
+          },
+        );
+        const rep = data.report as unknown as FamilyCompatReport;
+        writeCache(cacheKey, rep);
+        setCompatReport(rep);
+        setLastCompatKey(sortedKey);
+      } catch (err) {
+        setCompatError(
+          err instanceof Error ? err.message : "부모·자식 궁합 풀이를 불러오지 못했습니다.",
+        );
+      } finally {
+        setCompatLoading(false);
+      }
+    },
+    [familyMembers],
+  );
+
   // 활성 탭 진입 시 자동 로드
   useEffect(() => {
     if (!chartId || starting) return;
@@ -453,7 +723,145 @@ export default function ChildrenFortunePage() {
     fetchModeReport,
   ]);
 
-  // 만세력 SajuBirthForm으로 자녀 사주 저장 → 입력창 닫기 → 상단 공통 사주 바 즉시 갱신 & 선택
+  // 삭제 모달 열릴 때 등록된 자녀(타인) 사주 목록 불러오기
+  const fetchDeletableChildren = useCallback(
+    async (signal?: AbortSignal) => {
+      setDeleteListLoading(true);
+      setDeleteError("");
+      try {
+        const [childRes, profilesRes] = await Promise.allSettled([
+          loadChildSajuCharts(signal),
+          fetch("/api/saju-charts?view=profiles", { cache: "no-store", signal }).then((r) =>
+            r.json().catch(() => null),
+          ),
+        ]);
+        if (signal?.aborted) return;
+
+        const map = new Map<string, DeletableChildItem>();
+        if (childRes.status === "fulfilled" && Array.isArray(childRes.value?.entries)) {
+          for (const entry of childRes.value.entries) {
+            const bpId = String(entry.birthProfileId || "").trim();
+            if (!bpId) continue;
+            const cal = ["lunar", "음력"].includes(String(entry.birthProfile?.calendarType || ""))
+              ? `음력${entry.birthProfile?.isLeapMonth ? " 윤달" : ""}`
+              : "양력";
+            map.set(bpId, {
+              birthProfileId: bpId,
+              chartId: entry.chartId,
+              profileName: entry.birthProfile?.profileName || "자녀",
+              birthDate: entry.birthProfile?.birthDate || "",
+              calendarLabel: cal,
+              isCurrent: Boolean(entry.chartId && entry.chartId === chartId),
+            });
+          }
+        }
+
+        if (
+          profilesRes.status === "fulfilled" &&
+          profilesRes.value?.success &&
+          Array.isArray(profilesRes.value.profiles)
+        ) {
+          for (const p of profilesRes.value.profiles as Array<{
+            id?: string;
+            profileName?: string;
+            birthDate?: string;
+            isPrimary?: boolean;
+          }>) {
+            const bpId = String(p?.id || "").trim();
+            if (!bpId || p?.isPrimary || map.has(bpId)) continue;
+            map.set(bpId, {
+              birthProfileId: bpId,
+              profileName: p.profileName || "가족·자녀",
+              birthDate: p.birthDate || "",
+              calendarLabel: "등록 사주",
+              isCurrent: false,
+            });
+          }
+        }
+
+        setDeletableChildren(Array.from(map.values()));
+      } catch (err) {
+        if (!signal?.aborted) {
+          setDeleteError(err instanceof Error ? err.message : "자녀 목록을 불러오지 못했습니다.");
+        }
+      } finally {
+        if (!signal?.aborted) setDeleteListLoading(false);
+      }
+    },
+    [chartId],
+  );
+
+  useEffect(() => {
+    if (!deleteModalOpen) return;
+    const controller = new AbortController();
+    void fetchDeletableChildren(controller.signal);
+    return () => controller.abort();
+  }, [deleteModalOpen, fetchDeletableChildren]);
+
+  // 자녀 사주 삭제 실행
+  const handleDeleteChild = async (target: DeletableChildItem) => {
+    if (!target.birthProfileId || deletingProfileId) return;
+    const ok = window.confirm(
+      `${target.profileName}님의 사주를 삭제할까요?\n연결된 만세력과 저장된 풀이도 함께 삭제되며 복구할 수 없습니다.`,
+    );
+    if (!ok) return;
+
+    setDeletingProfileId(target.birthProfileId);
+    setDeleteError("");
+    try {
+      const response = await fetch("/api/saju-charts", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ birthProfileId: target.birthProfileId }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok || data?.success !== true) {
+        throw new Error(data?.error || "자녀 사주를 삭제하지 못했습니다.");
+      }
+
+      const remaining = deletableChildren.filter(
+        (item) => item.birthProfileId !== target.birthProfileId,
+      );
+      setDeletableChildren(remaining);
+      window.dispatchEvent(new Event(SAJU_LIST_UPDATED_EVENT));
+      void refreshFamilyMembers();
+
+      const deletedActive = Boolean(target.chartId && target.chartId === chartId);
+      if (deletedActive) {
+        resetAllReports();
+        setLifeStage(null);
+        try {
+          const { items } = await loadSajuChartList();
+          const fallback = items.find((it) => it.relationLabel === "본인") || items[0] || null;
+          if (fallback?.chartId) {
+            await loadSajuChartById(fallback.chartId, { makeActive: true });
+            window.dispatchEvent(
+              new CustomEvent(ACTIVE_SAJU_CHANGED_EVENT, {
+                detail: { chartId: fallback.chartId },
+              }),
+            );
+            setChartId(fallback.chartId);
+          } else {
+            setChartId("");
+            setNeedsChart(true);
+          }
+        } catch {
+          // reloadTick으로 복구
+        }
+        setReloadTick((v) => v + 1);
+      }
+
+      if (remaining.length === 0) {
+        setDeleteModalOpen(false);
+      }
+    } catch (err) {
+      setDeleteError(err instanceof Error ? err.message : "자녀 사주 삭제 중 오류가 발생했습니다.");
+    } finally {
+      setDeletingProfileId("");
+    }
+  };
+
+  // 만세력 SajuBirthForm으로 자녀/가족 사주 저장
   const handleSaveNewChild = async (entry: SajuBirthEntry) => {
     const [year, month, day] = entry.birth.date.split("-");
     const hourInput = entry.birth.unknownTime ? "" : entry.birth.time.replace(":", "");
@@ -482,16 +890,28 @@ export default function ChildrenFortunePage() {
 
     const enriched = enrichDaeunSinsal(entry.rawSaju, entry.gender) as SajuChart;
     const stored = createStoredSajuChart(enriched, formPayload);
-    const saved = await persistActiveSajuChart(stored, { makeActive: true });
+
+    // 4번 부모·자식 궁합 탭에서 추가한 경우 현재 보던 화면을 바꾸지 않고 선택 목록에만 바로 체크!
+    const saved = await persistActiveSajuChart(stored, {
+      makeActive: !addModalFromCompat,
+    });
     if (!saved.saved || !saved.chartId) {
       throw new Error("로그인 상태를 확인하지 못했습니다. 다시 로그인해 주세요.");
     }
 
-    // 입력 모달 닫고, 상단 공통 사주 선택 바와 현재 화면 즉시 전환
     setAddModalOpen(false);
+    window.dispatchEvent(new Event(SAJU_LIST_UPDATED_EVENT));
+
+    if (addModalFromCompat) {
+      await refreshFamilyMembers();
+      setSelectedCompatIds((prev) =>
+        prev.includes(saved.chartId) ? prev : [...prev, saved.chartId],
+      );
+      return;
+    }
+
     resetAllReports();
     setLifeStage(null);
-    window.dispatchEvent(new Event(SAJU_LIST_UPDATED_EVENT));
     window.dispatchEvent(
       new CustomEvent(ACTIVE_SAJU_CHANGED_EVENT, { detail: { chartId: saved.chartId } }),
     );
@@ -499,9 +919,13 @@ export default function ChildrenFortunePage() {
     setReloadTick((v) => v + 1);
   };
 
-  // 이 부분 질문하기 → 하단 채팅창 포커스
-  const focusAskAbout = (sectionLabel: string) => {
+  // 이 부분 질문하기 → 하단 채팅창 포커스 (궁합 결과에서는 자녀운 상담 탭으로 이동)
+  const focusAskAbout = (sectionLabel: string, extraContext = "", moveToCounselTab = false) => {
     setPinnedSection(sectionLabel);
+    setPinnedExtraContext(extraContext);
+    if (moveToCounselTab) {
+      selectTab("children-relation");
+    }
     window.requestAnimationFrame(() => {
       chatInputRef.current?.focus();
     });
@@ -513,9 +937,11 @@ export default function ChildrenFortunePage() {
     if (!clean || !chartId || followupSending) return;
 
     const pin = pinnedSection || undefined;
+    const ctxNote = pinnedExtraContext || "";
     setChatInput("");
     setChatError("");
     setPinnedSection(null);
+    setPinnedExtraContext("");
     setFollowups((prev) => [...prev, { role: "user", text: clean, pinnedSection: pin }]);
     setFollowupSending(true);
 
@@ -533,6 +959,7 @@ export default function ChildrenFortunePage() {
           viewMode,
           question: clean,
           pinnedSection: pin || "",
+          extraContext: ctxNote,
           history: followups.slice(-4).map((m) => ({ role: m.role, text: m.text.slice(0, 220) })),
         }),
       });
@@ -559,10 +986,45 @@ export default function ChildrenFortunePage() {
     }
   };
 
+  const toggleCompatMember = (memberChartId: string) => {
+    setCompatError("");
+    setSelectedCompatIds((prev) =>
+      prev.includes(memberChartId)
+        ? prev.filter((id) => id !== memberChartId)
+        : [...prev, memberChartId],
+    );
+  };
+
+  const selectedMemberObjects = useMemo(
+    () =>
+      selectedCompatIds
+        .map((id) => familyMembers.find((m) => m.chartId === id))
+        .filter((m): m is FamilyMemberOption => Boolean(m)),
+    [selectedCompatIds, familyMembers],
+  );
+
+  const hasFatherRegistered = useMemo(
+    () => familyMembers.some((m) => m.isParent && m.gender === "male"),
+    [familyMembers],
+  );
+  const hasMotherRegistered = useMemo(
+    () => familyMembers.some((m) => m.isParent && m.gender === "female"),
+    [familyMembers],
+  );
+
+  const currentSelectionKey = useMemo(
+    () => [...selectedCompatIds].sort().join("_"),
+    [selectedCompatIds],
+  );
+  const selectionChangedAfterReport = Boolean(
+    compatReport && lastCompatKey && currentSelectionKey !== lastCompatKey,
+  );
+
   const isBusyGenerating =
     (activeTab === "children-nature" && natureLoading && !natureReport) ||
     (activeTab === "children-direction" && directionLoading && !directionReport) ||
     (activeTab === "children-timing" && timingLoading && !timingReport) ||
+    (activeTab === "children-compat" && compatLoading && !compatReport) ||
     (activeTab === "children-relation" && relationLoading && !relationReport);
 
   const displayName = profileName || "선택된 사주";
@@ -607,25 +1069,33 @@ export default function ChildrenFortunePage() {
 
           <p className={styles.heroDesc}>
             {viewMode === "parent_view"
-              ? "부모 사주의 자녀별·자녀궁·오행 조후를 바탕으로 자녀 인연, 타고난 성향, 득자·발복 시기와 따뜻한 소통법을 풀어드립니다."
-              : "선택한 자녀의 만세력과 현재 연령대에 맞춰 타고난 기질, 지금 시기의 성장 방향, 앞으로의 타이밍, 부모와의 소통법을 한눈에 안내합니다."}
+              ? "부모 사주의 자녀별·자녀궁 분석부터 부모·자식 궁합, 시기별 타이밍과 자녀 고민 상담까지 한 흐름으로 풀어드립니다."
+              : "선택한 자녀의 만세력과 연령대에 맞춰 타고난 기질, 성장 방향, 앞으로의 타이밍, 부모·자식 궁합과 소통 상담까지 안내합니다."}
           </p>
 
           <div className={styles.heroActions}>
             <button
               type="button"
               className={styles.heroAddBtn}
-              onClick={() => setAddModalOpen(true)}
+              onClick={() => openAddFamilyModal("자녀", false)}
             >
-              <UserPlus size={16} aria-hidden="true" />
+              <UserPlus size={17} aria-hidden="true" />
               <span>+ 자녀사주 추가</span>
+            </button>
+            <button
+              type="button"
+              className={styles.heroGhostBtn}
+              onClick={() => setDeleteModalOpen(true)}
+            >
+              <Trash2 size={16} aria-hidden="true" />
+              <span>자녀사주 삭제</span>
             </button>
           </div>
         </header>
       </div>
 
       <div className={styles.container}>
-        {/* ===== 4대 전 연령 공통 서브메뉴 탭 ===== */}
+        {/* ===== 5대 서브메뉴 탭 ===== */}
         <nav className={styles.subTabBar} aria-label="자녀운 세부 메뉴">
           {SUB_TABS.map((tab) => {
             const active = activeTab === tab.hash;
@@ -659,7 +1129,7 @@ export default function ChildrenFortunePage() {
               <button
                 type="button"
                 className={styles.statusActionBtn}
-                onClick={() => setAddModalOpen(true)}
+                onClick={() => openAddFamilyModal("자녀", false)}
               >
                 + 자녀사주 추가하기
               </button>
@@ -687,17 +1157,7 @@ export default function ChildrenFortunePage() {
         {!starting && chartId && activeTab === "children-nature" && (
           <div className={styles.reportStack}>
             <div className={styles.topActionBar}>
-              <span className={styles.topActionTitle}>
-                자녀 인연 · 타고난 기질
-              </span>
-              <button
-                type="button"
-                className={styles.subtleBtn}
-                disabled={natureLoading}
-                onClick={() => void fetchModeReport("nature", true)}
-              >
-                {natureLoading ? "분석 중…" : "다시 풀이"}
-              </button>
+              <span className={styles.topActionTitle}>자녀 인연 · 타고난 기질</span>
             </div>
 
             {natureLoading && !natureReport && (
@@ -853,21 +1313,13 @@ export default function ChildrenFortunePage() {
           </div>
         )}
 
-        {/* ==================== 2번 탭: 성장 · 삶의 방향 (나이대 자동 맞춤) ==================== */}
+        {/* ==================== 2번 탭: 성장 · 삶의 방향 ==================== */}
         {!starting && chartId && activeTab === "children-direction" && (
           <div className={styles.reportStack}>
             <div className={styles.topActionBar}>
               <span className={styles.topActionTitle}>
                 성장 · 삶의 방향 {lifeStage?.label ? `(${lifeStage.label})` : ""}
               </span>
-              <button
-                type="button"
-                className={styles.subtleBtn}
-                disabled={directionLoading}
-                onClick={() => void fetchModeReport("direction", true)}
-              >
-                {directionLoading ? "분석 중…" : "다시 풀이"}
-              </button>
             </div>
 
             {directionLoading && !directionReport && (
@@ -936,7 +1388,7 @@ export default function ChildrenFortunePage() {
 
                     {Array.isArray(directionReport.environments) && directionReport.environments.length > 0 && (
                       <div style={{ marginTop: "18px" }}>
-                        <div style={{ fontSize: "15.5px", fontWeight: 800, color: "#66443a", marginBottom: "10px" }}>
+                        <div className={styles.envTitle}>
                           {directionReport.environmentTitle || "잘 맞는 환경 · 활동 키워드"}
                         </div>
                         <div className={styles.chipRow}>
@@ -1020,14 +1472,6 @@ export default function ChildrenFortunePage() {
           <div className={styles.reportStack}>
             <div className={styles.topActionBar}>
               <span className={styles.topActionTitle}>앞으로의 운 · 타이밍</span>
-              <button
-                type="button"
-                className={styles.subtleBtn}
-                disabled={timingLoading}
-                onClick={() => void fetchModeReport("timing", true)}
-              >
-                {timingLoading ? "분석 중…" : "다시 풀이"}
-              </button>
             </div>
 
             {timingLoading && !timingReport && (
@@ -1146,9 +1590,7 @@ export default function ChildrenFortunePage() {
                             <div className={styles.yearKeyword}>{y.keyword}</div>
                             <p className={styles.yearSummary}>{y.summary}</p>
                             {y.focusTip && (
-                              <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#a3422b", marginTop: "auto" }}>
-                                → {y.focusTip}
-                              </div>
+                              <div className={styles.yearFocusTip}>→ {y.focusTip}</div>
                             )}
                           </div>
                         );
@@ -1177,28 +1619,443 @@ export default function ChildrenFortunePage() {
           </div>
         )}
 
-        {/* ==================== 4번 탭: 부모 관계 · 소통 상담 ==================== */}
+        {/* ==================== 4번 탭: 부모·자식 궁합 (자유 가족 선택 · 가감 없는 직설 풀이) ==================== */}
+        {!starting && chartId && activeTab === "children-compat" && (
+          <div className={styles.reportStack}>
+            <div className={styles.topActionBar}>
+              <span className={styles.topActionTitle}>
+                <Users size={22} aria-hidden="true" />
+                <span>부모·자식 궁합 (가족 조합 선택)</span>
+              </span>
+            </div>
+
+            {/* 가족 구성원 자유 선택 카드 */}
+            <section className={styles.compatSelectorCard} aria-label="궁합을 확인할 가족 선택">
+              <div className={styles.compatSelectorHeader}>
+                <div>
+                  <h2 className={styles.compatSelectorTitle}>궁합을 볼 가족을 선택하세요</h2>
+                  <p className={styles.compatSelectorSub}>
+                    아빠 · 엄마 · 첫째 · 둘째 등 원하는 가족을 2명 이상 고르고{" "}
+                    <strong>궁합 보기</strong>를 누르면 좋은 점과 안 좋은 점을 가감 없이 풀이해 드립니다.
+                  </p>
+                </div>
+                {familyMembers.length >= 2 && (
+                  <div className={styles.compatQuickActions}>
+                    <button
+                      type="button"
+                      className={styles.compatQuickBtn}
+                      onClick={() => {
+                        setCompatError("");
+                        setSelectedCompatIds(familyMembers.map((m) => m.chartId));
+                      }}
+                    >
+                      전체 가족 선택 ({familyMembers.length}명)
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.compatQuickBtn}
+                      onClick={() => {
+                        setCompatError("");
+                        setSelectedCompatIds([]);
+                      }}
+                    >
+                      선택 해제
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {familyListLoading && familyMembers.length === 0 ? (
+                <p className={styles.coreSub}>등록된 가족 사주를 불러오고 있습니다…</p>
+              ) : (
+                <div className={styles.familyChipGrid}>
+                  {familyMembers.map((member) => {
+                    const selected = selectedCompatIds.includes(member.chartId);
+                    return (
+                      <button
+                        key={member.chartId}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => toggleCompatMember(member.chartId)}
+                        className={`${styles.familyChip} ${selected ? styles.familyChipSelected : ""}`}
+                      >
+                        <span className={styles.familyChipCheck} aria-hidden="true">
+                          {selected && <Check size={15} strokeWidth={3} />}
+                        </span>
+                        <span>{member.profileName}</span>
+                        <span className={styles.familyChipRole}>{member.roleLabel}</span>
+                      </button>
+                    );
+                  })}
+
+                  {!hasFatherRegistered && (
+                    <button
+                      type="button"
+                      className={styles.familyAddChip}
+                      onClick={() => openAddFamilyModal("배우자", true)}
+                    >
+                      <UserPlus size={18} aria-hidden="true" />
+                      <span>+ 아빠 사주 추가</span>
+                    </button>
+                  )}
+
+                  {!hasMotherRegistered && (
+                    <button
+                      type="button"
+                      className={styles.familyAddChip}
+                      onClick={() => openAddFamilyModal("배우자", true)}
+                    >
+                      <UserPlus size={18} aria-hidden="true" />
+                      <span>+ 엄마 사주 추가</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    className={styles.familyAddChip}
+                    onClick={() => openAddFamilyModal("자녀", true)}
+                  >
+                    <UserPlus size={18} aria-hidden="true" />
+                    <span>+ 가족·자녀 추가</span>
+                  </button>
+                </div>
+              )}
+
+              <div className={styles.compatActionBar}>
+                <div className={styles.compatSelectionInfo}>
+                  {selectedMemberObjects.length >= 2 ? (
+                    <>
+                      선택된 가족 ({selectedMemberObjects.length}명):{" "}
+                      <strong>{selectedMemberObjects.map((m) => m.displayLabel).join(" × ")}</strong>
+                      {selectionChangedAfterReport && (
+                        <span> · 선택이 바뀌었습니다. 버튼을 눌러 새 조합을 확인하세요.</span>
+                      )}
+                    </>
+                  ) : (
+                    <span>궁합을 확인할 가족을 2명 이상 선택해 주세요.</span>
+                  )}
+                </div>
+
+                <button
+                  type="button"
+                  className={styles.compatSubmitBtn}
+                  disabled={compatLoading || selectedCompatIds.length < 2}
+                  onClick={() => void runFamilyCompatibility(selectedCompatIds)}
+                >
+                  <span>{compatLoading ? "궁합을 정밀 분석 중…" : "궁합 보기"}</span>
+                  <ArrowRight size={20} aria-hidden="true" />
+                </button>
+              </div>
+            </section>
+
+            {compatError && (
+              <div className={`${styles.statusCard} ${styles.statusCardAlert}`} role="alert">
+                <span>{compatError}</span>
+                {selectedCompatIds.length >= 2 && (
+                  <button
+                    type="button"
+                    className={styles.statusActionBtn}
+                    onClick={() => void runFamilyCompatibility(selectedCompatIds, true)}
+                  >
+                    다시 시도
+                  </button>
+                )}
+              </div>
+            )}
+
+            {compatLoading && !compatReport && (
+              <div className={styles.loadingCard} role="status">
+                <span className={styles.loadingRing} aria-hidden="true" />
+                <p className={styles.loadingTitle}>선택한 가족의 사주 원국을 교차 분석하고 있어요</p>
+                <p className={styles.loadingDesc}>
+                  좋은 시너지, 솔직히 부딪히는 지점, 현실 역할 분담까지 가감 없이 정리해 드립니다.
+                </p>
+              </div>
+            )}
+
+            {compatReport && (
+              <>
+                {/* 1. 핵심 한 문장 & 종합 궁합 점수 */}
+                <section className={styles.coreSentenceCard}>
+                  <div className={styles.coreTop}>
+                    <span className={styles.coreBadge}>
+                      {compatReport.selectionSummary || "부모·자식 궁합 종합"}
+                    </span>
+                    <button
+                      type="button"
+                      className={styles.askBtn}
+                      onClick={() =>
+                        focusAskAbout(
+                          `부모·자식 궁합 (${compatReport.selectionSummary})`,
+                          `${compatReport.selectionSummary} / ${compatReport.overallScore}점(${compatReport.overallGrade}) / 핵심: ${compatReport.coreSentence} / 갈등: ${compatReport.hardTruthBox?.triggerSituation || ""}`,
+                          true,
+                        )
+                      }
+                    >
+                      이 결과로 자녀운 상담하기
+                    </button>
+                  </div>
+                  <div className={styles.compatScoreRow}>
+                    <span className={styles.compatScoreNum}>
+                      {Math.round(Number(compatReport.overallScore || 75))}점
+                    </span>
+                    {compatReport.overallGrade && (
+                      <span className={styles.compatGradeTag}>{compatReport.overallGrade}</span>
+                    )}
+                  </div>
+                  <p className={styles.coreText}>“{compatReport.coreSentence}”</p>
+                </section>
+
+                {/* 2. 조합별 한눈에 비교 카드 */}
+                {Array.isArray(compatReport.pairCards) && compatReport.pairCards.length > 0 && (
+                  <section className={styles.card}>
+                    <div className={styles.cardHeader}>
+                      <h2 className={styles.cardTitle}>
+                        <span className={styles.cardAccent} aria-hidden="true" />
+                        <span>가족 조합별 한눈에 비교</span>
+                      </h2>
+                    </div>
+                    <div className={styles.pairCardGrid}>
+                      {compatReport.pairCards.map((pc, idx) => (
+                        <div key={idx} className={styles.pairCard}>
+                          <div className={styles.pairCardTop}>
+                            <span className={styles.pairCardLabel}>{pc.pairLabel}</span>
+                            <span className={styles.pairScorePill}>
+                              {Math.round(Number(pc.score || 72))}점 · {pc.badge}
+                            </span>
+                          </div>
+                          {pc.roleTitle && <p className={styles.pairRoleTitle}>{pc.roleTitle}</p>}
+                          <p className={styles.pairGoodLine}>
+                            <strong>✦ 좋은 점:</strong> {pc.goodSummary}
+                          </p>
+                          <p className={styles.pairWarnLine}>
+                            <strong>△ 안 좋은 점:</strong> {pc.hardTruthSummary}
+                          </p>
+                          {pc.oneLineTip && <p className={styles.pairTipLine}>💡 {pc.oneLineTip}</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* 3. 가감 없는 좋은 점 vs 안 좋은 점 (직설 팩트 · 지뢰밭) */}
+                {(compatReport.goodBox || compatReport.hardTruthBox) && (
+                  <section className={styles.card}>
+                    <div className={styles.cardHeader}>
+                      <h2 className={styles.cardTitle}>
+                        <span className={styles.cardAccent} aria-hidden="true" />
+                        <span>가감 없는 좋은 점 vs 안 좋은 점</span>
+                      </h2>
+                    </div>
+                    <div className={styles.compareGrid}>
+                      {compatReport.goodBox && (
+                        <div className={`${styles.compareCard} ${styles.compareCardGood}`}>
+                          <span className={`${styles.compareTag} ${styles.compareTagGood}`}>
+                            ✦ {compatReport.goodBox.tag || "좋은 점 · 시너지"}
+                          </span>
+                          <h3 className={styles.compareTitle}>{compatReport.goodBox.title}</h3>
+                          <ul className={styles.compareList}>
+                            {(compatReport.goodBox.points || []).map((pt, i) => (
+                              <li key={i}>{pt}</li>
+                            ))}
+                          </ul>
+                          {compatReport.goodBox.tip && (
+                            <div className={styles.compareTip}>💡 {compatReport.goodBox.tip}</div>
+                          )}
+                        </div>
+                      )}
+
+                      {compatReport.hardTruthBox && (
+                        <div className={`${styles.compareCard} ${styles.compareCardWarn}`}>
+                          <span className={`${styles.compareTag} ${styles.compareTagWarn}`}>
+                            △ {compatReport.hardTruthBox.tag || "안 좋은 점 · 직설 팩트"}
+                          </span>
+                          <h3 className={styles.compareTitle}>{compatReport.hardTruthBox.title}</h3>
+                          <ul className={styles.compareList}>
+                            {(compatReport.hardTruthBox.points || []).map((pt, i) => (
+                              <li key={i}>{pt}</li>
+                            ))}
+                          </ul>
+                          {compatReport.hardTruthBox.triggerSituation && (
+                            <div className={styles.hardTruthTrigger}>
+                              <strong>갈등이 가장 크게 터지는 상황</strong>
+                              {compatReport.hardTruthBox.triggerSituation}
+                            </div>
+                          )}
+                          {compatReport.hardTruthBox.tip && (
+                            <div className={styles.compareTip}>💡 {compatReport.hardTruthBox.tip}</div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {/* 4. 종합 궁합 상세 풀이 */}
+                {Array.isArray(compatReport.overallNarrative) && compatReport.overallNarrative.length > 0 && (
+                  <section className={styles.card}>
+                    <div className={styles.cardHeader}>
+                      <h2 className={styles.cardTitle}>
+                        <span className={styles.cardAccent} aria-hidden="true" />
+                        <span>선택한 가족의 기운과 관계 흐름</span>
+                      </h2>
+                    </div>
+                    <div className={styles.narrativeStack}>
+                      {compatReport.overallNarrative.map((para, i) => (
+                        <p key={i} className={styles.bodyPara}>
+                          {para}
+                        </p>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* 5. 부모·가족 현실 양육 역할 분담 */}
+                {Array.isArray(compatReport.roleSplit) && compatReport.roleSplit.length > 0 && (
+                  <section className={styles.card}>
+                    <div className={styles.cardHeader}>
+                      <h2 className={styles.cardTitle}>
+                        <span className={styles.cardAccent} aria-hidden="true" />
+                        <span>갈등을 줄이는 현실 역할 분담</span>
+                      </h2>
+                    </div>
+                    <div className={styles.roleSplitGrid}>
+                      {compatReport.roleSplit.map((r, i) => (
+                        <div key={i} className={styles.roleSplitCard}>
+                          <div className={styles.roleSplitPerson}>{r.personLabel}</div>
+                          <p className={styles.roleSplitGood}>
+                            <strong>✓ 맡으면 잘 통하는 역할:</strong> {r.recommendedRole}
+                          </p>
+                          <p className={styles.roleSplitAvoid}>
+                            <strong>✕ 맡으면 부딪히는 역할:</strong> {r.avoidRole}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {/* 6. 다자녀(2명 이상) 가족 역학 리포트 */}
+                {compatReport.multiChildInsight?.enabled && (
+                  <section className={styles.card}>
+                    <div className={styles.cardHeader}>
+                      <h2 className={styles.cardTitle}>
+                        <span className={styles.cardAccent} aria-hidden="true" />
+                        <span>우리 집 다자녀 가족 역학 리포트</span>
+                      </h2>
+                    </div>
+                    <div className={styles.multiChildBox}>
+                      {compatReport.multiChildInsight.biasWarning && (
+                        <div className={styles.multiChildCallout}>
+                          <strong>부모 에너지 쏠림 · 서운함 주의보</strong>
+                          {compatReport.multiChildInsight.biasWarning}
+                        </div>
+                      )}
+                      {compatReport.multiChildInsight.siblingChemistry && (
+                        <div className={styles.multiChildCallout}>
+                          <strong>자녀 간 케미 & 다툴 때 부모 중재 기준</strong>
+                          {compatReport.multiChildInsight.siblingChemistry}
+                        </div>
+                      )}
+                      {Array.isArray(compatReport.multiChildInsight.childCompareTable) &&
+                        compatReport.multiChildInsight.childCompareTable.length > 0 && (
+                          <div className={styles.compareTableWrap}>
+                            <table className={styles.compareTable}>
+                              <thead>
+                                <tr>
+                                  <th>자녀</th>
+                                  <th>먹히는 칭찬 · 동기부여</th>
+                                  <th>절대 피할 훈육 방식</th>
+                                  <th>부모에게 가장 바라는 점</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {compatReport.multiChildInsight.childCompareTable.map((row, idx) => (
+                                  <tr key={idx}>
+                                    <td>
+                                      <strong>{row.childName}</strong>
+                                    </td>
+                                    <td>{row.praiseStyle}</td>
+                                    <td>{row.avoidStyle}</td>
+                                    <td>{row.keyNeed}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                    </div>
+                  </section>
+                )}
+
+                {/* 7. 우리 집 오행 분위기 진단 */}
+                {compatReport.familyBalance?.summary && (
+                  <section className={styles.card}>
+                    <div className={styles.cardHeader}>
+                      <h2 className={styles.cardTitle}>
+                        <span className={styles.cardAccent} aria-hidden="true" />
+                        <span>우리 집 기운 밸런스와 분위기 처방</span>
+                      </h2>
+                    </div>
+                    <p className={styles.bodyPara}>{compatReport.familyBalance.summary}</p>
+                    <div className={styles.balanceGrid}>
+                      {compatReport.familyBalance.dominantElementNote && (
+                        <div className={styles.balanceBox}>
+                          <strong>집안에 강한 기운 (과열 주의)</strong>
+                          {compatReport.familyBalance.dominantElementNote}
+                        </div>
+                      )}
+                      {compatReport.familyBalance.lackingElementNote && (
+                        <div className={styles.balanceBox}>
+                          <strong>채워 주면 좋은 기운 (보완 포인트)</strong>
+                          {compatReport.familyBalance.lackingElementNote}
+                        </div>
+                      )}
+                    </div>
+                    {compatReport.familyBalance.homeAtmosphereTip && (
+                      <p className={styles.periodActionNote}>
+                        💡 {compatReport.familyBalance.homeAtmosphereTip}
+                      </p>
+                    )}
+                  </section>
+                )}
+
+                {/* 8. 정통 명리·한자 근거 */}
+                {compatReport.myeongriReason?.summary && (
+                  <details className={styles.reasonDetails}>
+                    <summary>▸ 이렇게 풀이했어요 (정통 명리·한자 근거)</summary>
+                    <p className={styles.reasonBody}>{compatReport.myeongriReason.summary}</p>
+                    {Array.isArray(compatReport.myeongriReason.evidenceLabels) && (
+                      <div className={styles.reasonTags}>
+                        {compatReport.myeongriReason.evidenceLabels.map((tag, i) => (
+                          <span key={i} className={styles.reasonTag}>
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </details>
+                )}
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ==================== 5번 탭: 자녀운 상담 (소통 가이드 + 1:1 이어 묻기) ==================== */}
         {!starting && chartId && activeTab === "children-relation" && (
           <div className={styles.reportStack}>
             <div className={styles.topActionBar}>
               <span className={styles.topActionTitle}>
-                부모 관계 · 소통 상담 {parentName ? `(${parentName} × ${displayName})` : ""}
+                <MessageCircle size={22} aria-hidden="true" />
+                <span>자녀운 상담 {parentName ? `(${parentName} × ${displayName})` : ""}</span>
               </span>
-              <button
-                type="button"
-                className={styles.subtleBtn}
-                disabled={relationLoading}
-                onClick={() => void fetchModeReport("relation", true)}
-              >
-                {relationLoading ? "분석 중…" : "다시 풀이"}
-              </button>
             </div>
 
             {relationLoading && !relationReport && (
               <div className={styles.loadingCard} role="status">
                 <span className={styles.loadingRing} aria-hidden="true" />
-                <p className={styles.loadingTitle}>부모와 자녀의 기운 조화와 소통법을 정리하고 있어요</p>
-                <p className={styles.loadingDesc}>실제 대화 예시와 실천 체크리스트를 함께 준비 중입니다.</p>
+                <p className={styles.loadingTitle}>부모와 자녀의 기운 조화와 소통 상담을 정리하고 있어요</p>
+                <p className={styles.loadingDesc}>실제 대화 처방과 이번 주 실천 체크리스트를 함께 준비 중입니다.</p>
               </div>
             )}
 
@@ -1215,11 +2072,11 @@ export default function ChildrenFortunePage() {
               <>
                 <section className={styles.coreSentenceCard}>
                   <div className={styles.coreTop}>
-                    <span className={styles.coreBadge}>{relationReport.relationType || "부모·자녀 관계 결"}</span>
+                    <span className={styles.coreBadge}>{relationReport.relationType || "부모·자녀 소통 결"}</span>
                     <button
                       type="button"
                       className={styles.askBtn}
-                      onClick={() => focusAskAbout("부모 관계 · 소통")}
+                      onClick={() => focusAskAbout("자녀운 소통 상담")}
                     >
                       고민 질문하기
                     </button>
@@ -1398,11 +2255,9 @@ export default function ChildrenFortunePage() {
                     <div key={idx} className={styles.aiAnswerBubble}>
                       {msg.text}
                       {msg.reason && (
-                        <details style={{ marginTop: "12px", paddingTop: "10px", borderTop: "1px dashed #edd7cb", fontSize: "14.5px", color: "#66443a" }}>
-                          <summary style={{ cursor: "pointer", fontWeight: 700, color: "#9a3e28" }}>
-                            이렇게 풀이했어요 (명리 근거)
-                          </summary>
-                          <p style={{ margin: "6px 0 0", lineHeight: 1.65 }}>{msg.reason}</p>
+                        <details className={styles.inlineReasonDetails}>
+                          <summary>이렇게 풀이했어요 (명리 근거)</summary>
+                          <p>{msg.reason}</p>
                         </details>
                       )}
                       {Array.isArray(msg.followups) && msg.followups.length > 0 && (
@@ -1435,7 +2290,7 @@ export default function ChildrenFortunePage() {
         )}
       </div>
 
-      {/* ===== 만세력 사주 입력 모달 (+ 자녀사주 추가) ===== */}
+      {/* ===== 만세력 사주 입력 모달 (+ 자녀/가족 사주 추가) ===== */}
       {addModalOpen && (
         <div
           className={styles.modalBackdrop}
@@ -1450,10 +2305,12 @@ export default function ChildrenFortunePage() {
             <div className={styles.modalHeader}>
               <div>
                 <h2 id="children-add-saju-title" className={styles.modalTitle}>
-                  자녀 사주 추가
+                  {addModalRelation === "배우자" ? "배우자(부모) 사주 추가" : "자녀 · 가족 사주 추가"}
                 </h2>
                 <p className={styles.modalSub}>
-                  만세력 입력과 동일한 방식으로 한 번 등록하면 상단 사주 선택 바에 바로 추가되고, 입력창은 자동으로 닫힙니다.
+                  {addModalFromCompat
+                    ? "한 번 등록하면 부모·자식 궁합 선택 목록에 바로 추가되고 자동 선택됩니다."
+                    : "만세력 입력과 동일한 방식으로 한 번 등록하면 상단 사주 선택 바에 바로 추가됩니다."}
                 </p>
               </div>
               <button
@@ -1467,7 +2324,7 @@ export default function ChildrenFortunePage() {
               </button>
             </div>
             <SajuBirthForm
-              defaultRelation="자녀"
+              defaultRelation={addModalRelation}
               busy={addBusy}
               setBusy={setAddBusy}
               onSave={handleSaveNewChild}
@@ -1475,6 +2332,91 @@ export default function ChildrenFortunePage() {
                 if (!addBusy) setAddModalOpen(false);
               }}
             />
+          </div>
+        </div>
+      )}
+
+      {/* ===== 자녀 사주 삭제 모달 ===== */}
+      {deleteModalOpen && (
+        <div
+          className={styles.modalBackdrop}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="children-delete-saju-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingProfileId) setDeleteModalOpen(false);
+          }}
+        >
+          <div className={styles.modalPanel}>
+            <div className={styles.modalHeader}>
+              <div>
+                <h2 id="children-delete-saju-title" className={styles.modalTitle}>
+                  자녀 사주 삭제
+                </h2>
+                <p className={styles.modalSub}>
+                  삭제할 자녀를 선택해 주세요. 본인 대표 사주는 보호되며, 삭제 즉시 상단 사주 선택 바에서 제거됩니다.
+                </p>
+              </div>
+              <button
+                type="button"
+                className={styles.modalCloseBtn}
+                disabled={Boolean(deletingProfileId)}
+                onClick={() => setDeleteModalOpen(false)}
+                aria-label="닫기"
+              >
+                ×
+              </button>
+            </div>
+
+            {deleteError && (
+              <div className={`${styles.statusCard} ${styles.statusCardAlert}`} role="alert" style={{ marginBottom: "14px" }}>
+                <span>{deleteError}</span>
+              </div>
+            )}
+
+            {deleteListLoading ? (
+              <p className={styles.coreSub} role="status" style={{ padding: "18px 0" }}>
+                등록된 자녀 사주 목록을 불러오고 있습니다…
+              </p>
+            ) : deletableChildren.length === 0 ? (
+              <div style={{ padding: "18px 0" }}>
+                <p className={styles.coreSub}>현재 삭제할 수 있는 등록된 자녀 사주가 없습니다.</p>
+              </div>
+            ) : (
+              <div className={styles.deleteList}>
+                {deletableChildren.map((child) => {
+                  const isBusy = deletingProfileId === child.birthProfileId;
+                  return (
+                    <div
+                      key={child.birthProfileId}
+                      className={`${styles.deleteRow} ${child.isCurrent ? styles.deleteRowActive : ""}`}
+                    >
+                      <div className={styles.deleteInfo}>
+                        <div className={styles.deleteNameRow}>
+                          <span className={styles.deleteName}>{child.profileName}</span>
+                          {child.isCurrent && <span className={styles.deleteTag}>현재 보는 중</span>}
+                        </div>
+                        <div className={styles.deleteMeta}>
+                          {child.birthDate || "생년월일 등록됨"} · {child.calendarLabel}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className={styles.deleteActionBtn}
+                        disabled={Boolean(deletingProfileId)}
+                        onClick={() => void handleDeleteChild(child)}
+                      >
+                        {isBusy ? "삭제 중…" : "삭제"}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            <p className={styles.deleteNotice}>
+              ※ 자녀 사주를 삭제하면 해당 자녀의 저장된 만세력과 풀이 기록이 함께 삭제되며 복구할 수 없습니다.
+            </p>
           </div>
         </div>
       )}
@@ -1488,9 +2430,16 @@ export default function ChildrenFortunePage() {
           sending={followupSending}
           minLength={2}
           accent="coral"
-          placeholder={`${displayName}의 자녀운이나 고민을 편하게 물어보세요`}
+          placeholder={`${displayName}의 자녀운이나 가족 궁합 고민을 편하게 물어보세요`}
           pinnedLabel={pinnedSection ?? undefined}
-          onClearPin={pinnedSection ? () => setPinnedSection(null) : undefined}
+          onClearPin={
+            pinnedSection
+              ? () => {
+                  setPinnedSection(null);
+                  setPinnedExtraContext("");
+                }
+              : undefined
+          }
           error={chatError}
           inputRef={chatInputRef}
           ariaLabel="자녀운 고민 질문 입력"

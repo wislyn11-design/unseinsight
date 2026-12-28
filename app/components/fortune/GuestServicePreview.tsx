@@ -161,7 +161,7 @@ const SERVICE_META: Record<GuestServiceKey, ServicePreviewMeta> = {
     titleRest: " · 인연과 기질 · 성장 가이드",
     description:
       "부모 사주의 자녀별·자녀궁 분석부터 등록한 자녀의 연령대별 맞춤 기질, 성장 방향, 앞으로의 타이밍과 부모 소통법까지 한눈에 풀어드립니다.",
-    tabs: ["자녀 인연 · 타고난 기질", "성장 · 삶의 방향", "앞으로의 운 · 타이밍", "부모 관계 · 소통 상담"],
+    tabs: ["자녀 인연 · 타고난 기질", "성장 · 삶의 방향", "앞으로의 운 · 타이밍", "부모·자식 궁합", "자녀운 상담"],
     heroBg:
       "radial-gradient(circle at 86% 18%, rgba(255, 224, 178, 0.32) 0%, transparent 48%), linear-gradient(135deg, #6b2b20 0%, #9b422e 54%, #c76242 100%)",
     heroShadow: "0 14px 34px rgba(107, 43, 32, 0.16)",

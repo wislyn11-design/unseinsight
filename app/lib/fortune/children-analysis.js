@@ -490,3 +490,171 @@ export function buildChildrenAnalysisContext({
     parentChildHarmony,
   };
 }
+
+
+/**
+ * 4번 탭 '부모·자식 궁합' 전용: 선택된 가족 구성원(2명~8명)의 개별 원국 + 모든 조합 교차 궁합 + 가정 전체 오행 합산
+ */
+export function buildFamilyCompatibilityContext(members = []) {
+  const analyzedMembers = members.map((m) => {
+    const saju = unwrapChart(m.chartData);
+    const gender = normalizeGender(m.gender || saju?.gender);
+    const ageInfo = computeAgeInfo(m.birthDate, saju?.solarDate);
+    const lifeStage = resolveLifeStage(m.isParent ? "parent_view" : "child_view", ageInfo);
+    const core = analyzeSingleChartCore(saju, gender);
+
+    return {
+      chartId: m.chartId,
+      profileName: m.profileName || "가족",
+      roleLabel: m.roleLabel || (m.isParent ? (gender === "남" ? "아빠" : "엄마") : "자녀"),
+      displayLabel: m.displayLabel || m.profileName || "가족",
+      isParent: Boolean(m.isParent),
+      isChild: Boolean(m.isChild),
+      gender: gender || "미지정",
+      birthDate: m.birthDate || saju?.solarDate || "",
+      birthTimeUnknown: Boolean(m.birthTimeUnknown),
+      ageInfo,
+      lifeStage: { key: lifeStage.key, label: lifeStage.label, badge: lifeStage.badge },
+      saju,
+      core,
+    };
+  });
+
+  // 모든 구성원 쌍(pair)에 대해 정밀 교차 궁합 계산 (부모×자녀 우선 정렬, 최대 10쌍)
+  const rawPairs = [];
+  for (let i = 0; i < analyzedMembers.length; i += 1) {
+    for (let j = i + 1; j < analyzedMembers.length; j += 1) {
+      const a = analyzedMembers[i];
+      const b = analyzedMembers[j];
+
+      let pairType = "family";
+      let priority = 3;
+      if ((a.isParent && b.isChild) || (a.isChild && b.isParent)) {
+        pairType = "parent-child";
+        priority = 1;
+      } else if (a.isChild && b.isChild) {
+        pairType = "child-child";
+        priority = 2;
+      } else if (a.isParent && b.isParent) {
+        pairType = "parent-parent";
+        priority = 2;
+      }
+
+      // 부모×자녀는 항상 부모를 앞(a)으로 정렬
+      const first = a.isChild && b.isParent ? b : a;
+      const second = a.isChild && b.isParent ? a : b;
+
+      try {
+        const relationType =
+          pairType === "parent-child" ? "자녀" : pairType === "parent-parent" ? "배우자" : "가족";
+        const compat = analyzeCompatibility(
+          { saju: first.saju, unknownTime: first.birthTimeUnknown },
+          { saju: second.saju, unknownTime: second.birthTimeUnknown },
+          {
+            relationType,
+            names: [first.displayLabel, second.displayLabel],
+            genders: [first.gender === "남" ? "남" : "여", second.gender === "남" ? "남" : "여"],
+          },
+        );
+        rawPairs.push({
+          priority,
+          pairType,
+          pairLabel: `${first.displayLabel} × ${second.displayLabel}`,
+          personA: first.displayLabel,
+          personB: second.displayLabel,
+          score: compat.score,
+          grade: compat.grade,
+          stemRelation: compat.chartFacts?.stem || null,
+          branchTags: compat.chartFacts?.branch?.tags || [],
+          complementaryElements: compat.complementaryElements || [],
+          aToB: compat.chartFacts?.complement?.toB || [],
+          bToA: compat.chartFacts?.complement?.toA || [],
+          functionalRemedies: (compat.chartFacts?.cross?.functionalRemedies || []).slice(0, 4),
+          crossClashes: (compat.chartFacts?.cross?.crossClashes || []).slice(0, 4),
+        });
+      } catch {
+        rawPairs.push({
+          priority,
+          pairType,
+          pairLabel: `${first.displayLabel} × ${second.displayLabel}`,
+          personA: first.displayLabel,
+          personB: second.displayLabel,
+          score: 72,
+          grade: "보통",
+          stemRelation: null,
+          branchTags: [],
+          complementaryElements: [],
+          aToB: [],
+          bToA: [],
+          functionalRemedies: [],
+          crossClashes: [],
+        });
+      }
+    }
+  }
+
+  rawPairs.sort((x, y) => x.priority - y.priority);
+  const pairs = rawPairs.slice(0, 10).map(({ priority: _p, ...rest }) => rest);
+
+  // 선택된 가족 전체의 오행 합산 분포 계산
+  const familyTotals = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
+  for (const m of analyzedMembers) {
+    for (const [kHan, cnt] of Object.entries(m.core.elementCounts || {})) {
+      const k = kHan.slice(0, 1);
+      if (k in familyTotals) familyTotals[k] += Number(cnt) || 0;
+    }
+  }
+
+  const totalGlyphs = Object.values(familyTotals).reduce((a, b) => a + b, 0) || 1;
+  const sortedEls = Object.entries(familyTotals).sort((a, b) => b[1] - a[1]);
+  const dominantElements = sortedEls
+    .filter(([, v]) => v / totalGlyphs >= 0.25)
+    .map(([k, v]) => `${EL_HAN[k]} (${v}자)`);
+  const lackingElements = sortedEls
+    .filter(([, v]) => v === 0 || v / totalGlyphs <= 0.1)
+    .map(([k, v]) => `${EL_HAN[k]} (${v}자)`);
+
+  const parents = analyzedMembers.filter((m) => m.isParent);
+  const children = analyzedMembers.filter((m) => m.isChild);
+  const avgScore =
+    pairs.length > 0
+      ? Math.round(pairs.reduce((acc, p) => acc + (Number(p.score) || 72), 0) / pairs.length)
+      : 75;
+
+  return {
+    memberCount: analyzedMembers.length,
+    parentCount: parents.length,
+    childCount: children.length,
+    isMultiChild: children.length >= 2,
+    isGroup: analyzedMembers.length >= 3,
+    selectionSummary: analyzedMembers.map((m) => m.displayLabel).join(" · "),
+    avgPairScore: avgScore,
+    members: analyzedMembers.map((m) => ({
+      chartId: m.chartId,
+      displayLabel: m.displayLabel,
+      profileName: m.profileName,
+      roleLabel: m.roleLabel,
+      isParent: m.isParent,
+      isChild: m.isChild,
+      gender: m.gender,
+      birthDate: m.birthDate,
+      ageLabel: m.ageInfo?.koreanAge ? `만 ${m.ageInfo.manAge}세` : "연령 미상",
+      lifeStage: m.lifeStage.label,
+      pillarsLabel: m.core.pillarsLabel,
+      dayPillar: m.core.dayPillar,
+      dayElement: m.core.dayElement,
+      strengthTendency: m.core.strengthTendency,
+      climate: m.core.climate,
+      elementCounts: m.core.elementCounts,
+      missingElements: m.core.missingElements,
+      excessElements: m.core.excessElements,
+      childrenMyeongri: m.core.childrenMyeongri,
+    })),
+    pairs,
+    familyElementTotals: Object.fromEntries(
+      Object.entries(familyTotals).map(([k, v]) => [EL_HAN[k], v]),
+    ),
+    dominantElements,
+    lackingElements,
+  };
+}

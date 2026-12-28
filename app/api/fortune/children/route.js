@@ -1,4 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
+import crypto from "crypto";
 import fs from "fs";
 import path from "path";
 import { NextResponse } from "next/server";
@@ -10,7 +11,11 @@ import {
   isWithin30DayCache,
   parseGeminiJsonText,
 } from "@/app/lib/fortune/gemini-stream";
-import { buildChildrenAnalysisContext } from "@/app/lib/fortune/children-analysis";
+import {
+  buildChildrenAnalysisContext,
+  buildFamilyCompatibilityContext,
+  normalizeGender,
+} from "@/app/lib/fortune/children-analysis";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,7 +23,8 @@ export const maxDuration = 120;
 
 const PROJECT_ID = process.env.GOOGLE_CLOUD_PROJECT || "906229574147";
 const PROMPT_VERSION = "children-v2.0-all-age-myeongri";
-const VALID_MODES = new Set(["nature", "direction", "timing", "relation", "followup"]);
+const FAMILY_COMPAT_PROMPT_VERSION = "children-family-compat-v1.0";
+const VALID_MODES = new Set(["nature", "direction", "timing", "relation", "family_compat", "followup"]);
 
 function configureGoogleCredentials() {
   if (process.env.GOOGLE_APPLICATION_CREDENTIALS) return;
@@ -65,6 +71,7 @@ function arrSchema(items) {
 
 const STR = { type: "STRING" };
 const INT = { type: "INTEGER" };
+const BOOL = { type: "BOOLEAN" };
 
 function buildResponseSchema(mode) {
   const myeongriReason = objSchema({
@@ -186,6 +193,67 @@ function buildResponseSchema(mode) {
     });
   }
 
+  if (mode === "family_compat") {
+    return objSchema({
+      selectionSummary: STR,
+      overallScore: INT,
+      overallGrade: STR,
+      coreSentence: STR,
+      overallNarrative: arrSchema(STR),
+      pairCards: arrSchema(
+        objSchema({
+          pairLabel: STR,
+          score: INT,
+          badge: STR,
+          roleTitle: STR,
+          goodSummary: STR,
+          hardTruthSummary: STR,
+          oneLineTip: STR,
+        }),
+      ),
+      goodBox: objSchema({
+        tag: STR,
+        title: STR,
+        points: arrSchema(STR),
+        tip: STR,
+      }),
+      hardTruthBox: objSchema({
+        tag: STR,
+        title: STR,
+        points: arrSchema(STR),
+        triggerSituation: STR,
+        tip: STR,
+      }),
+      roleSplit: arrSchema(
+        objSchema({
+          personLabel: STR,
+          recommendedRole: STR,
+          avoidRole: STR,
+        }),
+      ),
+      multiChildInsight: objSchema({
+        enabled: BOOL,
+        biasWarning: STR,
+        siblingChemistry: STR,
+        childCompareTable: arrSchema(
+          objSchema({
+            childName: STR,
+            praiseStyle: STR,
+            avoidStyle: STR,
+            keyNeed: STR,
+          }),
+        ),
+      }),
+      familyBalance: objSchema({
+        summary: STR,
+        dominantElementNote: STR,
+        lackingElementNote: STR,
+        homeAtmosphereTip: STR,
+      }),
+      myeongriReason,
+    });
+  }
+
   // followup
   return objSchema({
     answer: STR,
@@ -229,6 +297,49 @@ ${ctx.parentChildHarmony ? `- 부모(${ctx.parentChildHarmony.parentName})·자�
    - 본문 필드(coreSentence, archetypeTitle, traits, narrative, strengthBox, cautionBox, spectrums, parentSolutions, periods, yearlyHighlights, doList, avoidList, sampleDialogues, checklist 등)에는 한자(漢字)와 어려운 명리 전문 용어(일간·원국·명식·십성·천간·지지·지장간·정관·편관·식신·상관·비견·겁재·정인·편인·정재·편재·관성·식상·비겁·시주·대운·세운·조후·수다토류·무화 등)를 쓰지 말고, 부모가 단번에 고개를 끄덕일 수 있는 따뜻하고 생생한 일상어 해요체로 쓰세요.
    - 반대로 myeongriReason.summary(화면의 '이렇게 풀이했어요')와 evidenceLabels(3~5개 태그)에는 위 정통 명리 근거와 한자(예: 관성(土·편관), 시주(壬子·자녀궁), 무화(無火), 수다토류(水多土流), 대운·세운 간지 등)를 전문가 수준으로 명쾌하고 깊이 있게 정리하세요!
 4. 출산 수·성별·합격·질병·이혼 등을 단정 예언하거나 낙인찍지 말고, 가능성과 부모가 해줄 수 있는 현실적 방향을 제시하세요.`;
+}
+
+function buildFamilyCompatPrompt(familyCtx) {
+  return `당신은 대한민국 최고 수준의 정통 명리학 가족·부모자녀 궁합 상담가입니다.
+독자는 부모입니다. 이번 분석의 가장 중요한 원칙은 **뻔한 덕담이나 두루뭉술한 좋은 말로 얼버무리지 않고, 좋은 점과 안 좋은 점(부딪히는 지뢰밭, 서운함이 쌓이는 구조)을 가감 없이 솔직하고 현실적으로 짚어 주는 것**입니다.
+
+[선택된 가족 구성원 (${familyCtx.memberCount}명) 정밀 만세력 팩트]
+- 선택 조합: ${familyCtx.selectionSummary}
+- 구성 요약: 부모 ${familyCtx.parentCount}명 · 자녀 ${familyCtx.childCount}명 (다자녀 포함 여부: ${familyCtx.isMultiChild ? "예" : "아니오"})
+- 구성원별 원국 팩트:
+${JSON.stringify(familyCtx.members, null, 2)}
+
+[구성원 간 1:1 교차 궁합 계산 결과 (서버 확정)]
+${JSON.stringify(familyCtx.pairs, null, 2)}
+
+[가족 합산 오행 분포]
+- 오행 합계: ${JSON.stringify(familyCtx.familyElementTotals)}
+- 강한(과다) 기운: ${familyCtx.dominantElements.length ? familyCtx.dominantElements.join(", ") : "특정 편중 없음"}
+- 부족(보완) 기운: ${familyCtx.lackingElements.length ? familyCtx.lackingElements.join(", ") : "특정 결핍 없음"}
+
+[작성 절대 규칙]
+1. 서버가 계산해 준 원국·점수·교차 합충·보완 오행만 근거로 삼으세요. 없는 글자·합충을 절대 지어내지 마세요.
+2. **가감 없는 솔직함**:
+   - 좋은 점은 왜 시너지가 나고 어떤 발복·성장을 만드는지 구체적으로 짚어 주세요.
+   - 안 좋은 점(hardTruthBox, pairCards의 hardTruthSummary)은 절대 돌려 말하지 마세요. 부모가 애정으로 챙기는데 아이가 간섭으로 느껴 입을 닫는 구조, 말투 속도 차이로 감정 싸움이 번지는 구조, 특정 자녀에게만 기대나 통제가 쏠려 서운함이 쌓이는 구조 등 현실에서 실제로 터지는 갈등을 정면으로 짚어 주세요.
+   - 단, 상처를 주기 위한 비난이 아니라 "구조를 미리 알면 갈등을 절반으로 줄일 수 있는 현실 진단과 처방"으로 마무리하세요.
+3. **어휘 분리 (매우 중요)**:
+   - myeongriReason(summary, evidenceLabels) 외의 모든 본문 필드에는 한자(漢字)와 어려운 명리 전문 용어(일간·원국·명식·십성·천간·지지·정관·편관·식신·상관·비겁·충·형·파·해·조후 등)를 쓰지 말고, 부모가 바로 공감할 생생한 일상어 해요체로 작성하세요.
+   - myeongriReason.summary와 evidenceLabels에는 구성원별 일간·오행 교차 작용, 보완 오행, 실제 합·충 근거와 한자를 전문가 수준으로 명확히 정리하세요.
+4. **필드별 가이드**:
+   - selectionSummary: "${familyCtx.selectionSummary}" 중심의 조합 이름.
+   - overallScore: 서버 평균 점수(${familyCtx.avgPairScore})를 기준으로 실제 합충·보완 균형을 반영한 55~96 사이 정수.
+   - overallGrade: 조합 성격을 한눈에 보여 주는 4~10자 등급명 (예: "든든한 보완형", "애정·충돌 공존형", "활기찬 성장형").
+   - coreSentence: 이 가족 조합의 빛과 그림자를 한 번에 짚는 직설적이고 명확한 한 문장 (35~68자, 따옴표 없이).
+   - overallNarrative: 2~3개의 풍부한 문단 (각 2~3문장, 120~240자).
+   - pairCards: 서버 pairs 목록의 모든 핵심 조합(최대 6개, 부모×자녀 최우선 + 자녀×자녀 포함)을 각각 카드로 작성. 각 카드의 score는 서버 계산 score와 ±4 이내로 일치시키세요. badge는 3~7자(예: "찰떡 보완", "충돌 주의", "티격태격").
+   - goodBox: { tag: "좋은 점 · 시너지", title, points: 구체적 장점 3개, tip: 시너지를 키우는 한 줄 조언 }.
+   - hardTruthBox: { tag: "안 좋은 점 · 직설 팩트", title, points: 숨김없이 짚는 현실 갈등·단점 3개, triggerSituation: "이런 상황에서 갈등이 가장 크게 터집니다" 구체적 장면 1~2문장, tip: 즉각 적용할 현실 처방 1문장 }.
+   - roleSplit: 선택된 구성원 중 핵심 인물(부모 전원, 필요 시 큰아이 포함)별로 { personLabel, recommendedRole: 맡으면 잘 통하는 역할, avoidRole: 맡으면 역효과 나는 역할 }.
+   - multiChildInsight:
+     * ${familyCtx.isMultiChild ? "자녀가 2명 이상 선택되었으므로 반드시 enabled: true로 작성하세요! biasWarning(부모 에너지 쏠림·편애·서운함 주의보 2~3문장), siblingChemistry(자녀 간 케미와 다툴 때 부모 중재 기준 2~3문장), childCompareTable(선택된 각 자녀마다 { childName, praiseStyle: 먹히는 칭찬·동기부여, avoidStyle: 절대 통하지 않는 훈육, keyNeed: 부모에게 가장 바라는 것 })을 모두 충실히 채우세요." : "선택된 자녀가 2명 미만입니다. enabled: false, biasWarning: '', siblingChemistry: '', childCompareTable: [] 로 반환하세요."}
+   - familyBalance: 선택된 구성원 합산 오행을 일상어로 번역해 { summary, dominantElementNote: 집안에 넘치는 기질과 부작용, lackingElementNote: 부족해서 채워야 할 분위기, homeAtmosphereTip: 가정 분위기를 부드럽게 만드는 실천 팁 }.
+   - myeongriReason: { summary: 3~5문장 정통 명리·한자 근거, evidenceLabels: 3~6개 태그 }.`;
 }
 
 function buildModePrompt(ctx, mode, extra = {}) {
@@ -283,7 +394,7 @@ ${isParent ? "부모 본인의 사주 속에 나타난 자녀 인연의 깊이, 
   if (mode === "relation") {
     return `${base}
 
-[이번 탭: 4. 부모 관계 · 소통 상담 (${ctx.lifeStage.label} 맞춤)]
+[이번 탭: 5. 자녀운 상담 · 소통 가이드 (${ctx.lifeStage.label} 맞춤)]
 핵심 초점: ${ctx.lifeStage.relationFocus}
 ${ctx.parentChildHarmony ? `부모(${ctx.parentChildHarmony.parentName})와 자녀(${ctx.parentChildHarmony.childName})의 실제 교차 사주 궁합 데이터를 적극 반영하세요.` : "선택된 사주의 자녀궁·오행·조후 특성을 바탕으로 부모와 자녀의 관계 결 및 소통 처방을 작성하세요."}
 - coreSentence: 부모와 자녀 관계의 핵심 열쇠를 짚는 한 문장 (30~60자).
@@ -300,12 +411,14 @@ ${ctx.parentChildHarmony ? `부모(${ctx.parentChildHarmony.parentName})와 자�
   // followup
   const question = String(extra.question || "").trim();
   const pinnedSection = String(extra.pinnedSection || "").trim();
+  const extraContext = String(extra.extraContext || "").trim();
   const history = Array.isArray(extra.history) ? extra.history.slice(-4) : [];
 
   return `${base}
 
 [1:1 자녀 고민 질문 상담]
 ${pinnedSection ? `- 선택된 문맥: ${pinnedSection}` : ""}
+${extraContext ? `- 방금 확인한 부모·자식 궁합 요약: ${extraContext}` : ""}
 ${history.length ? `- 이전 대화 요약: ${JSON.stringify(history)}` : ""}
 - 부모님의 질문: "${question}"
 
@@ -328,6 +441,230 @@ export async function POST(request) {
     if (!VALID_MODES.has(mode)) {
       return NextResponse.json({ success: false, error: "지원하지 않는 자녀운 조회 모드입니다." }, { status: 400 });
     }
+
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+    if (!user) {
+      return NextResponse.json({ success: false, error: "로그인 후 자녀운을 확인해 주세요." }, { status: 401 });
+    }
+
+    /* =====================================================================
+       MODE: family_compat (4번 탭: 부모·자식 자유 선택 다인 궁합)
+    ===================================================================== */
+    if (mode === "family_compat") {
+      const rawIds = Array.isArray(body?.selectedChartIds) ? body.selectedChartIds : [];
+      const uniqueIds = Array.from(
+        new Set(rawIds.map((id) => String(id || "").trim()).filter(Boolean)),
+      ).slice(0, 8);
+
+      if (uniqueIds.length < 2) {
+        return NextResponse.json(
+          { success: false, error: "궁합을 확인할 가족을 2명 이상 선택해 주세요." },
+          { status: 400 },
+        );
+      }
+
+      const roleHints =
+        body?.memberRoles && typeof body.memberRoles === "object" ? body.memberRoles : {};
+
+      const { data: rows, error: rowsErr } = await supabase
+        .from("saju_charts")
+        .select(
+          "id, engine_version, chart_data, birth_profiles(id, profile_name, birth_date, birth_time, birth_time_unknown, calendar_type, is_leap_month, gender, is_primary, relationship, profile_kind)",
+        )
+        .eq("user_id", user.id)
+        .in("id", uniqueIds);
+
+      if (rowsErr) throw rowsErr;
+      if (!rows || rows.length < 2) {
+        return NextResponse.json(
+          { success: false, error: "선택하신 가족 사주 정보를 2명 이상 확인하지 못했습니다." },
+          { status: 404 },
+        );
+      }
+
+      // 클라이언트 선택 순서대로 정렬
+      const rowById = new Map(rows.map((r) => [r.id, r]));
+      const orderedRows = uniqueIds.map((id) => rowById.get(id)).filter(Boolean);
+
+      const members = orderedRows.map((row) => {
+        const bp = Array.isArray(row.birth_profiles) ? row.birth_profiles[0] : row.birth_profiles;
+        const hint = roleHints[row.id] || {};
+        const gender = normalizeGender(bp?.gender);
+        const rel = String(bp?.relationship || "").toLowerCase();
+        const kind = String(bp?.profile_kind || "").toLowerCase();
+        const isPrimary = Boolean(bp?.is_primary || rel === "self" || kind === "self");
+        const isSpouse = rel === "spouse" || rel === "partner" || String(hint.roleType || "") === "parent";
+        const isChild =
+          Boolean(hint.isChild) ||
+          kind === "child" ||
+          (!isPrimary && !isSpouse && String(hint.roleType || "") === "child");
+        const isParent = Boolean(hint.isParent) || isPrimary || isSpouse;
+        const rawName = String(bp?.profile_name || "").trim();
+        const defaultRole = isParent
+          ? gender === "남"
+            ? "아빠"
+            : gender === "여"
+              ? "엄마"
+              : "부모"
+          : isChild
+            ? "자녀"
+            : "가족";
+
+        const roleLabel = String(hint.roleLabel || defaultRole).trim();
+        const displayLabel = String(hint.displayLabel || "").trim() || (
+          isParent
+            ? rawName && rawName !== "내 사주" && rawName !== roleLabel
+              ? `${roleLabel}(${rawName})`
+              : roleLabel
+            : rawName || roleLabel
+        );
+
+        return {
+          chartId: row.id,
+          profileName: rawName || roleLabel,
+          roleLabel,
+          displayLabel,
+          isParent,
+          isChild,
+          gender,
+          birthDate: bp?.birth_date || "",
+          birthTimeUnknown: Boolean(bp?.birth_time_unknown),
+          chartData: row.chart_data,
+        };
+      });
+
+      const familyCtx = buildFamilyCompatibilityContext(members);
+      const sortedIds = [...uniqueIds].sort();
+      const comboHash = crypto
+        .createHash("sha256")
+        .update(sortedIds.join("|"))
+        .digest("hex")
+        .slice(0, 20);
+      const periodKey = `children:family_compat:v1:${comboHash}`;
+      const anchorChartId = sortedIds[0];
+
+      const compatMeta = {
+        mode: "family_compat",
+        selectedChartIds: uniqueIds,
+        selectionSummary: familyCtx.selectionSummary,
+        memberCount: familyCtx.memberCount,
+        isMultiChild: familyCtx.isMultiChild,
+      };
+
+      let existingCacheRow = null;
+      const { data: cachedRow } = await supabase
+        .from("saju_interpretations")
+        .select("id, structured_result, prompt_version, model_name, created_at, generation_status")
+        .eq("user_id", user.id)
+        .eq("saju_chart_id", anchorChartId)
+        .eq("interpretation_type", "overall")
+        .eq("period_key", periodKey)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      existingCacheRow = cachedRow || null;
+
+      if (
+        !forceRefresh &&
+        cachedRow?.generation_status === "completed" &&
+        cachedRow?.prompt_version === FAMILY_COMPAT_PROMPT_VERSION &&
+        cachedRow?.structured_result &&
+        isWithin30DayCache(cachedRow.created_at)
+      ) {
+        return NextResponse.json({
+          success: true,
+          cached: true,
+          ...compatMeta,
+          report: cachedRow.structured_result,
+        });
+      }
+
+      const dbMs = Math.round(performance.now() - startedAt);
+      const ai = getAiClient();
+      const prompt = buildFamilyCompatPrompt(familyCtx);
+      const config = {
+        thinkingConfig: { thinkingBudget: 0 },
+        temperature: 0.45,
+        maxOutputTokens: 8192,
+        responseMimeType: "application/json",
+        responseSchema: buildResponseSchema("family_compat"),
+      };
+
+      const saveCompatCache = async (report) => {
+        try {
+          const payload = {
+            user_id: user.id,
+            saju_chart_id: anchorChartId,
+            interpretation_type: "overall",
+            period_key: periodKey,
+            title: report?.coreSentence || `부모·자식 궁합 (${familyCtx.selectionSummary})`,
+            content: JSON.stringify(report).slice(0, 12000),
+            structured_result: report,
+            model_name: FORTUNE_AI_MODEL,
+            prompt_version: FAMILY_COMPAT_PROMPT_VERSION,
+            engine_version: orderedRows[0]?.engine_version || "manseryeok-v1",
+            input_snapshot: {
+              mode: "family_compat",
+              selectedChartIds: sortedIds,
+              selectionSummary: familyCtx.selectionSummary,
+            },
+            generation_status: "completed",
+            quality_status: "validated",
+            is_training_approved: false,
+            user_consent_for_improvement: false,
+          };
+
+          if (existingCacheRow?.id) {
+            await supabase
+              .from("saju_interpretations")
+              .update(payload)
+              .eq("id", existingCacheRow.id)
+              .eq("user_id", user.id);
+          } else {
+            await supabase.from("saju_interpretations").insert(payload);
+          }
+        } catch (saveErr) {
+          console.warn("부모·자식 궁합 캐시 저장 경고:", saveErr?.message || saveErr);
+        }
+      };
+
+      if (wantStream) {
+        return createNdjsonStreamResponse({
+          ai,
+          model: FORTUNE_AI_MODEL,
+          contents: prompt,
+          config,
+          meta: compatMeta,
+          startedAt,
+          dbMs,
+          onComplete: saveCompatCache,
+          errorMessage: "부모·자식 궁합 풀이를 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
+        });
+      }
+
+      const response = await ai.models.generateContent({
+        model: FORTUNE_AI_MODEL,
+        contents: prompt,
+        config,
+      });
+      const report = parseGeminiJsonText(response.text || "{}");
+      await saveCompatCache(report);
+
+      return NextResponse.json({
+        success: true,
+        cached: false,
+        ...compatMeta,
+        report,
+      });
+    }
+
+    /* =====================================================================
+       EXISTING MODES: nature, direction, timing, relation, followup
+    ===================================================================== */
     if (!chartId) {
       return NextResponse.json({ success: false, error: "사주 정보를 먼저 선택하거나 등록해 주세요." }, { status: 400 });
     }
@@ -336,14 +673,6 @@ export async function POST(request) {
       if (q.length < 2 || q.length > 400) {
         return NextResponse.json({ success: false, error: "질문은 2자 이상 400자 이내로 입력해 주세요." }, { status: 400 });
       }
-    }
-
-    const supabase = await createClient();
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
-    if (!user) {
-      return NextResponse.json({ success: false, error: "로그인 후 자녀운을 확인해 주세요." }, { status: 401 });
     }
 
     const { data: ownedChart, error: chartError } = await supabase
@@ -467,6 +796,7 @@ export async function POST(request) {
     const prompt = buildModePrompt(ctx, mode, {
       question: body?.question,
       pinnedSection: body?.pinnedSection,
+      extraContext: body?.extraContext,
       history: body?.history,
     });
 

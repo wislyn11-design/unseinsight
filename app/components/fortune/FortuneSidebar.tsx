@@ -156,7 +156,8 @@ const CHILDREN_SUBMENUS = [
   { label: "자녀 인연 · 타고난 기질", hash: "children-nature" },
   { label: "성장 · 삶의 방향", hash: "children-direction" },
   { label: "앞으로의 운 · 타이밍", hash: "children-timing" },
-  { label: "부모 관계 · 소통 상담", hash: "children-relation" },
+  { label: "부모·자식 궁합", hash: "children-compat" },
+  { label: "자녀운 상담", hash: "children-relation" },
 ] as const;
 
 const WEALTH_SUBMENUS = [
