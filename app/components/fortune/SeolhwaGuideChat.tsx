@@ -1,0 +1,1004 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, ArrowUp, RotateCcw, X } from "lucide-react";
+import {
+  ACTIVE_SAJU_CHANGED_EVENT,
+  loadActiveSajuChart,
+} from "@/app/lib/saju/chart-storage";
+import styles from "./SeolhwaGuideChat.module.css";
+
+type SeolhwaState = "idle" | "listen" | "think" | "talk";
+
+type ServiceKey =
+  | "today"
+  | "saju"
+  | "tojeong"
+  | "wealth"
+  | "career"
+  | "compatibility"
+  | "children"
+  | "oracle"
+  | "manseryeok"
+  | "general";
+
+type ChatMessage = {
+  id: string;
+  role: "user" | "seolhwa";
+  text: string;
+  serviceKey?: ServiceKey;
+  reason?: string;
+  followups?: string[];
+  suggestDosa?: boolean;
+  isGreeting?: boolean;
+};
+
+type WindowPos = {
+  left: number;
+  top: number;
+};
+
+const STORAGE_CLOSED_SESSION = "unseinsight:seolhwa-closed-v1";
+const STORAGE_POS = "unseinsight:seolhwa-pos-v1";
+const STORAGE_CHAT_PREFIX = "unseinsight:seolhwa-chat-v1:";
+
+const VIDEO_PATHS: Record<SeolhwaState, string> = {
+  idle: "/images/seolhwa/seolhwa-idle.mp4",
+  listen: "/images/seolhwa/seolhwa-listen.mp4",
+  talk: "/images/seolhwa/seolhwa-talk.mp4",
+  think: "/images/seolhwa/seolhwa-think.mp4",
+};
+
+const FALLBACK_IDLE_VIDEO = "/images/mobile/seolhwa-idle-loop.mp4";
+const PRIMARY_POSTER = "/images/seolhwa/seolhwa-poster.png";
+const FALLBACK_POSTER = "/images/mobile/guide-character.png";
+
+const STATE_LABELS: Record<SeolhwaState, string> = {
+  idle: "편하게 말씀하세요",
+  listen: "듣고 있어요",
+  think: "사주를 살피는 중",
+  talk: "답해드리고 있어요",
+};
+
+const SERVICE_GREETINGS: Record<
+  ServiceKey,
+  { greeting: string; teaser: string; chips: string[] }
+> = {
+  today: {
+    greeting:
+      "오늘의 운세가 궁금하시군요! 오늘 하루의 흐름이나 조심할 일, 일정 고민이 있으시면 편하게 말씀해 주세요.",
+    teaser: "오늘의 운세가 궁금하시군요!",
+    chips: ["오늘 꼭 챙길 행동은?", "오늘 피할 말이나 선택은?"],
+  },
+  saju: {
+    greeting:
+      "사주총평을 보고 계시네요! 타고난 기질이나 대운의 흐름 중 궁금한 부분을 편하게 물어보세요.",
+    teaser: "사주총평을 함께 살펴볼까요?",
+    chips: ["내 가장 큰 강점은 뭐예요?", "지금 시기 주의할 점은?"],
+  },
+  tojeong: {
+    greeting:
+      "2027년 토정비결을 살펴보고 계시군요! 다가올 한 해의 기회나 조심할 달이 궁금하시면 언제든 말씀하세요.",
+    teaser: "2027년 흐름을 물어보세요!",
+    chips: ["2027년 제일 좋은 달은?", "새해 조심할 부분은?"],
+  },
+  wealth: {
+    greeting:
+      "재물운을 보고 계시네요! 돈이 모이는 흐름이나 지출·투자 타이밍 중 고민되는 부분을 들려주세요.",
+    teaser: "재물 흐름이 궁금하시군요!",
+    chips: ["올해 돈 새는 구멍은?", "재물운 열리는 타이밍은?"],
+  },
+  career: {
+    greeting:
+      "직업운을 살펴보고 계시네요! 이직, 도전, 승진이나 직장 안의 고민을 편하게 털어놓아 주세요.",
+    teaser: "일과 진로 고민 있으세요?",
+    chips: ["이직·변화해도 괜찮을까요?", "직장에서 강점 살리는 법은?"],
+  },
+  compatibility: {
+    greeting:
+      "궁합 풀이를 보고 계시네요! 두 사람이 잘 맞는 지점이나 자꾸 부딪히는 이유 중 궁금한 걸 물어보세요.",
+    teaser: "두 사람 궁합을 풀어드릴까요?",
+    chips: ["갈등 줄이는 대화법은?", "서로 잘 맞는 포인트는?"],
+  },
+  children: {
+    greeting:
+      "자녀운과 가족 궁합을 살펴보고 계시군요! 아이의 기질, 진로, 부모와의 소통 고민을 편하게 말씀해 주세요.",
+    teaser: "자녀·가족 고민 있으신가요?",
+    chips: ["아이 마음을 여는 말투는?", "요즘 아이가 예민한 이유는?"],
+  },
+  oracle: {
+    greeting:
+      "고민 점괘를 보고 계시네요! 지금 마음에 걸리는 선택이 있으시면 편하게 들려주세요.",
+    teaser: "지금 고민을 함께 정리해요!",
+    chips: ["지금 바로 결정해도 될까요?", "조심해야 할 변수는?"],
+  },
+  manseryeok: {
+    greeting:
+      "만세력 원국표를 확인하고 계시군요! 내 사주에서 강한 기운과 부족한 기운을 쉽게 풀어드릴까요?",
+    teaser: "만세력을 쉽게 설명해드릴게요!",
+    chips: ["내 부족한 기운은 뭐예요?", "내 사주 한 줄 요약은?"],
+  },
+  general: {
+    greeting:
+      "안녕하세요, 설화예요. 운세를 보시다가 궁금한 게 생기면 언제든 편하게 말씀해 주세요.",
+    teaser: "궁금한 점을 설화에게 물어보세요!",
+    chips: ["오늘 내 운세 핵심은?", "요즘 가장 신경 쓸 일은?"],
+  },
+};
+
+function resolveServiceKey(pathname: string): ServiceKey {
+  if (pathname.startsWith("/fortune/today")) return "today";
+  if (pathname.startsWith("/fortune/saju")) return "saju";
+  if (pathname.startsWith("/fortune/tojeong")) return "tojeong";
+  if (pathname.startsWith("/fortune/wealth")) return "wealth";
+  if (pathname.startsWith("/fortune/career")) return "career";
+  if (pathname.startsWith("/fortune/compatibility")) return "compatibility";
+  if (pathname.startsWith("/fortune/children")) return "children";
+  if (pathname.startsWith("/fortune/oracle")) return "oracle";
+  if (pathname.startsWith("/fortune/manseryeok")) return "manseryeok";
+  return "general";
+}
+
+function makeMsgId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+function clampPosition(pos: WindowPos, winWidth: number, winHeight: number): WindowPos {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const maxLeft = Math.max(8, vw - winWidth - 8);
+  const maxTop = Math.max(8, vh - Math.min(winHeight, vh - 16) - 8);
+  return {
+    left: Math.min(Math.max(8, pos.left), maxLeft),
+    top: Math.min(Math.max(8, pos.top), maxTop),
+  };
+}
+
+export default function SeolhwaGuideChat() {
+  const pathname = usePathname() || "";
+  const isFortuneRoute = pathname.startsWith("/fortune/");
+  const serviceKey = resolveServiceKey(pathname);
+  const serviceMeta = SERVICE_GREETINGS[serviceKey];
+
+  const [mounted, setMounted] = useState(false);
+  const [isMobile, setIsMobile] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [showTeaser, setShowTeaser] = useState(false);
+  const [sheetMaxHeight, setSheetMaxHeight] = useState<number | null>(null);
+
+  // 사주 연결 상태
+  const [chartId, setChartId] = useState("");
+  const [chartReady, setChartReady] = useState(false);
+
+  // 대화 및 입력 상태
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [input, setInput] = useState("");
+  const [pinnedContext, setPinnedContext] = useState("");
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+
+  // 설화 동적 영상 상태 (idle / listen / think / talk)
+  const [isTyping, setIsTyping] = useState(false);
+  const [isTalking, setIsTalking] = useState(false);
+  const [posterSrc, setPosterSrc] = useState(PRIMARY_POSTER);
+  const [idleSrc, setIdleSrc] = useState(VIDEO_PATHS.idle);
+  const [videoMissing, setVideoMissing] = useState<Partial<Record<SeolhwaState, boolean>>>({});
+  const [preloadOthers, setPreloadOthers] = useState(false);
+
+  // PC 드래그 위치 상태
+  const [pos, setPos] = useState<WindowPos | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const dragRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    origLeft: number;
+    origTop: number;
+  } | null>(null);
+
+  const windowRef = useRef<HTMLDivElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const latestPosRef = useRef<WindowPos | null>(null);
+  const openRef = useRef(false);
+  const prevServiceKeyRef = useRef<ServiceKey | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const typingTimerRef = useRef<number | null>(null);
+  const talkTimerRef = useRef<number | null>(null);
+  const teaserTimerRef = useRef<number | null>(null);
+  const videoRefs = useRef<Record<SeolhwaState, HTMLVideoElement | null>>({
+    idle: null,
+    listen: null,
+    talk: null,
+    think: null,
+  });
+
+  // 1) 클라이언트 마운트 + 모바일 여부 감지 + 초기 열림 규칙
+  useEffect(() => {
+    setMounted(true);
+    const mobile = window.innerWidth < 768;
+    setIsMobile(mobile);
+
+    const onResize = () => {
+      const nextMobile = window.innerWidth < 768;
+      setIsMobile(nextMobile);
+      if (!nextMobile && windowRef.current) {
+        const rect = windowRef.current.getBoundingClientRect();
+        setPos((prev) =>
+          prev ? clampPosition(prev, rect.width || 392, rect.height || 650) : null,
+        );
+      }
+    };
+    window.addEventListener("resize", onResize);
+
+    // 저장된 PC 드래그 위치 복원
+    if (!mobile) {
+      try {
+        const rawPos = localStorage.getItem(STORAGE_POS);
+        if (rawPos) {
+          const parsed = JSON.parse(rawPos) as WindowPos;
+          if (Number.isFinite(parsed?.left) && Number.isFinite(parsed?.top)) {
+            setPos(clampPosition(parsed, 392, Math.min(650, window.innerHeight - 104)));
+          }
+        }
+      } catch {
+        // 무시
+      }
+
+      // PC에서는 이번 세션에 X로 닫지 않았다면 진입 시 설화창 자동 오픈
+      const closedByUser = sessionStorage.getItem(STORAGE_CLOSED_SESSION) === "1";
+      if (!closedByUser) {
+        setOpen(true);
+      } else {
+        setShowTeaser(true);
+      }
+    } else {
+      // 모바일은 본문을 가리지 않고 아바타 + 미니 인사로 먼저 반김
+      setOpen(false);
+      setShowTeaser(true);
+    }
+
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+
+  // 2) 활성 사주 로드 및 사주 전환 이벤트 연동
+  const loadChart = useCallback(async () => {
+    try {
+      const active = await loadActiveSajuChart({
+        requirePersisted: false,
+        requireAuthenticated: false,
+      });
+      setChartId(active?.chartId || "");
+    } catch {
+      setChartId("");
+    } finally {
+      setChartReady(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!mounted || !isFortuneRoute) return;
+    void loadChart();
+    const onChanged = () => {
+      void loadChart();
+    };
+    window.addEventListener(ACTIVE_SAJU_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(ACTIVE_SAJU_CHANGED_EVENT, onChanged);
+  }, [mounted, isFortuneRoute, loadChart]);
+
+  // 3) 대화 기록 localStorage 복원 (chartId 기준)
+  useEffect(() => {
+    if (!mounted || !chartReady) return;
+    try {
+      const raw = localStorage.getItem(STORAGE_CHAT_PREFIX + (chartId || "default"));
+      if (raw) {
+        const parsed = JSON.parse(raw) as ChatMessage[];
+        if (Array.isArray(parsed)) {
+          setMessages(parsed.slice(-24));
+          return;
+        }
+      }
+    } catch {
+      // 무시
+    }
+    setMessages([]);
+  }, [mounted, chartReady, chartId]);
+
+  // 대화 저장 (초기 빈 배열로 기존 기록을 덮어쓰지 않도록 보호)
+  useEffect(() => {
+    if (!mounted || !chartReady || messages.length === 0) return;
+    try {
+      localStorage.setItem(
+        STORAGE_CHAT_PREFIX + (chartId || "default"),
+        JSON.stringify(messages.slice(-24)),
+      );
+    } catch {
+      // 무시
+    }
+  }, [messages, mounted, chartReady, chartId]);
+
+  // 4) 운세 메뉴가 바뀔 때마다 맥락에 맞는 설화 첫인사 추가 & 닫힘 상태에서 메뉴 이동 시 미니 알림
+  useEffect(() => {
+    if (!mounted || !isFortuneRoute || !chartReady) return;
+    const isRouteChanged = prevServiceKeyRef.current !== serviceKey;
+    prevServiceKeyRef.current = serviceKey;
+
+    setMessages((prev) => {
+      const last = prev[prev.length - 1];
+      if (last?.isGreeting && last?.serviceKey === serviceKey) return prev;
+      return [
+        ...prev.slice(-22),
+        {
+          id: makeMsgId(),
+          role: "seolhwa",
+          text: serviceMeta.greeting,
+          serviceKey,
+          isGreeting: true,
+        },
+      ];
+    });
+
+    if (isRouteChanged && !openRef.current) {
+      setShowTeaser(true);
+      if (teaserTimerRef.current) window.clearTimeout(teaserTimerRef.current);
+      teaserTimerRef.current = window.setTimeout(() => {
+        setShowTeaser(false);
+      }, 5200);
+    }
+  }, [serviceKey, mounted, isFortuneRoute, chartReady, serviceMeta.greeting]);
+
+  // 5) 외부 버튼 연동 이벤트 ('seolhwa:open')
+  useEffect(() => {
+    if (!mounted) return;
+    const onOpenSeolhwa = (ev: Event) => {
+      const detail = (ev as CustomEvent<{
+        contextText?: string;
+        promptText?: string;
+      }>).detail;
+      if (detail?.contextText) setPinnedContext(String(detail.contextText).slice(0, 300));
+      if (detail?.promptText) setInput(String(detail.promptText).slice(0, 400));
+      setOpen(true);
+      setShowTeaser(false);
+      sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
+      window.requestAnimationFrame(() => textareaRef.current?.focus());
+    };
+    window.addEventListener("seolhwa:open", onOpenSeolhwa);
+    return () => window.removeEventListener("seolhwa:open", onOpenSeolhwa);
+  }, [mounted]);
+
+  // 6) 모바일 가상 키보드 올라올 때 바텀 시트 높이 자동 조정
+  useEffect(() => {
+    if (!open || !isMobile) {
+      setSheetMaxHeight(null);
+      return;
+    }
+    const vv = window.visualViewport;
+    if (!vv) return;
+    const syncHeight = () => {
+      const maxH = Math.max(320, Math.round(vv.height * 0.86));
+      setSheetMaxHeight(maxH);
+    };
+    syncHeight();
+    vv.addEventListener("resize", syncHeight);
+    return () => vv.removeEventListener("resize", syncHeight);
+  }, [open, isMobile]);
+
+  useEffect(() => {
+    openRef.current = open;
+  }, [open]);
+
+  // 7) 창이 열리면 나머지 영상 지연 프리로드
+  useEffect(() => {
+    if (open && !preloadOthers) {
+      const timer = window.setTimeout(() => setPreloadOthers(true), 250);
+      return () => window.clearTimeout(timer);
+    }
+  }, [open, preloadOthers]);
+
+  // 8) 현재 설화 상태 계산 (폴백 포함)
+  const rawSeolhwaState: SeolhwaState = sending
+    ? "think"
+    : isTalking
+      ? "talk"
+      : isTyping
+        ? "listen"
+        : "idle";
+
+  const activeVideoState: SeolhwaState = videoMissing[rawSeolhwaState]
+    ? rawSeolhwaState === "think" && !videoMissing.listen
+      ? "listen"
+      : "idle"
+    : rawSeolhwaState;
+
+  // 상태 전환 시 활성 영상만 재생, 나머지는 페이드아웃 후 일시정지
+  useEffect(() => {
+    if (!mounted || !isFortuneRoute) return;
+    const states: SeolhwaState[] = ["idle", "listen", "talk", "think"];
+    if (!open) {
+      states.forEach((st) => {
+        videoRefs.current[st]?.pause();
+      });
+      return;
+    }
+
+    const activeEl = videoRefs.current[activeVideoState];
+    if (activeEl) {
+      if (activeVideoState === "talk" || activeVideoState === "think") {
+        try {
+          activeEl.currentTime = 0;
+        } catch {
+          // 무시
+        }
+      }
+      const p = activeEl.play();
+      if (p && typeof p.catch === "function") p.catch(() => {});
+    }
+
+    const pauseTimer = window.setTimeout(() => {
+      states.forEach((st) => {
+        if (st !== activeVideoState) {
+          videoRefs.current[st]?.pause();
+        }
+      });
+    }, 420);
+
+    return () => window.clearTimeout(pauseTimer);
+  }, [open, activeVideoState, mounted, isFortuneRoute]);
+
+  // 새 메시지 스크롤 맨 아래로
+  useEffect(() => {
+    if (!open) return;
+    const el = scrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages, sending, open]);
+
+  // 입력창 높이 자동 조절
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 84)}px`;
+  }, [input, open]);
+
+  // 컴포넌트 언마운트 타이머 정리
+  useEffect(() => {
+    return () => {
+      if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
+      if (talkTimerRef.current) window.clearTimeout(talkTimerRef.current);
+      if (teaserTimerRef.current) window.clearTimeout(teaserTimerRef.current);
+    };
+  }, []);
+
+  // 입력 시 경청(listen) 전환
+  const handleInputChange = (val: string) => {
+    setInput(val);
+    setError("");
+    if (val.trim().length > 0) {
+      setIsTyping(true);
+      if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
+      typingTimerRef.current = window.setTimeout(() => {
+        setIsTyping(false);
+      }, 3600);
+    } else {
+      setIsTyping(false);
+    }
+  };
+
+  // 메시지 전송 -> think -> talk -> idle
+  const sendMessage = async (rawText: string) => {
+    const text = rawText.trim();
+    if (!text || sending) return;
+
+    if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
+    setIsTyping(false);
+    setIsTalking(false);
+    setInput("");
+    setError("");
+
+    const usedPin = pinnedContext;
+    setPinnedContext("");
+
+    const userMsg: ChatMessage = {
+      id: makeMsgId(),
+      role: "user",
+      text,
+      serviceKey,
+    };
+    const nextHistory = [...messages, userMsg];
+    setMessages(nextHistory);
+    setSending(true);
+
+    try {
+      const res = await fetch("/api/fortune/seolhwa-chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question: text,
+          chartId,
+          serviceKey,
+          pinnedContext: usedPin,
+          history: nextHistory
+            .filter((m) => !m.isGreeting)
+            .slice(-6)
+            .map((m) => ({ role: m.role, text: m.text.slice(0, 260) })),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success || !data?.reply) {
+        throw new Error(data?.error || "설화의 답변을 받아오지 못했어요. 다시 말씀해 주세요.");
+      }
+
+      const replyText = String(data.reply.answer || "");
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: makeMsgId(),
+          role: "seolhwa",
+          text: replyText,
+          serviceKey,
+          reason: String(data.reply.reason || ""),
+          followups: Array.isArray(data.reply.followups) ? data.reply.followups : [],
+          suggestDosa: Boolean(data.reply.suggestDosa),
+        },
+      ]);
+
+      // 답변 길이에 맞춰 4.5~12초 동안 '말하기(talk)' 영상 재생 후 idle 복귀
+      setIsTalking(true);
+      if (talkTimerRef.current) window.clearTimeout(talkTimerRef.current);
+      const talkDuration = Math.min(12000, Math.max(4500, replyText.length * 110));
+      talkTimerRef.current = window.setTimeout(() => {
+        setIsTalking(false);
+      }, talkDuration);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "답변 생성 중 문제가 생겼어요.");
+    } finally {
+      setSending(false);
+    }
+  };
+
+  // 닫기 / 열기 / 새 대화
+  const handleClose = () => {
+    setOpen(false);
+    setShowTeaser(false);
+    try {
+      sessionStorage.setItem(STORAGE_CLOSED_SESSION, "1");
+    } catch {
+      // 무시
+    }
+  };
+
+  const handleOpen = () => {
+    setOpen(true);
+    setShowTeaser(false);
+    try {
+      sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
+    } catch {
+      // 무시
+    }
+  };
+
+  const handleResetChat = () => {
+    setMessages([
+      {
+        id: makeMsgId(),
+        role: "seolhwa",
+        text: serviceMeta.greeting,
+        serviceKey,
+        isGreeting: true,
+      },
+    ]);
+    setPinnedContext("");
+    setError("");
+    setIsTalking(false);
+  };
+
+  // PC 헤더 드래그 이동 핸들러
+  const onHeaderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (isMobile) return;
+    const target = e.target as HTMLElement;
+    if (target.closest("button")) return;
+    const winEl = windowRef.current;
+    if (!winEl) return;
+    const rect = winEl.getBoundingClientRect();
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      origLeft: rect.left,
+      origTop: rect.top,
+    };
+    setDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const onHeaderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    const winEl = windowRef.current;
+    const w = winEl?.offsetWidth || 392;
+    const h = winEl?.offsetHeight || 650;
+    const next = clampPosition(
+      {
+        left: drag.origLeft + (e.clientX - drag.startX),
+        top: drag.origTop + (e.clientY - drag.startY),
+      },
+      w,
+      h,
+    );
+    latestPosRef.current = next;
+    setPos(next);
+  };
+
+  const onHeaderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+    dragRef.current = null;
+    setDragging(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // 무시
+    }
+    const finalPos = latestPosRef.current ?? pos;
+    if (finalPos) {
+      try {
+        localStorage.setItem(STORAGE_POS, JSON.stringify(finalPos));
+      } catch {
+        // 무시
+      }
+    }
+  };
+
+  // 가장 최근 설화의 후속 질문이 있으면 그것을, 없으면 현재 메뉴 추천 질문을 표시
+  const activeChips = useMemo(() => {
+    const lastSeolhwa = [...messages].reverse().find((m) => m.role === "seolhwa" && !m.isGreeting);
+    if (lastSeolhwa?.followups && lastSeolhwa.followups.length > 0) {
+      return lastSeolhwa.followups;
+    }
+    return serviceMeta.chips;
+  }, [messages, serviceMeta.chips]);
+
+  if (!mounted || !isFortuneRoute) return null;
+
+  const dotClass =
+    rawSeolhwaState === "listen"
+      ? styles.stateDotListen
+      : rawSeolhwaState === "think"
+        ? styles.stateDotThink
+        : rawSeolhwaState === "talk"
+          ? styles.stateDotTalk
+          : "";
+
+  const windowInlineStyle =
+    !isMobile && pos
+      ? { left: `${pos.left}px`, top: `${pos.top}px`, right: "auto", bottom: "auto" }
+      : isMobile && sheetMaxHeight
+        ? { height: `${sheetMaxHeight}px` }
+        : !isMobile
+          ? { right: "24px", bottom: "24px" }
+          : undefined;
+
+  return (
+    <>
+      {/* 닫힘 상태: 우측 하단 '설화를 불러주세요' 아이콘 + 미니 인사 말풍선 */}
+      {!open && (
+        <aside className={styles.launcherWrap} aria-label="설화 AI 상담 열기">
+          {showTeaser && (
+            <div
+              role="status"
+              className={styles.teaserBubble}
+              onClick={handleOpen}
+            >
+              <button
+                type="button"
+                className={styles.teaserClose}
+                aria-label="인사 말풍선 닫기"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowTeaser(false);
+                }}
+              >
+                <X size={11} strokeWidth={2.5} aria-hidden="true" />
+              </button>
+              {serviceMeta.teaser}
+            </div>
+          )}
+          <button
+            type="button"
+            className={styles.launcherBtn}
+            onClick={handleOpen}
+            aria-label="설화를 불러주세요"
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={posterSrc}
+              alt="설화"
+              className={styles.launcherAvatar}
+              onError={() => {
+                if (posterSrc !== FALLBACK_POSTER) setPosterSrc(FALLBACK_POSTER);
+              }}
+            />
+            <span className={styles.launcherTextGroup}>
+              <span className={styles.launcherLabel}>설화를 불러주세요</span>
+              <span className={styles.launcherSub}>내 사주 아는 AI 가이드</span>
+            </span>
+          </button>
+        </aside>
+      )}
+
+      {/* 열림 상태: 모바일 어두운 배경 */}
+      {open && isMobile && (
+        <div
+          className={styles.mobileBackdrop}
+          onClick={handleClose}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* 열림 상태: 설화 4종 동적 배경 상담창 */}
+      {open && (
+        <section
+          ref={windowRef}
+          role="dialog"
+          aria-modal={isMobile ? "true" : undefined}
+          aria-label="설화 AI 상담창"
+          className={`${styles.windowRoot} ${dragging ? styles.windowDragging : ""}`}
+          style={windowInlineStyle}
+        >
+          {/* 배경 영상 4종 레이어 + 가독성 그라데이션 스크림 */}
+          <div className={styles.videoStage} aria-hidden="true">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={posterSrc}
+              alt=""
+              className={styles.posterImg}
+              onError={() => {
+                if (posterSrc !== FALLBACK_POSTER) setPosterSrc(FALLBACK_POSTER);
+              }}
+            />
+
+            {/* 1. 기본 대기 (idle) */}
+            {!videoMissing.idle && (
+              <video
+                ref={(el) => {
+                  videoRefs.current.idle = el;
+                }}
+                src={idleSrc}
+                poster={posterSrc}
+                muted
+                playsInline
+                loop
+                preload="auto"
+                disablePictureInPicture
+                className={`${styles.bgVideo} ${activeVideoState === "idle" ? styles.bgVideoActive : ""}`}
+                onError={() => {
+                  if (idleSrc !== FALLBACK_IDLE_VIDEO) {
+                    setIdleSrc(FALLBACK_IDLE_VIDEO);
+                  } else {
+                    setVideoMissing((prev) => ({ ...prev, idle: true }));
+                  }
+                }}
+              />
+            )}
+
+            {/* 2. 경청·듣기 (listen) */}
+            {preloadOthers && !videoMissing.listen && (
+              <video
+                ref={(el) => {
+                  videoRefs.current.listen = el;
+                }}
+                src={VIDEO_PATHS.listen}
+                poster={posterSrc}
+                muted
+                playsInline
+                loop
+                preload="auto"
+                disablePictureInPicture
+                className={`${styles.bgVideo} ${activeVideoState === "listen" ? styles.bgVideoActive : ""}`}
+                onError={() => setVideoMissing((prev) => ({ ...prev, listen: true }))}
+              />
+            )}
+
+            {/* 3. 말하기·답변 (talk) */}
+            {preloadOthers && !videoMissing.talk && (
+              <video
+                ref={(el) => {
+                  videoRefs.current.talk = el;
+                }}
+                src={VIDEO_PATHS.talk}
+                poster={posterSrc}
+                muted
+                playsInline
+                loop
+                preload="auto"
+                disablePictureInPicture
+                className={`${styles.bgVideo} ${activeVideoState === "talk" ? styles.bgVideoActive : ""}`}
+                onError={() => setVideoMissing((prev) => ({ ...prev, talk: true }))}
+              />
+            )}
+
+            {/* 4. 생각·풀이 (think) */}
+            {preloadOthers && !videoMissing.think && (
+              <video
+                ref={(el) => {
+                  videoRefs.current.think = el;
+                }}
+                src={VIDEO_PATHS.think}
+                poster={posterSrc}
+                muted
+                playsInline
+                loop
+                preload="auto"
+                disablePictureInPicture
+                className={`${styles.bgVideo} ${activeVideoState === "think" ? styles.bgVideoActive : ""}`}
+                onError={() => setVideoMissing((prev) => ({ ...prev, think: true }))}
+              />
+            )}
+
+            <div className={styles.topScrim} />
+            <div className={styles.bottomScrim} />
+          </div>
+
+          {/* 전경 UI */}
+          <div className={styles.foreground}>
+            <div
+              className={styles.header}
+              onPointerDown={onHeaderPointerDown}
+              onPointerMove={onHeaderPointerMove}
+              onPointerUp={onHeaderPointerUp}
+              onPointerCancel={onHeaderPointerUp}
+            >
+              <span className={styles.sheetGrabBar} aria-hidden="true" />
+              <div className={styles.headerLeft}>
+                <span className={styles.brandTitle}>설화</span>
+                <span className={styles.statePill}>
+                  <span className={`${styles.stateDot} ${dotClass}`} aria-hidden="true" />
+                  <span>{STATE_LABELS[rawSeolhwaState]}</span>
+                </span>
+              </div>
+              <div className={styles.headerActions}>
+                <button
+                  type="button"
+                  className={styles.headerIconBtn}
+                  onClick={handleResetChat}
+                  title="새 대화 시작"
+                  aria-label="새 대화 시작"
+                >
+                  <RotateCcw size={15} strokeWidth={2.2} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={styles.headerIconBtn}
+                  onClick={handleClose}
+                  title="닫기"
+                  aria-label="설화 상담창 닫기"
+                >
+                  <X size={17} strokeWidth={2.4} aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            {/* 설화 얼굴이 가려지지 않는 투명 공간 */}
+            <div className={styles.faceSpacer} aria-hidden="true" />
+
+            {/* 대화 말풍선 목록 */}
+            <div ref={scrollRef} className={styles.messagesArea}>
+              {messages.map((msg) =>
+                msg.role === "user" ? (
+                  <div key={msg.id} className={styles.msgRowUser}>
+                    <div className={styles.bubbleUser}>{msg.text}</div>
+                  </div>
+                ) : (
+                  <div key={msg.id} className={styles.msgRowSeolhwa}>
+                    <div className={styles.bubbleSeolhwa}>
+                      {msg.text}
+                      {msg.reason && (
+                        <details className={styles.reasonToggle}>
+                          <summary>명리 근거 보기 ▾</summary>
+                          <p>{msg.reason}</p>
+                        </details>
+                      )}
+                    </div>
+                    {msg.suggestDosa && (
+                      <Link href="/consult" className={styles.dosaLinkBtn}>
+                        <span>도사님과 1:1 심층 상담</span>
+                        <ArrowRight size={13} aria-hidden="true" />
+                      </Link>
+                    )}
+                  </div>
+                ),
+              )}
+
+              {sending && (
+                <div className={styles.msgRowSeolhwa}>
+                  <div className={styles.typingIndicator} role="status">
+                    <span>설화가 사주를 살피고 있어요</span>
+                    <span className={styles.typingDot} />
+                    <span className={styles.typingDot} />
+                    <span className={styles.typingDot} />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 추천 질문 칩 */}
+            {activeChips.length > 0 && (
+              <div className={styles.quickChips}>
+                {activeChips.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className={styles.quickChip}
+                    disabled={sending}
+                    onClick={() => void sendMessage(chip)}
+                  >
+                    {chip}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {/* 고정 문맥 표시 */}
+            {pinnedContext && (
+              <div className={styles.pinRow}>
+                <span className={styles.pinText}>선택 문맥: {pinnedContext}</span>
+                <button
+                  type="button"
+                  className={styles.pinClear}
+                  onClick={() => setPinnedContext("")}
+                  aria-label="선택 문맥 해제"
+                >
+                  <X size={13} aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
+            {/* 입력 바 */}
+            <div className={styles.inputArea}>
+              <div className={styles.inputPill}>
+                <textarea
+                  ref={textareaRef}
+                  rows={1}
+                  maxLength={500}
+                  disabled={sending}
+                  value={input}
+                  onChange={(e) => handleInputChange(e.target.value)}
+                  onFocus={() => {
+                    if (input.trim()) setIsTyping(true);
+                  }}
+                  onBlur={() => setIsTyping(false)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                      e.preventDefault();
+                      void sendMessage(input);
+                    }
+                  }}
+                  placeholder={sending ? "답변을 적고 있어요…" : "설화에게 편하게 말씀해 주세요"}
+                  className={styles.textarea}
+                  aria-label="설화에게 질문 입력"
+                />
+                <button
+                  type="button"
+                  className={styles.sendBtn}
+                  disabled={sending || !input.trim()}
+                  onClick={() => void sendMessage(input)}
+                  aria-label="전송"
+                >
+                  <ArrowUp size={18} strokeWidth={2.6} aria-hidden="true" />
+                </button>
+              </div>
+              {error && (
+                <p role="alert" className={styles.errorText}>
+                  {error}
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
+      )}
+    </>
+  );
+}

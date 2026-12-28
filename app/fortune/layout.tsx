@@ -8,6 +8,7 @@ import { Menu } from "lucide-react";
 
 import FortuneSidebar from "@/app/components/fortune/FortuneSidebar";
 import FortuneAccessGate from "@/app/components/fortune/FortuneAccessGate";
+import SeolhwaGuideChat from "@/app/components/fortune/SeolhwaGuideChat";
 import ActiveSajuSwitcher from "@/app/components/fortune/ActiveSajuSwitcher";
 import { SiteHeader } from "@/app/components/layout/site-header";
 
@@ -79,6 +80,7 @@ export default function FortuneLayout({ children }: FortuneLayoutProps) {
               <main className="min-w-0 flex-1">
                 <FortuneAccessGate>
                   <div key={switchVersion}>{children}</div>
+                  <SeolhwaGuideChat />
                 </FortuneAccessGate>
               </main>
             </div>
