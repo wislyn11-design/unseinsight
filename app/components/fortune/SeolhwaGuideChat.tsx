@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, ArrowUp, MessagesSquare, RotateCcw, X } from "lucide-react";
+import { ArrowRight, ArrowUp, Maximize2, MessagesSquare, Minimize2, RotateCcw, X } from "lucide-react";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
   loadActiveSajuChart,
@@ -57,8 +57,8 @@ const STORAGE_CHAT_PREFIX = "unseinsight:seolhwa-chat-v3:";
 
 const DEFAULT_WIDTH = 420;
 const DEFAULT_HEIGHT = 740;
-const MIN_WIDTH = 340;
-const MIN_HEIGHT = 480;
+const MIN_WIDTH = 320;
+const MIN_HEIGHT = 360;
 
 const VIDEO_PATHS: Record<SeolhwaState, string> = {
   idle: "/images/seolhwa/seolhwa-idle.mp4",
@@ -221,8 +221,8 @@ function buildGreetingMessage(
 }
 
 function clampSize(size: WindowSize): WindowSize {
-  const maxW = Math.max(MIN_WIDTH, Math.min(760, window.innerWidth - 20));
-  const maxH = Math.max(MIN_HEIGHT, Math.min(920, window.innerHeight - 24));
+  const maxW = Math.max(MIN_WIDTH, Math.min(860, window.innerWidth - 16));
+  const maxH = Math.max(MIN_HEIGHT, window.innerHeight - 16);
   return {
     width: Math.round(Math.min(Math.max(MIN_WIDTH, size.width), maxW)),
     height: Math.round(Math.min(Math.max(MIN_HEIGHT, size.height), maxH)),
@@ -680,6 +680,51 @@ export default function SeolhwaGuideChat() {
     }
   };
 
+  const isTallExpanded = Boolean(
+    !isMobile && size && typeof window !== "undefined" && size.height >= window.innerHeight - 40,
+  );
+
+  const handleToggleFullHeight = () => {
+    if (isMobile) return;
+    const winEl = windowRef.current;
+    const rect = winEl?.getBoundingClientRect();
+    const curW = Math.round(size?.width ?? rect?.width ?? DEFAULT_WIDTH);
+    const curLeft = Math.round(pos?.left ?? rect?.left ?? Math.max(8, window.innerWidth - curW - 24));
+
+    if (isTallExpanded) {
+      const nextH = Math.min(DEFAULT_HEIGHT, window.innerHeight - 120);
+      const nextSize = clampSize({ width: curW, height: nextH });
+      const nextPos = clampPosition(
+        { left: curLeft, top: Math.max(12, window.innerHeight - nextSize.height - 20) },
+        nextSize.width,
+        nextSize.height,
+      );
+      latestSizeRef.current = nextSize;
+      latestPosRef.current = nextPos;
+      setSize(nextSize);
+      setPos(nextPos);
+      try {
+        localStorage.setItem(STORAGE_SIZE, JSON.stringify(nextSize));
+        localStorage.setItem(STORAGE_POS, JSON.stringify(nextPos));
+      } catch {
+        // 무시
+      }
+    } else {
+      const nextSize = clampSize({ width: curW, height: window.innerHeight - 20 });
+      const nextPos = clampPosition({ left: curLeft, top: 10 }, nextSize.width, nextSize.height);
+      latestSizeRef.current = nextSize;
+      latestPosRef.current = nextPos;
+      setSize(nextSize);
+      setPos(nextPos);
+      try {
+        localStorage.setItem(STORAGE_SIZE, JSON.stringify(nextSize));
+        localStorage.setItem(STORAGE_POS, JSON.stringify(nextPos));
+      } catch {
+        // 무시
+      }
+    }
+  };
+
   const handleInputChange = (val: string) => {
     setInput(val);
     setError("");
@@ -899,8 +944,10 @@ export default function SeolhwaGuideChat() {
     if (!rs || rs.pointerId !== e.pointerId) return;
     const dx = e.clientX - rs.startX;
     const dy = e.clientY - rs.startY;
-    const maxW = Math.max(MIN_WIDTH, Math.min(760, window.innerWidth - 20));
-    const maxH = Math.max(MIN_HEIGHT, Math.min(920, window.innerHeight - 24));
+    const maxW = Math.max(MIN_WIDTH, Math.min(860, window.innerWidth - 16));
+    const maxH = Math.max(MIN_HEIGHT, window.innerHeight - 16);
+    const rightLimit = window.innerWidth - 8;
+    const bottomLimit = window.innerHeight - 8;
 
     let nextLeft = rs.origLeft;
     let nextTop = rs.origTop;
@@ -908,8 +955,11 @@ export default function SeolhwaGuideChat() {
     let nextHeight = rs.origHeight;
 
     if (rs.dir.includes("e")) {
-      const rightLimit = window.innerWidth - 8;
-      nextWidth = Math.min(Math.max(MIN_WIDTH, rs.origWidth + dx), maxW, rightLimit - rs.origLeft);
+      const desiredW = Math.min(Math.max(MIN_WIDTH, rs.origWidth + dx), maxW);
+      if (rs.origLeft + desiredW > rightLimit) {
+        nextLeft = Math.max(8, rightLimit - desiredW);
+      }
+      nextWidth = Math.min(desiredW, rightLimit - nextLeft);
     }
     if (rs.dir.includes("w")) {
       const desiredW = Math.min(Math.max(MIN_WIDTH, rs.origWidth - dx), maxW, rs.origLeft + rs.origWidth - 8);
@@ -917,8 +967,12 @@ export default function SeolhwaGuideChat() {
       nextWidth = desiredW;
     }
     if (rs.dir.includes("s")) {
-      const bottomLimit = window.innerHeight - 8;
-      nextHeight = Math.min(Math.max(MIN_HEIGHT, rs.origHeight + dy), maxH, bottomLimit - rs.origTop);
+      // 하단에 붙어 있을 때도 아래로 끌어당기면 위쪽 여백을 자동으로 활용해 높이가 시원하게 커집니다
+      const desiredH = Math.min(Math.max(MIN_HEIGHT, rs.origHeight + dy), maxH);
+      if (rs.origTop + desiredH > bottomLimit) {
+        nextTop = Math.max(8, bottomLimit - desiredH);
+      }
+      nextHeight = Math.min(desiredH, bottomLimit - nextTop);
     }
     if (rs.dir.includes("n")) {
       const desiredH = Math.min(Math.max(MIN_HEIGHT, rs.origHeight - dy), maxH, rs.origTop + rs.origHeight - 8);
@@ -1090,7 +1144,7 @@ export default function SeolhwaGuideChat() {
               }}
             />
             <span className={styles.launcherTextGroup}>
-              <span className={styles.launcherLabel}>설화를 불러주세요</span>
+              <span className={styles.launcherLabel}>{isMobile ? "설화" : "설화를 불러주세요"}</span>
               <span className={styles.launcherSub}>내 사주 아는 AI 가이드</span>
             </span>
           </button>
@@ -1117,6 +1171,7 @@ export default function SeolhwaGuideChat() {
             <>
               <div
                 className={`${styles.resizeHandle} ${styles.resizeN}`}
+                title="위아래로 드래그해 높이 조절"
                 onPointerDown={onResizePointerDown("n")}
                 onPointerMove={onResizePointerMove}
                 onPointerUp={onResizePointerUp}
@@ -1125,6 +1180,7 @@ export default function SeolhwaGuideChat() {
               />
               <div
                 className={`${styles.resizeHandle} ${styles.resizeS}`}
+                title="위아래로 드래그해 높이 조절"
                 onPointerDown={onResizePointerDown("s")}
                 onPointerMove={onResizePointerMove}
                 onPointerUp={onResizePointerUp}
@@ -1318,6 +1374,21 @@ export default function SeolhwaGuideChat() {
                   <MessagesSquare size={13} strokeWidth={2.2} aria-hidden="true" />
                   <span>{showHistory ? "자막" : userTurnCount > 0 ? `대화 ${userTurnCount}` : "대화"}</span>
                 </button>
+                {!isMobile && (
+                  <button
+                    type="button"
+                    className={styles.headerIconBtn}
+                    onClick={handleToggleFullHeight}
+                    title={isTallExpanded ? "기본 높이로 줄이기" : "화면 세로 전체로 키우기"}
+                    aria-label={isTallExpanded ? "기본 높이로 줄이기" : "화면 세로 전체로 키우기"}
+                  >
+                    {isTallExpanded ? (
+                      <Minimize2 size={14} strokeWidth={2.2} aria-hidden="true" />
+                    ) : (
+                      <Maximize2 size={14} strokeWidth={2.2} aria-hidden="true" />
+                    )}
+                  </button>
+                )}
                 <button
                   type="button"
                   className={styles.headerIconBtn}

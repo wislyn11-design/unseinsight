@@ -147,80 +147,116 @@
     0 0 0 2px rgba(244, 217, 181, 0.7);
 }
 
-/* --- PC 8방향 리사이즈 핸들 --- */
+/* --- PC 8방향 자유 크기 조절 핸들 (상·하 높이 조절이 손쉽게 잡히도록 확장) --- */
 .resizeHandle {
   position: absolute;
-  z-index: 20;
+  z-index: 25;
   touch-action: none;
 }
 
 .resizeN {
   top: 0;
-  left: 14px;
-  right: 14px;
-  height: 7px;
+  left: 22px;
+  right: 22px;
+  height: 12px;
   cursor: ns-resize;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 3px;
+}
+
+.resizeN::after {
+  content: "";
+  width: 44px;
+  height: 3.5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.34);
+  transition: background-color 0.15s ease, width 0.15s ease;
+}
+
+.resizeN:hover::after {
+  width: 64px;
+  background: #fde6b8;
 }
 
 .resizeS {
   bottom: 0;
-  left: 14px;
-  right: 18px;
-  height: 7px;
+  left: 22px;
+  right: 26px;
+  height: 12px;
   cursor: ns-resize;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 3px;
+}
+
+.resizeS::after {
+  content: "";
+  width: 44px;
+  height: 3.5px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.24);
+  transition: background-color 0.15s ease, width 0.15s ease;
+}
+
+.resizeS:hover::after {
+  width: 64px;
+  background: #fde6b8;
 }
 
 .resizeE {
   right: 0;
-  top: 14px;
-  bottom: 18px;
-  width: 7px;
+  top: 22px;
+  bottom: 26px;
+  width: 10px;
   cursor: ew-resize;
 }
 
 .resizeW {
   left: 0;
-  top: 14px;
-  bottom: 14px;
-  width: 7px;
+  top: 22px;
+  bottom: 22px;
+  width: 10px;
   cursor: ew-resize;
 }
 
 .resizeNW {
   top: 0;
   left: 0;
-  width: 15px;
-  height: 15px;
+  width: 22px;
+  height: 22px;
   cursor: nwse-resize;
 }
 
 .resizeNE {
   top: 0;
   right: 0;
-  width: 15px;
-  height: 15px;
+  width: 22px;
+  height: 22px;
   cursor: nesw-resize;
 }
 
 .resizeSW {
   bottom: 0;
   left: 0;
-  width: 15px;
-  height: 15px;
+  width: 22px;
+  height: 22px;
   cursor: nesw-resize;
 }
 
 .resizeSE {
   bottom: 0;
   right: 0;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   cursor: nwse-resize;
   display: flex;
   align-items: flex-end;
   justify-content: flex-end;
   padding: 6px;
-  color: rgba(255, 255, 255, 0.68);
+  color: rgba(255, 255, 255, 0.78);
   transition: color 0.15s ease;
 }
 
@@ -857,29 +893,50 @@
   }
 
   .launcherWrap {
-    right: 12px;
-    bottom: calc(128px + env(safe-area-inset-bottom, 0px));
-    gap: 8px;
+    right: 14px;
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
+    max-width: calc(100vw - 28px);
+    gap: 7px;
   }
 
   .teaserBubble {
-    max-width: 232px;
-    padding: 10px 13px;
-    font-size: 13.5px;
+    max-width: min(226px, calc(100vw - 32px));
+    padding: 9px 12px;
+    font-size: 13px;
+    line-height: 1.48;
   }
 
   .launcherBtn {
-    padding: 4px 12px 4px 4px;
-    gap: 8px;
+    position: relative;
+    padding: 3px;
+    border-radius: 9999px;
+    gap: 0;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.3);
   }
 
   .launcherAvatar {
-    width: 42px;
-    height: 42px;
+    width: 52px;
+    height: 52px;
+    border-width: 2px;
+  }
+
+  .launcherTextGroup {
+    position: absolute;
+    left: 50%;
+    bottom: -7px;
+    transform: translateX(-50%);
+    padding: 2px 8px;
+    border-radius: 9999px;
+    background: #1b2845;
+    border: 1.5px solid #f4d9b5;
+    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.25);
   }
 
   .launcherLabel {
-    font-size: 13px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #fde6b8;
   }
 
   .launcherSub {

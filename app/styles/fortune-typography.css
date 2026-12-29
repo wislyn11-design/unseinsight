@@ -208,3 +208,85 @@
     word-break: keep-all;
   }
 }
+
+
+/* =====================================================================
+   [v4] 모바일 좌측 잘림 완벽 차단 + 중복 질문 버튼 정리 (설화 버튼 단일화)
+   - PC(768px 이상)에는 전혀 영향을 주지 않습니다.
+   ===================================================================== */
+@media (max-width: 767px) {
+  html,
+  body {
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow-x: clip !important;
+  }
+
+  .fortune-app-root,
+  .fortune-header-shell,
+  .fortune-mobile-subbar {
+    width: 100% !important;
+    max-width: 100vw !important;
+    min-width: 0 !important;
+    overflow-x: clip !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 모바일 상단 헤더가 360~390px 화면을 넘겨 좌측이 잘리지 않도록 컴팩트 정렬 */
+  .fortune-header-shell header {
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: clip !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+    box-sizing: border-box !important;
+  }
+
+  .fortune-header-shell header > div {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    gap: 6px !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+  }
+
+  .fortune-header-shell header a,
+  .fortune-header-shell header button {
+    font-size: 12px !important;
+    white-space: nowrap !important;
+  }
+
+  .fortune-header-shell header a[href="/"],
+  .fortune-header-shell header a[href="/home"] {
+    font-size: 16.5px !important;
+    gap: 5px !important;
+    flex-shrink: 0 !important;
+  }
+
+  /* 모바일에서는 하단 탭바에 이미 '마이페이지'가 있으므로 상단 헤더 중복 버튼을 숨겨 좌우 여유 확보 */
+  .fortune-header-shell header a[href="/mypage"] {
+    display: none !important;
+  }
+
+  /* 본문 컨테이너 가로 넘침 완전 차단 (내부 가로 스크롤 위젯만 자체 스크롤 허용) */
+  #fortune-content {
+    width: 100% !important;
+    max-width: 100vw !important;
+    overflow-x: hidden !important;
+  }
+
+  #fortune-content .fortune-main-shell,
+  #fortune-content main,
+  #fortune-content main > div {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+    box-sizing: border-box !important;
+  }
+
+  /* 모바일에서 기존 하단 '질문하기' 플로팅 버튼 숨김 -> 우측 하단 '설화' 원형 버튼 1개로 깔끔하게 통합 */
+  .unse-min-chat-fab {
+    display: none !important;
+  }
+}
