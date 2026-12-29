@@ -274,6 +274,70 @@ function summarizeSingleChart(row, todayInfo) {
   };
 }
 
+function formatPriceWon(salePrice, regularPrice) {
+  const sale = Number(salePrice);
+  const reg = Number(regularPrice);
+  const hasSale = Number.isFinite(sale) && sale >= 0;
+  const hasReg = Number.isFinite(reg) && reg >= 0;
+
+  if (hasSale && sale === 0 && (!hasReg || reg === 0)) return "무료";
+  if (hasSale && hasReg && sale > 0 && reg > sale) {
+    return `${sale.toLocaleString("ko-KR")}원 (정가 ${reg.toLocaleString("ko-KR")}원)`;
+  }
+  const effective = hasSale && sale > 0 ? sale : hasReg && reg > 0 ? reg : 0;
+  return effective > 0 ? `${effective.toLocaleString("ko-KR")}원` : "가격은 쇼핑몰에서 확인";
+}
+
+/**
+ * Supabase talisman_products 테이블에서 현재 판매 중(status='active')인 부적 상품을 실시간 조회
+ * - 관리자 페이지에서 상품을 새로 올리거나 가격·설명을 수정하면 배포 없이 설화가 즉시 반영합니다.
+ */
+async function fetchLiveTalismanCatalog(supabase) {
+  try {
+    const { data, error } = await supabase
+      .from("talisman_products")
+      .select(
+        "id, code, name, modal_headline, subtitle, description, badge_text, regular_price, sale_price, duration_days, is_living_talisman, sort_order",
+      )
+      .eq("status", "active")
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: false })
+      .limit(25);
+
+    if (error || !Array.isArray(data)) return [];
+
+    return data
+      .filter((item) => item && item.id && String(item.name || "").trim())
+      .map((item) => {
+        const name = String(item.name).trim();
+        const badge = String(item.badge_text || "").trim();
+        const subtitle = String(item.subtitle || item.modal_headline || "").trim();
+        const desc = String(item.description || "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 90);
+        const priceText = formatPriceWon(item.sale_price, item.regular_price);
+        const durationDays = Number(item.duration_days);
+        const durationText =
+          Number.isFinite(durationDays) && durationDays > 0 ? `${durationDays}일` : "";
+        return {
+          id: String(item.id),
+          code: String(item.code || ""),
+          name,
+          badge,
+          priceText,
+          durationText,
+          isLiving: Boolean(item.is_living_talisman),
+          summary: [subtitle, desc].filter(Boolean).join(" · ").slice(0, 120),
+          url: `/store/${encodeURIComponent(String(item.id))}`,
+        };
+      });
+  } catch (err) {
+    console.warn("설화 부적 쇼핑몰 실시간 조회 경고:", err?.message || err);
+    return [];
+  }
+}
+
 /**
  * GET /api/fortune/seolhwa-chat?chartId=...
  * 로그인 사용자의 활성 설화 대화 기록을 Supabase DB에서 불러옴 (PC·모바일 실시간 동기화)
@@ -410,6 +474,9 @@ export async function POST(request) {
 
     const todayInfo = getTodayKstInfo();
 
+    // [실시간 쇼핑몰 연동] 부적 상품 목록을 만세력 조회와 병렬로 가져옴 (추가 대기시간 0ms)
+    const liveTalismanCatalogPromise = fetchLiveTalismanCatalog(supabase);
+
     // 1) 사용자의 등록 만세력 조회 (활성 사주 + 가족 요약)
     let activeSummary = null;
     let familyBriefs = [];
@@ -477,6 +544,22 @@ export async function POST(request) {
       dbReady = false;
     }
 
+    const liveTalismanCatalog = await liveTalismanCatalogPromise;
+    const liveCatalogPromptText = liveTalismanCatalog.length > 0
+      ? liveTalismanCatalog
+          .map((p, idx) => {
+            const tags = [
+              p.badge ? `[${p.badge}]` : "",
+              p.isLiving ? "[살아있는 부적]" : "",
+              p.durationText ? `보관 ${p.durationText}` : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            return `${idx + 1}. id="${p.id}" | 상품명: ${p.name} | 가격: ${p.priceText}${tags ? ` | ${tags}` : ""}${p.summary ? ` | 설명: ${p.summary}` : ""}`;
+          })
+          .join("\n")
+      : "(현재 판매 중인 상품이 아직 등록되지 않았거나 일시적으로 불러오지 못했습니다. 쇼핑몰 메뉴(/store)에서 직접 확인하시라고 안내하세요.)";
+
     const pageDesc = SERVICE_LABELS[serviceKey] || SERVICE_LABELS.general;
     const historyLines = rawHistory
       .filter((m) => m && (m.role === "user" || m.role === "seolhwa") && String(m.text || "").trim())
@@ -505,7 +588,7 @@ export async function POST(request) {
   * headline: 짧고 따뜻한 확인 인사 1줄 (예: "한 가지만 먼저 여쭤볼게요." / "정확히 봐드리려고 하나만 확인할게요.", 12~26자)
   * answer: 풀이가 갈리는 핵심 전제 1가지만 묻는 친근한 질문 1~2문장 (문장마다 \n 줄바꿈, 28~75자). 아직 결론을 내리지 마세요.
   * clarifyChoices: 고객이 클릭 한 번으로 바로 답할 수 있는 구체적 상황 선택지 **2~3개** (각 7~20자, 자연스러운 1인칭 구어체. 예: ["원래 하던 개발 이어서 해요", "오늘 새로 시작해요", "기획·정리만 하려 해요"])
-  * reason: "" (빈 문자열), followups: [] (빈 배열), suggestDosa: false, suggestStore: false`;
+  * reason: "" (빈 문자열), followups: [] (빈 배열), suggestDosa: false, suggestStore: false, recommendedProductIds: []`;
 
     const prompt = `당신은 '운세인사이트'의 전담 명리 가이드이자 따뜻한 AI 상담사 **설화(雪花)**입니다.
 고객은 지금 운세 서비스 화면을 읽다가 설화 상담창으로 직접 말을 걸었습니다.
@@ -513,7 +596,12 @@ export async function POST(request) {
 [운세인사이트 플랫폼 공식 서비스 안내 — 설화가 반드시 알고 안내할 정보]
 당신은 사주 풀이뿐 아니라 '운세인사이트' 서비스 전반을 안내하는 전담 가이드입니다. 고객이 아래 기능을 묻거나 상황에 맞을 때 정확히 안내하세요.
 1. **운세 메뉴**: 오늘의 운세, 사주총평, 2027년 토정비결, 재물운, 직업운, 궁합, 자녀운·가족궁합, 고민 점괘, 만세력(사주 등록·조회).
-2. **부적 쇼핑몰 (/store)**: 운세인사이트에서 운영하는 공식 부적 쇼핑몰이 있습니다. 재물·사업·시험·합격·건강·인연·액막이 등 목적별 부적과 개인 맞춤 부적을 둘러보고 신청할 수 있어요. (과장이나 공포 조장 없이, 마음을 다잡고 좋은 기운을 보완하는 용도로 따뜻하게 안내하세요.)
+2. **부적 쇼핑몰 (/store)**: 운세인사이트에서 운영하는 공식 부적 쇼핑몰이 있습니다. 아래는 지금 이 순간 Supabase DB에 실제로 등록되어 판매 중인 최신 부적 상품 목록입니다.
+[실시간 판매 중인 부적 상품 목록 — 총 ${liveTalismanCatalog.length}종]
+${liveCatalogPromptText}
+   ※ 부적 안내 절대 규칙:
+   - 고객이 부적·쇼핑몰·상품 종류·가격·추천 부적·기운 보완 아이템을 물어볼 때, 반드시 위 목록에 실제로 있는 **정확한 상품명과 가격**만 안내하세요. 목록에 없는 부적 이름이나 가격을 절대 지어내지 마세요.
+   - 일반 사주 질문에 억지로 부적을 영업하지 말고, 고객이 부적·쇼핑몰을 묻거나 기운 보완 방법을 찾을 때만 과장·공포 조장 없이 마음을 다잡는 용도로 따뜻하게 추천하세요.
 3. **전문가 1:1 심층 상담 (/consult)**: AI 설화의 안내를 넘어 큰 계약·투자·이직·결혼·이혼·가족 갈등·택일 등 깊이 있는 판단이 필요할 때, 운세인사이트의 명리 전문가와 1:1로 심층 상담을 받을 수 있는 메뉴입니다.
 4. **소원함 · 마이페이지**: 마음을 담아 기원하는 소원함과, 등록한 사주·부적·상담 내역을 모아 보는 마이페이지가 있습니다.
 ※ 호칭 절대 규칙: 상담 전문가를 부를 때 **'도사님'이라는 표현은 절대 사용하지 말고**, 반드시 **'전문가'** 또는 **'명리 전문가'**라고 불러 주세요.
@@ -552,6 +640,7 @@ ${clarifyDirective}
 5. 추천 버튼 플래그:
    - **suggestDosa**: 고객이 1:1 전문가 상담을 직접 문의했거나, 큰 계약·투자·이혼·심각한 가족 갈등·건강 위기·중요 택일 등 전문가의 깊은 1:1 상담이 실제로 도움될 때 true (일반 질문·되묻기 단계는 false).
    - **suggestStore**: 고객이 부적·쇼핑몰·부적 추천·기운 보완 부적을 물어봤거나, 부적 쇼핑몰 안내가 자연스럽게 어울릴 때 true (그 외에는 false).
+   - **recommendedProductIds**: suggestStore가 true이고 위 [실시간 판매 중인 부적 상품 목록]에서 고객의 질문·사주에 어울리는 실제 상품이 있을 때, 해당 상품의 정확한 \`id\` 문자열을 최대 2개까지 배열로 반환하세요. 부적 안내가 불필요하거나 되묻기 단계면 반드시 빈 배열 \`[]\`을 반환하세요.
    - **호칭 금지**: headline, answer, reason, followups 어디에도 '도사님' 대신 반드시 '전문가'라고 적으세요.
 6. 빅데이터 분류 태그 (정확히 선택):
    - **topicCategory**: 반드시 다음 중 하나 선택 → "재물" | "직업·진로" | "자녀·육아" | "연애·부부" | "대인관계" | "건강·컨디션" | "학업·시험" | "이사·문서" | "일상·운세"
@@ -564,7 +653,7 @@ ${clarifyDirective}
       config: {
         thinkingConfig: { thinkingBudget: 0 },
         temperature: 0.55,
-        maxOutputTokens: 1024,
+        maxOutputTokens: 1280,
         responseMimeType: "application/json",
         responseSchema: {
           type: "OBJECT",
@@ -577,6 +666,7 @@ ${clarifyDirective}
             followups: { type: "ARRAY", items: { type: "STRING" } },
             suggestDosa: { type: "BOOLEAN" },
             suggestStore: { type: "BOOLEAN" },
+            recommendedProductIds: { type: "ARRAY", items: { type: "STRING" } },
             topicCategory: { type: "STRING" },
             emotionTag: { type: "STRING" },
           },
@@ -589,6 +679,7 @@ ${clarifyDirective}
             "followups",
             "suggestDosa",
             "suggestStore",
+            "recommendedProductIds",
             "topicCategory",
             "emotionTag",
           ],
@@ -601,6 +692,7 @@ ${clarifyDirective}
             "followups",
             "suggestDosa",
             "suggestStore",
+            "recommendedProductIds",
             "topicCategory",
             "emotionTag",
           ],
@@ -646,7 +738,31 @@ ${clarifyDirective}
         ? parsed.followups.map((x) => sanitizeExpertTerm(stripHanja(x))).filter(Boolean).slice(0, 2)
         : [];
     const suggestDosa = needsClarification ? false : Boolean(parsed?.suggestDosa);
-    const suggestStore = needsClarification ? false : Boolean(parsed?.suggestStore);
+    const catalogById = new Map(liveTalismanCatalog.map((p) => [p.id, p]));
+    const rawRecIds =
+      !needsClarification && Array.isArray(parsed?.recommendedProductIds)
+        ? parsed.recommendedProductIds.map((x) => String(x || "").trim()).filter(Boolean)
+        : [];
+    const seenRec = new Set();
+    const recommendedProducts = [];
+    for (const pid of rawRecIds) {
+      if (seenRec.has(pid)) continue;
+      const found = catalogById.get(pid);
+      if (found) {
+        seenRec.add(pid);
+        recommendedProducts.push({
+          id: found.id,
+          name: found.name,
+          priceText: found.priceText,
+          badge: found.badge,
+          url: found.url,
+        });
+      }
+      if (recommendedProducts.length >= 2) break;
+    }
+    const suggestStore = needsClarification
+      ? false
+      : Boolean(parsed?.suggestStore || recommendedProducts.length > 0);
     const topicCategory = VALID_TOPICS.has(parsed?.topicCategory)
       ? parsed.topicCategory
       : "일상·운세";
@@ -763,6 +879,7 @@ ${clarifyDirective}
         followups,
         suggestDosa,
         suggestStore,
+        recommendedProducts,
         topicCategory,
         emotionTag,
       },

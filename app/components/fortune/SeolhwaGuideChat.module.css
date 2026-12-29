@@ -727,6 +727,60 @@
   background: rgba(154, 58, 36, 1);
 }
 
+.recProductList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.recProductCard {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 13px;
+  border-radius: 13px;
+  border: 1px solid rgba(253, 230, 184, 0.56);
+  background: rgba(255, 249, 240, 0.95);
+  color: #1c2742;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(8, 12, 24, 0.2);
+  transition: transform 0.12s ease, background-color 0.14s ease;
+}
+
+.recProductCard:hover {
+  background: #fde6b8;
+  transform: translateY(-1px);
+}
+
+.recProductInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.recProductName {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #1c2742;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.recProductPrice {
+  font-size: 12px;
+  font-weight: 700;
+  color: #9a3a24;
+}
+
+.recProductArrow {
+  flex-shrink: 0;
+  color: #9a3a24;
+}
+
 .typingIndicator {
   display: inline-flex;
   align-items: center;

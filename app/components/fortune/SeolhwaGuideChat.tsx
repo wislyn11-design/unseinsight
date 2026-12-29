@@ -36,6 +36,13 @@ type ChatMessage = {
   followups?: string[];
   suggestDosa?: boolean;
   suggestStore?: boolean;
+  recommendedProducts?: {
+    id: string;
+    name: string;
+    priceText: string;
+    badge?: string;
+    url: string;
+  }[];
   isGreeting?: boolean;
   isClarifying?: boolean;
   clarifyChoices?: string[];
@@ -888,6 +895,9 @@ export default function SeolhwaGuideChat() {
           followups: Array.isArray(data.reply.followups) ? data.reply.followups : [],
           suggestDosa: Boolean(data.reply.suggestDosa),
           suggestStore: Boolean(data.reply.suggestStore),
+          recommendedProducts: Array.isArray(data.reply.recommendedProducts)
+            ? data.reply.recommendedProducts
+            : [],
           isClarifying: replyIsClarifying,
           clarifyChoices: replyClarifyChoices,
         },
@@ -1229,6 +1239,19 @@ export default function SeolhwaGuideChat() {
             </div>
           )}
         </div>
+        {Array.isArray(msg.recommendedProducts) && msg.recommendedProducts.length > 0 && (
+          <div className={styles.recProductList} aria-label="추천 부적 상품">
+            {msg.recommendedProducts.map((prod) => (
+              <Link key={prod.id} href={prod.url || "/store"} className={styles.recProductCard}>
+                <span className={styles.recProductInfo}>
+                  <span className={styles.recProductName}>{prod.name}</span>
+                  <span className={styles.recProductPrice}>{prod.priceText}</span>
+                </span>
+                <ArrowRight size={14} className={styles.recProductArrow} aria-hidden="true" />
+              </Link>
+            ))}
+          </div>
+        )}
         {(msg.suggestDosa || msg.suggestStore) && (
           <div className={styles.serviceLinkRow}>
             {msg.suggestDosa && (
