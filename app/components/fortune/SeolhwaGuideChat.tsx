@@ -268,6 +268,7 @@ export default function SeolhwaGuideChat() {
   // 대화 및 입력 상태
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
+  const [mobileQuickInput, setMobileQuickInput] = useState("");
   const [pinnedContext, setPinnedContext] = useState("");
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
@@ -566,7 +567,7 @@ export default function SeolhwaGuideChat() {
     const vv = window.visualViewport;
     if (!vv) return;
     const syncHeight = () => {
-      const maxH = Math.max(320, Math.round(vv.height * 0.88));
+      const maxH = Math.max(320, Math.round(vv.height));
       setSheetMaxHeight(maxH);
     };
     syncHeight();
@@ -880,6 +881,14 @@ export default function SeolhwaGuideChat() {
     }
   };
 
+  const handleMobileQuickSubmit = () => {
+    const q = mobileQuickInput.trim();
+    if (!q || sending) return;
+    setMobileQuickInput("");
+    handleOpen();
+    void sendMessage(q);
+  };
+
   const handleResetChat = () => {
     const freshGreeting = buildGreetingMessage(serviceKey, profileName, true);
     setMessages([freshGreeting]);
@@ -1184,10 +1193,10 @@ export default function SeolhwaGuideChat() {
 
   return (
     <>
-      {/* 닫힘 상태: 우측 하단 '설화를 불러주세요' 아이콘 + 미니 인사 말풍선 */}
+      {/* 닫힘 상태: PC는 우측 하단 버튼, 모바일은 하단 채팅 입력창 + 오른쪽 설화 버튼 */}
       {!open && (
         <aside className={styles.launcherWrap} aria-label="설화 AI 상담 열기">
-          {showTeaser && (
+          {showTeaser && !isMobile && (
             <div role="status" className={styles.teaserBubble} onClick={handleOpen}>
               <button
                 type="button"
@@ -1203,26 +1212,78 @@ export default function SeolhwaGuideChat() {
               {serviceMeta.teaser}
             </div>
           )}
-          <button
-            type="button"
-            className={styles.launcherBtn}
-            onClick={handleOpen}
-            aria-label="설화를 불러주세요"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={posterSrc}
-              alt="설화"
-              className={styles.launcherAvatar}
-              onError={() => {
-                if (posterSrc !== FALLBACK_POSTER) setPosterSrc(FALLBACK_POSTER);
-              }}
-            />
-            <span className={styles.launcherTextGroup}>
-              <span className={styles.launcherLabel}>{isMobile ? "설화" : "설화를 불러주세요"}</span>
-              <span className={styles.launcherSub}>내 사주 아는 AI 가이드</span>
-            </span>
-          </button>
+
+          {isMobile ? (
+            <div className={styles.mobileBottomDock}>
+              <form
+                className={styles.mobileQuickForm}
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleMobileQuickSubmit();
+                }}
+              >
+                <input
+                  type="text"
+                  maxLength={500}
+                  disabled={sending}
+                  value={mobileQuickInput}
+                  onChange={(e) => setMobileQuickInput(e.target.value)}
+                  placeholder="궁금한 점을 바로 물어보세요"
+                  className={styles.mobileQuickInput}
+                  aria-label="설화에게 바로 질문 입력"
+                />
+                <button
+                  type="submit"
+                  className={styles.mobileQuickSendBtn}
+                  disabled={sending || !mobileQuickInput.trim()}
+                  aria-label="질문 전송"
+                >
+                  <ArrowUp size={16} strokeWidth={2.6} aria-hidden="true" />
+                </button>
+              </form>
+
+              <button
+                type="button"
+                className={styles.launcherBtn}
+                onClick={handleOpen}
+                aria-label="설화 대화창 열기"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={posterSrc}
+                  alt="설화"
+                  className={styles.launcherAvatar}
+                  onError={() => {
+                    if (posterSrc !== FALLBACK_POSTER) setPosterSrc(FALLBACK_POSTER);
+                  }}
+                />
+                <span className={styles.launcherTextGroup}>
+                  <span className={styles.launcherLabel}>설화</span>
+                </span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className={styles.launcherBtn}
+              onClick={handleOpen}
+              aria-label="설화를 불러주세요"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={posterSrc}
+                alt="설화"
+                className={styles.launcherAvatar}
+                onError={() => {
+                  if (posterSrc !== FALLBACK_POSTER) setPosterSrc(FALLBACK_POSTER);
+                }}
+              />
+              <span className={styles.launcherTextGroup}>
+                <span className={styles.launcherLabel}>설화를 불러주세요</span>
+                <span className={styles.launcherSub}>내 사주 아는 AI 가이드</span>
+              </span>
+            </button>
+          )}
         </aside>
       )}
 

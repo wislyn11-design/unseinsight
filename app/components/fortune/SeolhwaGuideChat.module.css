@@ -962,54 +962,118 @@
   color: rgba(226, 232, 240, 0.78);
 }
 
-/* ===== 모바일 전용 (바텀 시트 + 모바일 맞춤 큰 글씨 15.5px / 18px) ===== */
+/* ===== 모바일 전용 (전체화면 설화 상담창 + 하단 빠른 채팅창 & 설화 버튼) ===== */
 @media (max-width: 767px) {
   .resizeHandle {
     display: none;
   }
 
   .launcherWrap {
-    right: 14px;
-    bottom: calc(76px + env(safe-area-inset-bottom, 0px));
-    max-width: calc(100vw - 28px);
-    gap: 7px;
+    left: 0;
+    right: 0;
+    bottom: calc(62px + env(safe-area-inset-bottom, 0px));
+    max-width: 100vw;
+    padding: 8px 12px 10px;
+    align-items: stretch;
+    gap: 0;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.94) 28%, rgba(255, 255, 255, 0.99) 100%);
+    pointer-events: auto;
+  }
+
+  .mobileBottomDock {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .mobileQuickForm {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 46px;
+    padding: 4px 5px 4px 15px;
+    border-radius: 9999px;
+    background: #ffffff;
+    border: 1.5px solid #cfd9ec;
+    box-shadow: 0 6px 18px rgba(15, 23, 42, 0.1);
+  }
+
+  .mobileQuickForm:focus-within {
+    border-color: #2158dc;
+    box-shadow: 0 6px 20px rgba(33, 88, 220, 0.16);
+  }
+
+  .mobileQuickInput {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    font-size: 15px;
+    font-weight: 500;
+    color: #0f172a;
+    font-family: inherit;
+  }
+
+  .mobileQuickInput::placeholder {
+    color: #64748b;
+  }
+
+  .mobileQuickSendBtn {
+    width: 36px;
+    height: 36px;
+    border-radius: 9999px;
+    border: 0;
+    background: #2158dc;
+    color: #ffffff;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    cursor: pointer;
+    transition: opacity 0.14s ease;
+  }
+
+  .mobileQuickSendBtn:disabled {
+    background: #cbd5e1;
+    cursor: not-allowed;
   }
 
   .teaserBubble {
-    max-width: min(226px, calc(100vw - 32px));
-    padding: 9px 12px;
-    font-size: 13px;
-    line-height: 1.48;
+    display: none;
   }
 
   .launcherBtn {
     position: relative;
-    padding: 3px;
+    padding: 2px;
     border-radius: 9999px;
     gap: 0;
-    box-shadow: 0 10px 26px rgba(15, 23, 42, 0.3);
+    flex-shrink: 0;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.24);
   }
 
   .launcherAvatar {
-    width: 52px;
-    height: 52px;
+    width: 48px;
+    height: 48px;
     border-width: 2px;
   }
 
   .launcherTextGroup {
     position: absolute;
     left: 50%;
-    bottom: -7px;
+    bottom: -6px;
     transform: translateX(-50%);
-    padding: 2px 8px;
+    padding: 1.5px 7px;
     border-radius: 9999px;
     background: #1b2845;
     border: 1.5px solid #f4d9b5;
-    box-shadow: 0 4px 10px rgba(15, 23, 42, 0.25);
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.24);
   }
 
   .launcherLabel {
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 800;
     letter-spacing: -0.02em;
     color: #fde6b8;
@@ -1023,35 +1087,36 @@
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 58;
-    background: rgba(15, 23, 42, 0.44);
-    backdrop-filter: blur(2px);
+    z-index: 78;
+    background: #141c2e;
+    backdrop-filter: none;
   }
 
   .windowRoot {
-    --sh-font-lead: 16.5px;
-    --sh-font-body: 15.5px;
-    --sh-font-user: 14.5px;
-    --sh-font-chip: 13px;
+    --sh-font-lead: 17px;
+    --sh-font-body: 16px;
+    --sh-font-user: 15px;
+    --sh-font-chip: 13.5px;
     --sh-font-input: 16px;
-    --sh-font-reason: 13px;
+    --sh-font-reason: 13.5px;
 
+    inset: 0 !important;
     left: 0 !important;
     right: 0 !important;
-    top: auto !important;
+    top: 0 !important;
     bottom: 0 !important;
-    width: 100% !important;
-    height: 84dvh;
-    border-radius: 26px 26px 0 0;
-    border-bottom: 0;
-    z-index: 60;
-    animation: seolhwaSheetUp 0.26s ease-out both;
+    width: 100vw !important;
+    height: 100dvh;
+    border-radius: 0 !important;
+    border: 0 !important;
+    z-index: 80;
+    animation: seolhwaSheetUp 0.22s ease-out both;
   }
 
   .windowFontLarge {
-    --sh-font-lead: 19px;
-    --sh-font-body: 18px;
-    --sh-font-user: 16px;
+    --sh-font-lead: 19.5px;
+    --sh-font-body: 18.5px;
+    --sh-font-user: 16.5px;
     --sh-font-chip: 14.5px;
     --sh-font-input: 16.5px;
     --sh-font-reason: 14.5px;
@@ -1059,43 +1124,35 @@
 
   .header {
     cursor: default;
-    padding: 16px 14px 8px;
+    padding: max(14px, env(safe-area-inset-top, 0px)) 14px 10px;
     position: relative;
   }
 
   .sheetGrabBar {
-    display: block;
-    position: absolute;
-    top: 7px;
-    left: 50%;
-    transform: translateX(-50%);
-    width: 42px;
-    height: 4px;
-    border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.56);
+    display: none;
   }
 
   .faceSpacer {
-    min-height: 112px;
+    min-height: 140px;
   }
 
   .faceSpacerCompact {
-    min-height: 160px;
+    min-height: 200px;
   }
 
   .messagesArea {
     flex: 0 1 56%;
     max-height: 58%;
-    padding: 18px 12px 8px;
+    padding: 18px 14px 8px;
   }
 
   .subtitleStage {
     max-height: 46%;
-    padding: 6px 12px 8px;
+    padding: 6px 14px 8px;
   }
 
   .inputArea {
-    padding: 2px 12px max(12px, env(safe-area-inset-bottom, 0px));
+    padding: 2px 14px max(14px, env(safe-area-inset-bottom, 0px));
   }
 
   .clarifyChoiceBtn {
@@ -1112,8 +1169,8 @@
 
 @keyframes seolhwaSheetUp {
   from {
-    opacity: 0.6;
-    transform: translateY(32px);
+    opacity: 0.5;
+    transform: translateY(20px);
   }
   to {
     opacity: 1;
