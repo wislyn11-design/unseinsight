@@ -53,6 +53,27 @@ const SERVICE_LABELS = {
   general: "운세인사이트 전반",
 };
 
+const VALID_TOPICS = new Set([
+  "재물",
+  "직업·진로",
+  "자녀·육아",
+  "연애·부부",
+  "대인관계",
+  "건강·컨디션",
+  "학업·시험",
+  "이사·문서",
+  "일상·운세",
+]);
+
+const VALID_EMOTIONS = new Set([
+  "궁금",
+  "불안·걱정",
+  "기대·설렘",
+  "갈등·서운",
+  "답답·지침",
+  "결정고민",
+]);
+
 function configureGoogleCredentials() {
   if (process.env.GOOGLE_APPLICATION_CREDENTIALS) return;
   const serviceAccountJson = process.env.GCP_SERVICE_ACCOUNT_KEY;
@@ -106,6 +127,16 @@ function normalizeGender(raw) {
   return "";
 }
 
+function computeAgeGroup(approxAge) {
+  if (!Number.isFinite(approxAge) || approxAge < 0) return "미상";
+  if (approxAge < 20) return "10대 이하";
+  if (approxAge < 30) return "20대";
+  if (approxAge < 40) return "30대";
+  if (approxAge < 50) return "40대";
+  if (approxAge < 60) return "50대";
+  return "60대 이상";
+}
+
 function getTodayKstInfo() {
   const nowKst = new Date(Date.now() + 9 * 60 * 60 * 1000);
   const y = nowKst.getUTCFullYear();
@@ -123,6 +154,49 @@ function getTodayKstInfo() {
     iljinJi: ji,
     year: y,
   };
+}
+
+function stripHanja(text) {
+  return String(text || "")
+    .replace(/\([\u4e00-\u9fff]+\)/g, "")
+    .replace(/[\u4e00-\u9fff]+/g, "")
+    .replace(/[ \t]{2,}/g, " ")
+    .trim();
+}
+
+/**
+ * 설화 말풍선 문장별 자연스러운 줄바꿈 포매터
+ * - 이미 있는 \n 은 존중하고, 한 줄에 2문장 이상 붙어 있으면 문장 종결부호(. ! ?) 뒤에서 자동 줄바꿈
+ */
+function formatReadableLines(rawText) {
+  const cleaned = stripHanja(rawText).replace(/\r\n/g, "\n");
+  if (!cleaned) return "";
+
+  const splitSentence = (line) =>
+    line
+      .replace(/([가-힣"'”’])([.!?])\s+(?=[가-힣A-Za-z0-9"'“‘])/g, "$1$2\n")
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+  const lines = [];
+  for (const part of cleaned.split("\n")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    lines.push(...splitSentence(trimmed));
+  }
+  return lines.join("\n");
+}
+
+function isMissingTableError(err) {
+  const code = String(err?.code || "");
+  const msg = String(err?.message || "").toLowerCase();
+  return (
+    code === "42P01" ||
+    code === "PGRST205" ||
+    msg.includes("does not exist") ||
+    msg.includes("could not find the table")
+  );
 }
 
 function summarizeSingleChart(row, todayInfo) {
@@ -181,6 +255,7 @@ function summarizeSingleChart(row, todayInfo) {
     gender,
     birthDate,
     approxAge,
+    ageGroup: computeAgeGroup(approxAge),
     relation: String(bp?.relationship || (bp?.is_primary ? "self" : "other")),
     pillarsLabel: pillarTexts.join(" · "),
     dayPillar: `${saju.day.gan}${saju.day.ji}(${GAN_HAN[saju.day.gan] || ""}${JI_HAN[saju.day.ji] || ""})`,
@@ -193,21 +268,94 @@ function summarizeSingleChart(row, todayInfo) {
   };
 }
 
+/**
+ * GET /api/fortune/seolhwa-chat?chartId=...
+ * 로그인 사용자의 활성 설화 대화 기록을 Supabase DB에서 불러옴 (PC·모바일 실시간 동기화)
+ */
+export async function GET(request) {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return NextResponse.json({ success: true, dbReady: false, messages: [] });
+    }
+
+    const { searchParams } = new URL(request.url);
+    const chartKey = String(searchParams.get("chartId") || "default").trim() || "default";
+
+    const { data: session, error: sessErr } = await supabase
+      .from("seolhwa_chat_sessions")
+      .select("id, last_service_key, rolling_summary, message_count, updated_at")
+      .eq("user_id", user.id)
+      .eq("saju_chart_id", chartKey)
+      .eq("is_active", true)
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (sessErr) {
+      if (isMissingTableError(sessErr)) {
+        return NextResponse.json({ success: true, dbReady: false, messages: [] });
+      }
+      throw sessErr;
+    }
+
+    if (!session?.id) {
+      return NextResponse.json({
+        success: true,
+        dbReady: true,
+        sessionId: null,
+        messages: [],
+      });
+    }
+
+    const { data: rows, error: msgErr } = await supabase
+      .from("seolhwa_chat_messages")
+      .select("id, role, headline, content, reason, followups, service_key, suggest_dosa, created_at")
+      .eq("session_id", session.id)
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false })
+      .limit(24);
+
+    if (msgErr) {
+      if (isMissingTableError(msgErr)) {
+        return NextResponse.json({ success: true, dbReady: false, messages: [] });
+      }
+      throw msgErr;
+    }
+
+    const messages = (rows || []).reverse().map((r) => ({
+      id: r.id,
+      role: r.role === "user" ? "user" : "seolhwa",
+      headline: String(r.headline || ""),
+      text: String(r.content || ""),
+      reason: String(r.reason || ""),
+      followups: Array.isArray(r.followups) ? r.followups : [],
+      serviceKey: String(r.service_key || "general"),
+      suggestDosa: Boolean(r.suggest_dosa),
+    }));
+
+    return NextResponse.json({
+      success: true,
+      dbReady: true,
+      sessionId: session.id,
+      messages,
+    });
+  } catch (err) {
+    console.warn("설화 대화 DB 조회 경고:", err?.message || err);
+    return NextResponse.json({ success: true, dbReady: false, messages: [] });
+  }
+}
+
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => null);
-    const question = String(body?.question || "").trim();
+    const action = String(body?.action || "chat").trim();
     const chartId = String(body?.chartId || "").trim();
-    const serviceKey = String(body?.serviceKey || "general").trim();
-    const pinnedContext = String(body?.pinnedContext || "").trim().slice(0, 600);
-    const rawHistory = Array.isArray(body?.history) ? body.history.slice(-8) : [];
-
-    if (question.length < 1 || question.length > 500) {
-      return NextResponse.json(
-        { success: false, error: "질문은 1자 이상 500자 이내로 입력해 주세요." },
-        { status: 400 },
-      );
-    }
+    const chartKey = chartId || "default";
 
     const supabase = await createClient();
     const {
@@ -221,9 +369,38 @@ export async function POST(request) {
       );
     }
 
+    // 새 대화 시작: 기존 DB 기록은 빅데이터 통계를 위해 삭제하지 않고 비활성 아카이브 처리
+    if (action === "reset") {
+      try {
+        await supabase
+          .from("seolhwa_chat_sessions")
+          .update({ is_active: false, updated_at: new Date().toISOString() })
+          .eq("user_id", user.id)
+          .eq("saju_chart_id", chartKey)
+          .eq("is_active", true);
+      } catch (archErr) {
+        if (!isMissingTableError(archErr)) {
+          console.warn("설화 세션 아카이브 경고:", archErr?.message || archErr);
+        }
+      }
+      return NextResponse.json({ success: true, archived: true });
+    }
+
+    const question = String(body?.question || "").trim();
+    const serviceKey = String(body?.serviceKey || "general").trim();
+    const pinnedContext = String(body?.pinnedContext || "").trim().slice(0, 600);
+    const rawHistory = Array.isArray(body?.history) ? body.history.slice(-8) : [];
+
+    if (question.length < 1 || question.length > 500) {
+      return NextResponse.json(
+        { success: false, error: "질문은 1자 이상 500자 이내로 입력해 주세요." },
+        { status: 400 },
+      );
+    }
+
     const todayInfo = getTodayKstInfo();
 
-    // 사용자의 등록 만세력 조회 (활성 사주 + 가족 요약)
+    // 1) 사용자의 등록 만세력 조회 (활성 사주 + 가족 요약)
     let activeSummary = null;
     let familyBriefs = [];
     try {
@@ -267,22 +444,46 @@ export async function POST(request) {
       console.warn("설화 상담창 만세력 조회 경고:", dbErr?.message || dbErr);
     }
 
+    // 2) 기존 DB 세션의 장기 기억 요약 조회 (테이블 미생성 시 자동 스킵)
+    let activeSession = null;
+    let dbReady = true;
+    try {
+      const { data: sess, error: sessErr } = await supabase
+        .from("seolhwa_chat_sessions")
+        .select("id, rolling_summary, message_count")
+        .eq("user_id", user.id)
+        .eq("saju_chart_id", chartKey)
+        .eq("is_active", true)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (sessErr) {
+        if (isMissingTableError(sessErr)) dbReady = false;
+      } else {
+        activeSession = sess || null;
+      }
+    } catch {
+      dbReady = false;
+    }
+
     const pageDesc = SERVICE_LABELS[serviceKey] || SERVICE_LABELS.general;
     const historyLines = rawHistory
       .filter((m) => m && (m.role === "user" || m.role === "seolhwa") && String(m.text || "").trim())
-      .map((m) => `${m.role === "user" ? "고객" : "설화"}: ${String(m.text).slice(0, 260)}`)
+      .map((m) => `${m.role === "user" ? "고객" : "설화"}: ${String(m.text).replace(/\n+/g, " ").slice(0, 260)}`)
       .join("\n");
 
     const prompt = `당신은 '운세인사이트'의 전담 명리 가이드이자 따뜻한 AI 상담사 **설화(雪花)**입니다.
-고객은 지금 운세 서비스 화면을 읽다가 Floating 상담창으로 당신에게 직접 말을 걸었습니다.
+고객은 지금 운세 서비스 화면을 읽다가 설화 상담창으로 직접 말을 걸었습니다.
 
 [현재 시점 · 화면 맥락]
 - 오늘 날짜: ${todayInfo.dateStr} (오늘 일진: ${todayInfo.iljin})
 - 현재 고객이 보고 있는 메뉴: ${pageDesc}
 ${pinnedContext ? `- 고객이 짚어 준 문맥: "${pinnedContext}"` : ""}
+${activeSession?.rolling_summary ? `- 이전 상담 기억 요약: ${activeSession.rolling_summary}` : ""}
 
 [고객의 저장 만세력 팩트 (서버 확정)]
-${activeSummary ? JSON.stringify(activeSummary, null, 2) : "아직 만세력이 등록되지 않았습니다. 일반적인 안내와 함께 /fortune/manseryeok 에서 사주를 등록하면 더 정확히 봐드릴 수 있다고 따뜻하게 덧붙이세요."}
+${activeSummary ? JSON.stringify(activeSummary, null, 2) : "아직 만세력이 등록되지 않았습니다. 일반적인 안내와 함께 만세력 메뉴에서 사주를 등록하면 더 정확히 봐드릴 수 있다고 따뜻하게 덧붙이세요."}
 ${familyBriefs.length ? `\n[함께 등록된 가족·지인 사주 요약]\n${JSON.stringify(familyBriefs, null, 2)}` : ""}
 
 ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
@@ -292,15 +493,20 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
 [답변 작성 규칙 — 매우 중요]
 1. 캐릭터와 말투:
    - 따뜻하고 차분하며 핵심을 정확히 짚어 주는 '설화'의 해요체로 대화하세요.
-   - 로봇 같은 인사말 반복("안녕하세요! 저는 AI 설화입니다") 없이, 바로 질문의 핵심에 정면으로 공감하며 답하세요.
-2. 길이 & 가독성 (매우 중요 — 답답함 방지):
-   - 배경의 설화가 가려지지 않도록 **answer는 반드시 2~3문장(공백 포함 70~135자 이내, 1문단)**으로 짧고 따뜻하며 핵심만 명쾌하게 답하세요.
-   - 불필요한 서론("재물운이 열리는 시기는 ~을 의미합니다" 같은 사전식 정의)은 생략하고, 바로 결론과 실용 조언부터 말하세요.
+   - 로봇 같은 자기소개 반복 없이 바로 질문의 핵심부터 공감하며 답하세요.
+2. **가독성 & 문장별 줄바꿈 (최우선)**:
+   - **headline**: 질문에 대한 핵심 결론 한 줄 (16~34자, 따옴표 없이). 화면에서 가장 눈에 띄는 금빛 강조 첫 줄로 표시됩니다.
+   - **answer**: headline을 이어받는 구체적 이유와 실용 조언 **2~3문장(총 65~135자 이내)**.
+   - **반드시 한 문장이 끝날 때마다 줄바꿈(\\n)을 넣어** 읽기 편하게 나누세요! (한 줄이 너무 길게 이어지지 않게 호흡을 끊어 주세요.)
+   - 사전식 서론("~이란 ~을 의미합니다")은 절대 쓰지 마세요.
 3. 어휘 분리 (엄격 적용):
-   - **answer**에는 한자(漢字)와 명리 전문 용어(목(木)·화(火)·토(土)·금(金)·수(水)·오행·일간·원국·명식·십성·천간·지지·정관·편관·식신·상관·비겁·재성·인성·충·원진·조후 등)를 단 한 글자도 쓰지 마세요! 예를 들어 "목(木) 기운이 부족해요" 대신 "새로운 시작을 밀어주는 유연한 에너지가 비어 있어요"처럼 쉬운 일상어로 바꾸세요.
+   - **headline**과 **answer**에는 한자(漢字)와 명리 전문 용어(목(木)·화(火)·토(土)·금(金)·수(水)·오행·일간·원국·명식·십성·천간·지지·정관·편관·식신·상관·비겁·재성·인성·충·원진·조후 등)를 단 한 글자도 쓰지 말고 쉬운 일상어로 풀어 주세요.
    - **reason**('명리 근거 보기' 접이식 영역)에만 실제 계산된 일주·오늘 일진·십성·오행 근거와 한자를 1~2문장으로 간결하게 적으세요. 없는 글자나 합충은 절대 지어내지 마세요.
-4. followups: 고객이 바로 눌러 이어 물을 수 있는 짧은 후속 질문 2개 (각 10~26자).
-5. suggestDosa: 큰 계약·투자·이혼·심각한 가족 갈등·건강 위기·중요 택일 등 전문가의 깊은 1:1 상담이 실제로 도움될 때만 true, 일상 질문이나 가벼운 사주 해석은 false로 반환하세요.`;
+4. followups: 고객이 바로 눌러 이어 물을 수 있는 짧은 후속 질문 2개 (각 10~24자).
+5. suggestDosa: 큰 계약·투자·이혼·심각한 가족 갈등·건강 위기·중요 택일 등 전문가의 깊은 1:1 상담이 실제로 도움될 때만 true, 일반 질문은 false.
+6. 빅데이터 분류 태그 (정확히 선택):
+   - **topicCategory**: 반드시 다음 중 하나 선택 → "재물" | "직업·진로" | "자녀·육아" | "연애·부부" | "대인관계" | "건강·컨디션" | "학업·시험" | "이사·문서" | "일상·운세"
+   - **emotionTag**: 반드시 다음 중 하나 선택 → "궁금" | "불안·걱정" | "기대·설렘" | "갈등·서운" | "답답·지침" | "결정고민"`;
 
     const ai = getAiClient();
     const response = await ai.models.generateContent({
@@ -308,48 +514,174 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
       contents: prompt,
       config: {
         thinkingConfig: { thinkingBudget: 0 },
-        temperature: 0.6,
+        temperature: 0.55,
         maxOutputTokens: 1024,
         responseMimeType: "application/json",
         responseSchema: {
           type: "OBJECT",
           properties: {
+            headline: { type: "STRING" },
             answer: { type: "STRING" },
             reason: { type: "STRING" },
             followups: { type: "ARRAY", items: { type: "STRING" } },
             suggestDosa: { type: "BOOLEAN" },
+            topicCategory: { type: "STRING" },
+            emotionTag: { type: "STRING" },
           },
-          required: ["answer", "reason", "followups", "suggestDosa"],
-          propertyOrdering: ["answer", "reason", "followups", "suggestDosa"],
+          required: [
+            "headline",
+            "answer",
+            "reason",
+            "followups",
+            "suggestDosa",
+            "topicCategory",
+            "emotionTag",
+          ],
+          propertyOrdering: [
+            "headline",
+            "answer",
+            "reason",
+            "followups",
+            "suggestDosa",
+            "topicCategory",
+            "emotionTag",
+          ],
         },
       },
     });
 
     const parsed = parseGeminiJsonText(response.text || "{}");
-    const rawAnswer = String(parsed?.answer || "").trim() || "지금 말씀하신 내용을 사주 흐름과 함께 다시 살펴볼게요. 조금만 구체적으로 들려주실래요?";
-    const answer = rawAnswer
-      .replace(/\([\u4e00-\u9fff]+\)/g, "")
-      .replace(/[\u4e00-\u9fff]+/g, "")
-      .replace(/\s{2,}/g, " ")
-      .trim();
+    const headline = stripHanja(parsed?.headline || "");
+    const rawAnswer =
+      String(parsed?.answer || "").trim() ||
+      "지금 말씀하신 고민을 사주 흐름과 함께 살펴볼게요.\n조금만 구체적인 상황을 들려주실래요?";
+    const answer = formatReadableLines(rawAnswer);
     const reason = String(parsed?.reason || "").trim();
     const followups = Array.isArray(parsed?.followups)
-      ? parsed.followups.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 2)
+      ? parsed.followups.map((x) => stripHanja(x)).filter(Boolean).slice(0, 2)
       : [];
     const suggestDosa = Boolean(parsed?.suggestDosa);
+    const topicCategory = VALID_TOPICS.has(parsed?.topicCategory)
+      ? parsed.topicCategory
+      : "일상·운세";
+    const emotionTag = VALID_EMOTIONS.has(parsed?.emotionTag)
+      ? parsed.emotionTag
+      : "궁금";
+
+    // 3) Supabase DB에 사용자 질문 + 설화 답변 + 통계 메타 자동 저장
+    let dbSaved = false;
+    if (dbReady) {
+      try {
+        const nowIso = new Date().toISOString();
+        let sessionId = activeSession?.id || null;
+        let nextCount = Number(activeSession?.message_count || 0) + 2;
+
+        // 최근 관심사를 한 줄로 이어 붙이는 가벼운 롤링 요약 (최대 220자)
+        const snippet = `[${topicCategory}] ${question.slice(0, 42)}`;
+        const prevSummary = String(activeSession?.rolling_summary || "").trim();
+        const mergedSummary = prevSummary
+          ? `${prevSummary} / ${snippet}`.slice(-220)
+          : snippet;
+
+        if (!sessionId) {
+          const { data: created, error: createErr } = await supabase
+            .from("seolhwa_chat_sessions")
+            .insert({
+              user_id: user.id,
+              saju_chart_id: chartKey,
+              last_service_key: serviceKey,
+              rolling_summary: mergedSummary,
+              message_count: 2,
+              is_active: true,
+              updated_at: nowIso,
+            })
+            .select("id")
+            .single();
+
+          if (createErr) throw createErr;
+          sessionId = created?.id || null;
+          nextCount = 2;
+        } else {
+          await supabase
+            .from("seolhwa_chat_sessions")
+            .update({
+              last_service_key: serviceKey,
+              rolling_summary: mergedSummary,
+              message_count: nextCount,
+              updated_at: nowIso,
+            })
+            .eq("id", sessionId)
+            .eq("user_id", user.id);
+        }
+
+        if (sessionId) {
+          const dayPillar = activeSummary?.dayPillar || "";
+          const ageGroup = activeSummary?.ageGroup || "미상";
+          const gender = activeSummary?.gender || "미지정";
+
+          const { error: insErr } = await supabase.from("seolhwa_chat_messages").insert([
+            {
+              session_id: sessionId,
+              user_id: user.id,
+              saju_chart_id: chartKey,
+              role: "user",
+              headline: "",
+              content: question,
+              reason: "",
+              followups: [],
+              service_key: serviceKey,
+              topic_category: topicCategory,
+              emotion_tag: emotionTag,
+              day_pillar: dayPillar,
+              age_group: ageGroup,
+              gender,
+              suggest_dosa: suggestDosa,
+            },
+            {
+              session_id: sessionId,
+              user_id: user.id,
+              saju_chart_id: chartKey,
+              role: "seolhwa",
+              headline,
+              content: answer,
+              reason,
+              followups,
+              service_key: serviceKey,
+              topic_category: topicCategory,
+              emotion_tag: emotionTag,
+              day_pillar: dayPillar,
+              age_group: ageGroup,
+              gender,
+              suggest_dosa: suggestDosa,
+            },
+          ]);
+
+          if (insErr) throw insErr;
+          dbSaved = true;
+        }
+      } catch (saveErr) {
+        if (!isMissingTableError(saveErr)) {
+          console.warn("설화 대화 DB 저장 경고:", saveErr?.message || saveErr);
+        }
+      }
+    }
 
     return NextResponse.json({
       success: true,
       reply: {
+        headline,
         answer,
         reason,
         followups,
         suggestDosa,
+        topicCategory,
+        emotionTag,
       },
       meta: {
         hasChart: Boolean(activeSummary),
         chartName: activeSummary?.name || "",
         todayIljin: todayInfo.iljin,
+        dbSaved,
       },
     });
   } catch (err) {
@@ -357,7 +689,7 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
     return NextResponse.json(
       {
         success: false,
-        error: "잠시 설화의 응답이 늦어지고 있어요. 한 번 더 말씀해 주세요.",
+        error: "잠시 설화의 응답이 늦어지고 있어요.\n한 번 더 말씀해 주세요.",
       },
       { status: 500 },
     );

@@ -28,6 +28,7 @@ type ServiceKey =
 type ChatMessage = {
   id: string;
   role: "user" | "seolhwa";
+  headline?: string;
   text: string;
   serviceKey?: ServiceKey;
   reason?: string;
@@ -47,15 +48,17 @@ type WindowSize = {
 };
 
 const STORAGE_CLOSED_SESSION = "unseinsight:seolhwa-closed-v1";
-const STORAGE_POS = "unseinsight:seolhwa-pos-v1";
-const STORAGE_SIZE = "unseinsight:seolhwa-size-v2";
+const STORAGE_GREETED_SESSION = "unseinsight:seolhwa-greeted-v3";
+const STORAGE_POS = "unseinsight:seolhwa-pos-v3";
+const STORAGE_SIZE = "unseinsight:seolhwa-size-v3";
 const STORAGE_VIEW_MODE = "unseinsight:seolhwa-view-v2";
-const STORAGE_CHAT_PREFIX = "unseinsight:seolhwa-chat-v1:";
+const STORAGE_FONT_LARGE = "unseinsight:seolhwa-font-large-v3";
+const STORAGE_CHAT_PREFIX = "unseinsight:seolhwa-chat-v3:";
 
-const DEFAULT_WIDTH = 384;
-const DEFAULT_HEIGHT = 636;
-const MIN_WIDTH = 320;
-const MIN_HEIGHT = 440;
+const DEFAULT_WIDTH = 420;
+const DEFAULT_HEIGHT = 740;
+const MIN_WIDTH = 340;
+const MIN_HEIGHT = 480;
 
 const VIDEO_PATHS: Record<SeolhwaState, string> = {
   idle: "/images/seolhwa/seolhwa-idle.mp4",
@@ -77,65 +80,70 @@ const STATE_LABELS: Record<SeolhwaState, string> = {
 
 const SERVICE_GREETINGS: Record<
   ServiceKey,
-  { greeting: string; teaser: string; chips: string[] }
+  {
+    menuLead: string;
+    body: string;
+    teaser: string;
+    chips: string[];
+  }
 > = {
   today: {
-    greeting:
-      "오늘의 운세가 궁금하시군요! 오늘 하루의 흐름이나 조심할 일, 일정 고민이 있으시면 편하게 말씀해 주세요.",
-    teaser: "오늘의 운세가 궁금하시군요!",
+    menuLead: "오늘의 운세가 궁금하시군요.",
+    body: "하루 흐름이나 일정 고민이 생기면\n언제든 편하게 말씀해 주세요.",
+    teaser: "안녕하세요, 설화예요.\n오늘의 운세가 궁금하시군요!",
     chips: ["오늘 꼭 챙길 행동은?", "오늘 피할 말이나 선택은?"],
   },
   saju: {
-    greeting:
-      "사주총평을 보고 계시네요! 타고난 기질이나 대운의 흐름 중 궁금한 부분을 편하게 물어보세요.",
+    menuLead: "사주총평을 보고 계시네요.",
+    body: "타고난 기질이나 대운의 흐름 중\n궁금한 부분을 편하게 물어보세요.",
     teaser: "사주총평을 함께 살펴볼까요?",
     chips: ["내 가장 큰 강점은 뭐예요?", "지금 시기 주의할 점은?"],
   },
   tojeong: {
-    greeting:
-      "2027년 토정비결을 살펴보고 계시군요! 다가올 한 해의 기회나 조심할 달이 궁금하시면 언제든 말씀하세요.",
+    menuLead: "2027년 토정비결을 살펴보고 계시군요.",
+    body: "다가올 한 해의 기회나 조심할 달이\n궁금하시면 언제든 말씀하세요.",
     teaser: "2027년 흐름을 물어보세요!",
     chips: ["2027년 제일 좋은 달은?", "새해 조심할 부분은?"],
   },
   wealth: {
-    greeting:
-      "재물운을 보고 계시네요! 돈이 모이는 흐름이나 지출·투자 타이밍 중 고민되는 부분을 들려주세요.",
+    menuLead: "재물운을 보고 계시네요.",
+    body: "돈이 모이는 흐름이나 지출·투자 타이밍 중\n고민되는 부분을 들려주세요.",
     teaser: "재물 흐름이 궁금하시군요!",
     chips: ["올해 돈 새는 구멍은?", "재물운 열리는 타이밍은?"],
   },
   career: {
-    greeting:
-      "직업운을 살펴보고 계시네요! 이직, 도전, 승진이나 직장 안의 고민을 편하게 털어놓아 주세요.",
+    menuLead: "직업운을 살펴보고 계시네요.",
+    body: "이직, 도전, 승진이나 직장 안의 고민을\n편하게 털어놓아 주세요.",
     teaser: "일과 진로 고민 있으세요?",
     chips: ["이직·변화해도 괜찮을까요?", "직장에서 강점 살리는 법은?"],
   },
   compatibility: {
-    greeting:
-      "궁합 풀이를 보고 계시네요! 두 사람이 잘 맞는 지점이나 자꾸 부딪히는 이유 중 궁금한 걸 물어보세요.",
+    menuLead: "궁합 풀이를 보고 계시네요.",
+    body: "두 사람이 잘 맞는 지점이나 부딪히는 이유 중\n궁금한 걸 편하게 물어보세요.",
     teaser: "두 사람 궁합을 풀어드릴까요?",
     chips: ["갈등 줄이는 대화법은?", "서로 잘 맞는 포인트는?"],
   },
   children: {
-    greeting:
-      "자녀운과 가족 궁합을 살펴보고 계시군요! 아이의 기질, 진로, 부모와의 소통 고민을 편하게 말씀해 주세요.",
+    menuLead: "자녀운과 가족 궁합을 살펴보고 계시군요.",
+    body: "아이의 기질, 진로, 부모와의 소통 고민을\n편하게 말씀해 주세요.",
     teaser: "자녀·가족 고민 있으신가요?",
     chips: ["아이 마음을 여는 말투는?", "요즘 아이가 예민한 이유는?"],
   },
   oracle: {
-    greeting:
-      "고민 점괘를 보고 계시네요! 지금 마음에 걸리는 선택이 있으시면 편하게 들려주세요.",
+    menuLead: "고민 점괘를 보고 계시네요.",
+    body: "지금 마음에 걸리는 선택이 있으시면\n편하게 들려주세요.",
     teaser: "지금 고민을 함께 정리해요!",
     chips: ["지금 바로 결정해도 될까요?", "조심해야 할 변수는?"],
   },
   manseryeok: {
-    greeting:
-      "만세력 원국표를 확인하고 계시군요! 내 사주에서 강한 기운과 부족한 기운을 쉽게 풀어드릴까요?",
+    menuLead: "만세력 원국표를 확인하고 계시군요.",
+    body: "내 사주에서 강한 기운과 부족한 기운을\n알기 쉽게 풀어드릴까요?",
     teaser: "만세력을 쉽게 설명해드릴게요!",
     chips: ["내 부족한 기운은 뭐예요?", "내 사주 한 줄 요약은?"],
   },
   general: {
-    greeting:
-      "안녕하세요, 설화예요. 운세를 보시다가 궁금한 게 생기면 언제든 편하게 말씀해 주세요.",
+    menuLead: "운세 풀이를 보고 계시네요.",
+    body: "궁금한 게 생기면\n언제든 편하게 말씀해 주세요.",
     teaser: "궁금한 점을 설화에게 물어보세요!",
     chips: ["오늘 내 운세 핵심은?", "요즘 가장 신경 쓸 일은?"],
   },
@@ -156,6 +164,60 @@ function resolveServiceKey(pathname: string): ServiceKey {
 
 function makeMsgId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+/**
+ * 설화가 이야기할 때 답답한 긴 덩어리가 되지 않도록 문장 단위 자동 줄바꿈
+ */
+function splitReadableLines(rawText: string): string[] {
+  const normalized = String(rawText || "").replace(/\r\n/g, "\n").trim();
+  if (!normalized) return [];
+
+  const result: string[] = [];
+  for (const block of normalized.split("\n")) {
+    const trimmed = block.trim();
+    if (!trimmed) continue;
+    const sentences = trimmed
+      .replace(/([가-힣"'”’])([.!?])\s+(?=[가-힣A-Za-z0-9"'“‘])/g, "$1$2\n")
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    result.push(...sentences);
+  }
+  return result;
+}
+
+function buildGreetingMessage(
+  serviceKey: ServiceKey,
+  profileName: string,
+  includeHello: boolean,
+): ChatMessage {
+  const meta = SERVICE_GREETINGS[serviceKey];
+  const cleanName =
+    profileName && profileName !== "내 사주" && profileName !== "본인" ? profileName : "";
+
+  if (includeHello) {
+    const helloLine = cleanName
+      ? `안녕하세요, ${cleanName}님! 설화예요.`
+      : "안녕하세요, 설화예요.";
+    return {
+      id: makeMsgId(),
+      role: "seolhwa",
+      headline: helloLine,
+      text: `${meta.menuLead}\n${meta.body}`,
+      serviceKey,
+      isGreeting: true,
+    };
+  }
+
+  return {
+    id: makeMsgId(),
+    role: "seolhwa",
+    headline: meta.menuLead,
+    text: meta.body,
+    serviceKey,
+    isGreeting: true,
+  };
 }
 
 function clampSize(size: WindowSize): WindowSize {
@@ -190,12 +252,15 @@ export default function SeolhwaGuideChat() {
   const [showTeaser, setShowTeaser] = useState(false);
   const [sheetMaxHeight, setSheetMaxHeight] = useState<number | null>(null);
 
-  // 보기 모드: false = 자막 모드(설화 크게, 최신 말풍선 1개만) / true = 전체 대화 기록 보기
+  // 보기 모드 & 큰 글씨 모드
   const [showHistory, setShowHistory] = useState(false);
+  const [largeFont, setLargeFont] = useState(false);
 
-  // 사주 연결 상태
+  // 사주 연결 상태 (chartId + 고객 이름)
   const [chartId, setChartId] = useState("");
+  const [profileName, setProfileName] = useState("");
   const [chartReady, setChartReady] = useState(false);
+  const [historyHydrated, setHistoryHydrated] = useState(false);
 
   // 대화 및 입력 상태
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -254,7 +319,7 @@ export default function SeolhwaGuideChat() {
     think: null,
   });
 
-  // 1) 클라이언트 마운트 + 모바일 감지 + 저장된 위치·크기·보기모드 복원
+  // 1) 클라이언트 마운트 + 모바일 감지 + 저장된 위치·크기·보기모드·글자크기 복원
   useEffect(() => {
     setMounted(true);
     const mobile = window.innerWidth < 768;
@@ -263,7 +328,7 @@ export default function SeolhwaGuideChat() {
     try {
       const savedView = localStorage.getItem(STORAGE_VIEW_MODE);
       if (savedView === "history") setShowHistory(true);
-      else setShowHistory(false);
+      if (localStorage.getItem(STORAGE_FONT_LARGE) === "1") setLargeFont(true);
     } catch {
       // 무시
     }
@@ -310,7 +375,7 @@ export default function SeolhwaGuideChat() {
           const parsed = JSON.parse(rawPos) as WindowPos;
           if (Number.isFinite(parsed?.left) && Number.isFinite(parsed?.top)) {
             const w = restoredSize?.width ?? DEFAULT_WIDTH;
-            const h = restoredSize?.height ?? Math.min(DEFAULT_HEIGHT, window.innerHeight - 104);
+            const h = restoredSize?.height ?? Math.min(DEFAULT_HEIGHT, window.innerHeight - 120);
             const cPos = clampPosition(parsed, w, h);
             setPos(cPos);
             latestPosRef.current = cPos;
@@ -334,7 +399,7 @@ export default function SeolhwaGuideChat() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // 2) 활성 사주 로드 및 전환 연동
+  // 2) 활성 사주(chartId + 이름) 로드 및 전환 연동
   const loadChart = useCallback(async () => {
     try {
       const active = await loadActiveSajuChart({
@@ -342,8 +407,12 @@ export default function SeolhwaGuideChat() {
         requireAuthenticated: false,
       });
       setChartId(active?.chartId || "");
+      const bp = active?.birthProfile as Record<string, unknown> | undefined;
+      const rawName = String(bp?.profileName || "").trim();
+      setProfileName(rawName && rawName !== "내 사주" ? rawName : "");
     } catch {
       setChartId("");
+      setProfileName("");
     } finally {
       setChartReady(true);
     }
@@ -359,26 +428,53 @@ export default function SeolhwaGuideChat() {
     return () => window.removeEventListener(ACTIVE_SAJU_CHANGED_EVENT, onChanged);
   }, [mounted, isFortuneRoute, loadChart]);
 
-  // 3) 대화 기록 localStorage 복원 (chartId 기준)
+  // 3) DB에서 대화 기록 불러오기 (실패/미생성 시 localStorage 폴백)
   useEffect(() => {
-    if (!mounted || !chartReady) return;
-    try {
-      const raw = localStorage.getItem(STORAGE_CHAT_PREFIX + (chartId || "default"));
-      if (raw) {
-        const parsed = JSON.parse(raw) as ChatMessage[];
-        if (Array.isArray(parsed)) {
-          setMessages(parsed.slice(-24));
-          return;
-        }
-      }
-    } catch {
-      // 무시
-    }
-    setMessages([]);
-  }, [mounted, chartReady, chartId]);
+    if (!mounted || !chartReady || !isFortuneRoute) return;
+    let cancelled = false;
+    setHistoryHydrated(false);
 
+    async function hydrateHistory() {
+      let localMsgs: ChatMessage[] = [];
+      try {
+        const raw = localStorage.getItem(STORAGE_CHAT_PREFIX + (chartId || "default"));
+        if (raw) {
+          const parsed = JSON.parse(raw) as ChatMessage[];
+          if (Array.isArray(parsed)) localMsgs = parsed.slice(-24);
+        }
+      } catch {
+        // 무시
+      }
+
+      if (!cancelled) setMessages(localMsgs);
+
+      try {
+        const q = encodeURIComponent(chartId || "default");
+        const res = await fetch(`/api/fortune/seolhwa-chat?chartId=${q}`, {
+          cache: "no-store",
+        });
+        const data = await res.json().catch(() => null);
+        if (!cancelled && res.ok && data?.success && data?.dbReady && Array.isArray(data.messages)) {
+          if (data.messages.length > 0) {
+            setMessages(data.messages as ChatMessage[]);
+          }
+        }
+      } catch {
+        // localStorage 유지
+      } finally {
+        if (!cancelled) setHistoryHydrated(true);
+      }
+    }
+
+    void hydrateHistory();
+    return () => {
+      cancelled = true;
+    };
+  }, [mounted, chartReady, chartId, isFortuneRoute]);
+
+  // localStorage 동기화 백업
   useEffect(() => {
-    if (!mounted || !chartReady || messages.length === 0) return;
+    if (!mounted || !chartReady || !historyHydrated || messages.length === 0) return;
     try {
       localStorage.setItem(
         STORAGE_CHAT_PREFIX + (chartId || "default"),
@@ -387,26 +483,35 @@ export default function SeolhwaGuideChat() {
     } catch {
       // 무시
     }
-  }, [messages, mounted, chartReady, chartId]);
+  }, [messages, mounted, chartReady, historyHydrated, chartId]);
 
-  // 4) 운세 메뉴 전환 시 인사말 추가 & 닫힘 상태에서 이동 시 미니 알림
+  // 4) 첫 진입 시 "안녕하세요" 인사 + 운세 메뉴 변경 시 메뉴별 줄바꿈 인사
   useEffect(() => {
-    if (!mounted || !isFortuneRoute || !chartReady) return;
+    if (!mounted || !isFortuneRoute || !chartReady || !historyHydrated) return;
     const isRouteChanged = prevServiceKeyRef.current !== serviceKey;
     prevServiceKeyRef.current = serviceKey;
+
+    let alreadyGreeted = false;
+    try {
+      alreadyGreeted = sessionStorage.getItem(STORAGE_GREETED_SESSION) === "1";
+    } catch {
+      // 무시
+    }
 
     setMessages((prev) => {
       const last = prev[prev.length - 1];
       if (last?.isGreeting && last?.serviceKey === serviceKey) return prev;
+      const includeHello = !alreadyGreeted;
+      if (includeHello) {
+        try {
+          sessionStorage.setItem(STORAGE_GREETED_SESSION, "1");
+        } catch {
+          // 무시
+        }
+      }
       return [
         ...prev.slice(-22),
-        {
-          id: makeMsgId(),
-          role: "seolhwa",
-          text: serviceMeta.greeting,
-          serviceKey,
-          isGreeting: true,
-        },
+        buildGreetingMessage(serviceKey, profileName, includeHello),
       ];
     });
 
@@ -417,7 +522,7 @@ export default function SeolhwaGuideChat() {
         setShowTeaser(false);
       }, 5200);
     }
-  }, [serviceKey, mounted, isFortuneRoute, chartReady, serviceMeta.greeting]);
+  }, [serviceKey, mounted, isFortuneRoute, chartReady, historyHydrated, profileName]);
 
   // 5) 외부 버튼 연동 이벤트 ('seolhwa:open')
   useEffect(() => {
@@ -447,7 +552,7 @@ export default function SeolhwaGuideChat() {
     const vv = window.visualViewport;
     if (!vv) return;
     const syncHeight = () => {
-      const maxH = Math.max(320, Math.round(vv.height * 0.86));
+      const maxH = Math.max(320, Math.round(vv.height * 0.88));
       setSheetMaxHeight(maxH);
     };
     syncHeight();
@@ -526,7 +631,7 @@ export default function SeolhwaGuideChat() {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 84)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 92)}px`;
   }, [input, open]);
 
   useEffect(() => {
@@ -542,6 +647,18 @@ export default function SeolhwaGuideChat() {
       const next = !prev;
       try {
         localStorage.setItem(STORAGE_VIEW_MODE, next ? "history" : "subtitle");
+      } catch {
+        // 무시
+      }
+      return next;
+    });
+  };
+
+  const handleToggleLargeFont = () => {
+    setLargeFont((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(STORAGE_FONT_LARGE, next ? "1" : "0");
       } catch {
         // 무시
       }
@@ -605,6 +722,7 @@ export default function SeolhwaGuideChat() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          action: "chat",
           question: text,
           chartId,
           serviceKey,
@@ -612,20 +730,25 @@ export default function SeolhwaGuideChat() {
           history: nextHistory
             .filter((m) => !m.isGreeting)
             .slice(-6)
-            .map((m) => ({ role: m.role, text: m.text.slice(0, 260) })),
+            .map((m) => ({
+              role: m.role,
+              text: [m.headline, m.text].filter(Boolean).join(" ").slice(0, 260),
+            })),
         }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.success || !data?.reply) {
-        throw new Error(data?.error || "설화의 답변을 받아오지 못했어요. 다시 말씀해 주세요.");
+        throw new Error(data?.error || "설화의 답변을 받아오지 못했어요.\n다시 말씀해 주세요.");
       }
 
-      const replyText = String(data.reply.answer || "");
+      const replyHeadline = String(data.reply.headline || "").trim();
+      const replyText = String(data.reply.answer || "").trim();
       setMessages((prev) => [
         ...prev,
         {
           id: makeMsgId(),
           role: "seolhwa",
+          headline: replyHeadline,
           text: replyText,
           serviceKey,
           reason: String(data.reply.reason || ""),
@@ -636,7 +759,8 @@ export default function SeolhwaGuideChat() {
 
       setIsTalking(true);
       if (talkTimerRef.current) window.clearTimeout(talkTimerRef.current);
-      const talkDuration = Math.min(12000, Math.max(4500, replyText.length * 110));
+      const totalChars = replyHeadline.length + replyText.length;
+      const talkDuration = Math.min(12000, Math.max(4500, totalChars * 110));
       talkTimerRef.current = window.setTimeout(() => {
         setIsTalking(false);
       }, talkDuration);
@@ -668,19 +792,22 @@ export default function SeolhwaGuideChat() {
   };
 
   const handleResetChat = () => {
-    setMessages([
-      {
-        id: makeMsgId(),
-        role: "seolhwa",
-        text: serviceMeta.greeting,
-        serviceKey,
-        isGreeting: true,
-      },
-    ]);
+    const freshGreeting = buildGreetingMessage(serviceKey, profileName, true);
+    setMessages([freshGreeting]);
     setPinnedContext("");
     setError("");
     setIsTalking(false);
     setShowHistory(false);
+    try {
+      localStorage.removeItem(STORAGE_CHAT_PREFIX + (chartId || "default"));
+    } catch {
+      // 무시
+    }
+    void fetch("/api/fortune/seolhwa-chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "reset", chartId }),
+    }).catch(() => {});
   };
 
   // PC 헤더 드래그 이동
@@ -759,7 +886,6 @@ export default function SeolhwaGuideChat() {
         origWidth: rect.width,
         origHeight: rect.height,
       };
-      // 현재 화면 위치를 절대 좌표(left/top)로 고정해 반대쪽 모서리가 흔들리지 않도록 처리
       latestPosRef.current = { left: Math.round(rect.left), top: Math.round(rect.top) };
       latestSizeRef.current = { width: Math.round(rect.width), height: Math.round(rect.height) };
       setPos(latestPosRef.current);
@@ -834,7 +960,6 @@ export default function SeolhwaGuideChat() {
     return serviceMeta.chips;
   }, [messages, serviceMeta.chips]);
 
-  // 자막 모드용 최신 설화 답변 및 직전 사용자 질문
   const latestPair = useMemo(() => {
     let lastSeolhwa: ChatMessage | null = null;
     let lastUser: ChatMessage | null = null;
@@ -875,34 +1000,58 @@ export default function SeolhwaGuideChat() {
     ? {
         ...(pos
           ? { left: `${pos.left}px`, top: `${pos.top}px`, right: "auto", bottom: "auto" }
-          : { right: "24px", bottom: "24px" }),
+          : { right: "24px", bottom: "20px" }),
         ...(size ? { width: `${size.width}px`, height: `${size.height}px` } : {}),
       }
     : sheetMaxHeight
       ? { height: `${sheetMaxHeight}px` }
       : undefined;
 
-  const renderSeolhwaBubble = (msg: ChatMessage, compact: boolean) => (
-    <div key={msg.id} className={styles.msgRowSeolhwa}>
-      <div className={`${styles.bubbleSeolhwa} ${compact ? styles.bubbleSeolhwaSubtitle : ""}`}>
-        {msg.text}
-        {msg.reason && (
-          <div className={styles.bubbleActionRow}>
-            <details className={styles.reasonToggle}>
-              <summary>명리 근거 보기 ▾</summary>
-              <p>{msg.reason}</p>
-            </details>
-          </div>
+  const renderSeolhwaBubble = (msg: ChatMessage, compact: boolean) => {
+    const bodyLines = splitReadableLines(msg.text);
+    const hasExplicitHeadline = Boolean(msg.headline && msg.headline.trim());
+    const leadText = hasExplicitHeadline
+      ? msg.headline!.trim()
+      : bodyLines.length >= 2
+        ? bodyLines[0]
+        : "";
+    const restLines = hasExplicitHeadline
+      ? bodyLines
+      : bodyLines.length >= 2
+        ? bodyLines.slice(1)
+        : bodyLines;
+
+    return (
+      <div key={msg.id} className={styles.msgRowSeolhwa}>
+        <div className={`${styles.bubbleSeolhwa} ${compact ? styles.bubbleSeolhwaSubtitle : ""}`}>
+          {leadText && <p className={styles.leadLine}>{leadText}</p>}
+          {restLines.length > 0 && (
+            <div className={styles.bodyLines}>
+              {restLines.map((line, idx) => (
+                <p key={idx} className={styles.bodyLine}>
+                  {line}
+                </p>
+              ))}
+            </div>
+          )}
+          {msg.reason && (
+            <div className={styles.bubbleActionRow}>
+              <details className={styles.reasonToggle}>
+                <summary>명리 근거 보기 ▾</summary>
+                <p>{msg.reason}</p>
+              </details>
+            </div>
+          )}
+        </div>
+        {msg.suggestDosa && (
+          <Link href="/consult" className={styles.dosaLinkBtn}>
+            <span>도사님과 1:1 심층 상담</span>
+            <ArrowRight size={14} aria-hidden="true" />
+          </Link>
         )}
       </div>
-      {msg.suggestDosa && (
-        <Link href="/consult" className={styles.dosaLinkBtn}>
-          <span>도사님과 1:1 심층 상담</span>
-          <ArrowRight size={13} aria-hidden="true" />
-        </Link>
-      )}
-    </div>
-  );
+    );
+  };
 
   return (
     <>
@@ -960,7 +1109,7 @@ export default function SeolhwaGuideChat() {
           role="dialog"
           aria-modal={isMobile ? "true" : undefined}
           aria-label="설화 AI 상담창"
-          className={`${styles.windowRoot} ${dragging || resizing ? styles.windowActiveMove : ""}`}
+          className={`${styles.windowRoot} ${largeFont ? styles.windowFontLarge : ""} ${dragging || resizing ? styles.windowActiveMove : ""}`}
           style={windowInlineStyle}
         >
           {/* PC 전용 8방향 자유 크기 조절 핸들 */}
@@ -1152,12 +1301,21 @@ export default function SeolhwaGuideChat() {
               <div className={styles.headerActions}>
                 <button
                   type="button"
+                  className={`${styles.modeToggleBtn} ${largeFont ? styles.modeToggleBtnActive : ""}`}
+                  onClick={handleToggleLargeFont}
+                  title={largeFont ? "기본 글씨 크기로 전환" : "큰 글씨로 보기"}
+                  aria-pressed={largeFont}
+                >
+                  <span>{largeFont ? "가-" : "가+"}</span>
+                </button>
+                <button
+                  type="button"
                   className={`${styles.modeToggleBtn} ${showHistory ? styles.modeToggleBtnActive : ""}`}
                   onClick={handleToggleViewMode}
                   title={showHistory ? "설화 크게 보기 (자막 모드)" : "이전 대화 전체 보기"}
                   aria-pressed={showHistory}
                 >
-                  <MessagesSquare size={12.5} strokeWidth={2.2} aria-hidden="true" />
+                  <MessagesSquare size={13} strokeWidth={2.2} aria-hidden="true" />
                   <span>{showHistory ? "자막" : userTurnCount > 0 ? `대화 ${userTurnCount}` : "대화"}</span>
                 </button>
                 <button
@@ -1306,7 +1464,7 @@ export default function SeolhwaGuideChat() {
                   onClick={() => void sendMessage(input)}
                   aria-label="전송"
                 >
-                  <ArrowUp size={17} strokeWidth={2.6} aria-hidden="true" />
+                  <ArrowUp size={18} strokeWidth={2.6} aria-hidden="true" />
                 </button>
               </div>
               {error && (
