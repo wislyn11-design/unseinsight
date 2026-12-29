@@ -279,6 +279,7 @@ function buildCommonSystemContext(ctx) {
 - 기둥별 십성:
 ${c.pillarLines.map((l) => `  * ${l}`).join("\n")}
 - 일주 및 중심 기운: ${c.dayPillar} (${c.dayElement}, ${c.strengthTendency})
+- ★ 본인 일간 절대 고정: 위 일주(${c.dayPillar})의 첫 글자 천간만 본인 일간으로 표기하세요. 같은 오행의 다른 음양 천간(예: 임수↔계수, 갑목↔을목, 병화↔정화, 무토↔기토, 경금↔신금)으로 절대 혼동해 쓰지 마세요.
 - 오행 분포: ${JSON.stringify(c.elementCounts)} / 십성 분포: ${JSON.stringify(c.sipseongCounts)}
 - 계절·조후 상태: ${c.climate}
 - 부족 오행(0자): ${c.missingElements.length ? c.missingElements.join(", ") : "없음"}
@@ -298,7 +299,7 @@ ${ctx.parentChildHarmony ? `- 부모(${ctx.parentChildHarmony.parentName})·자�
 2. ${isParent ? "부모 사주 기준이므로, 남자는 관성(자녀별)·시주(자녀궁)·식상(양육/표현), 여자는 식상(자녀별)·시주(자녀궁)·관성(뒷받침)을 정확히 교차 해석하세요. 원국이 한습·무화이거나 특정 오행이 강할 경우(예: 수다토류 등), 그 기운을 녹이고 보완해 주는 대운·세운 시기를 득자·자녀 발복 시기로 짚어 주세요." : `현재 연령 단계가 '${ctx.lifeStage.label}(${ctx.lifeStage.badge})'입니다. 반드시 이 나이에 딱 맞는 현실 주제(${ctx.lifeStage.directionFocus})로 쓰세요! 성인·청년·장년 자녀에게 '초등학생·사춘기·입시' 이야기를 쓰거나, 반대로 어린아이에게 '직장·결혼·노후' 이야기를 쓰지 마세요.`}
 3. 어휘 분리 (매우 중요):
    - 본문 필드(coreSentence, archetypeTitle, traits, narrative, strengthBox, cautionBox, spectrums, parentSolutions, periods, yearlyHighlights, doList, avoidList, sampleDialogues, checklist 등)에는 한자(漢字)와 어려운 명리 전문 용어(일간·원국·명식·십성·천간·지지·지장간·정관·편관·식신·상관·비견·겁재·정인·편인·정재·편재·관성·식상·비겁·시주·대운·세운·조후·수다토류·무화 등)를 쓰지 말고, 부모가 단번에 고개를 끄덕일 수 있는 따뜻하고 생생한 일상어 해요체로 쓰세요.
-   - 반대로 myeongriReason.summary(화면의 '이렇게 풀이했어요')와 evidenceLabels(3~5개 태그)에는 위 정통 명리 근거와 한자(예: 관성(土·편관), 시주(壬子·자녀궁), 무화(無火), 수다토류(水多土流), 대운·세운 간지 등)를 전문가 수준으로 명쾌하고 깊이 있게 정리하세요!
+   - 반대로 myeongriReason.summary(화면의 '이렇게 풀이했어요')와 evidenceLabels(3~5개 태그)에는 위 서버 계산 결과에 실제로 존재하는 본인 일간·일주·자녀별(관성/식상)·시주(자녀궁)·오행 조후·대운·세운 간지와 한자만 전문가 수준으로 명쾌하고 깊이 있게 정리하세요! (없는 간지나 다른 일간을 지어내지 마세요.)
 4. 출산 수·성별·합격·질병·이혼 등을 단정 예언하거나 낙인찍지 말고, 가능성과 부모가 해줄 수 있는 현실적 방향을 제시하세요.`;
 }
 

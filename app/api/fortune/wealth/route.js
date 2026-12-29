@@ -3,6 +3,14 @@ import { join } from "node:path";
 import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@/app/lib/supabase/server";
 import { createNdjsonStreamResponse } from "@/app/lib/fortune/gemini-stream";
+import {
+  buildDayMasterLockBlock,
+  buildServerNatalSummary,
+  inspectReasonFields,
+  normalizeGan,
+  normalizeJi,
+  repairWrongDayMasterMentions,
+} from "@/app/lib/fortune/day-master-guard";
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
@@ -216,10 +224,16 @@ function summarizeChartForWealth(chart) {
     extraJson = "{}";
   }
 
+  const dayGan = normalizeGan(natal.day?.gan || natal.day?.stem);
+  const dayJi = normalizeJi(natal.day?.ji || natal.day?.branch);
   return {
     name: getCustomerName(profile),
     gender: profile.gender || raw.gender || "",
     birthDate: profile.birth_date || profile.solar_date || raw.birthDate || "",
+    dayGan,
+    dayJi,
+    dayMasterLock: buildDayMasterLockBlock(natal),
+    serverNatalSummary: buildServerNatalSummary(natal, TARGET_YEAR),
     pillars,
     pillarsLabel: `년주 ${pillars.year} · 월주 ${pillars.month} · 일주 ${pillars.day} · 시주 ${pillars.hour}`,
     extraJson,
@@ -433,7 +447,11 @@ ${COMMON_SAFETY_RULES}
   - title은 해당 연령대의 재물 테마 (8~16자), detail은 2~3문장의 구체적 전략.
 - myeongriReason: summary(명리 근거 3~4문장) + evidenceLabels(3~5개 짧은 태그).
 
-[고객 만세력 원국]
+${chartSummary.dayMasterLock ? `${chartSummary.dayMasterLock}
+
+` : ""}${chartSummary.serverNatalSummary ? `${chartSummary.serverNatalSummary}
+
+` : ""}[고객 만세력 원국]
 - 이름/호칭: ${chartSummary.name || "고객님"}
 - 성별: ${chartSummary.gender || "미상"}
 - 생년월일: ${chartSummary.birthDate || "미상"}
@@ -471,7 +489,11 @@ ${COMMON_SAFETY_RULES}
 - checklist: 이번 주 안에 바로 실행할 수 있는 현실 점검 체크리스트 3개 (title + detail).
 - myeongriReason: summary(명리 근거) + evidenceLabels(3~5개 태그).
 
-[고객 만세력 원국]
+${chartSummary.dayMasterLock ? `${chartSummary.dayMasterLock}
+
+` : ""}${chartSummary.serverNatalSummary ? `${chartSummary.serverNatalSummary}
+
+` : ""}[고객 만세력 원국]
 - 이름/호칭: ${chartSummary.name || "고객님"}
 - 성별: ${chartSummary.gender || "미상"}
 - 생년월일: ${chartSummary.birthDate || "미상"}
@@ -503,7 +525,11 @@ ${COMMON_SAFETY_RULES}
   - actionTip: 이 달에 바로 해보면 좋은 실천 한 가지 (1문장).
 - myeongriReason: summary(${TARGET_YEAR}년 정미년 세운 및 절기월 흐름 근거) + evidenceLabels(3~5개 태그).
 
-[고객 만세력 원국]
+${chartSummary.dayMasterLock ? `${chartSummary.dayMasterLock}
+
+` : ""}${chartSummary.serverNatalSummary ? `${chartSummary.serverNatalSummary}
+
+` : ""}[고객 만세력 원국]
 - 이름/호칭: ${chartSummary.name || "고객님"}
 - 성별: ${chartSummary.gender || "미상"}
 - 생년월일: ${chartSummary.birthDate || "미상"}
@@ -536,7 +562,11 @@ ${COMMON_SAFETY_RULES}
 5. 특정 종목·코인·부동산 매수/매도 지시나 확정 수익 보장은 절대 금지하며, 사주 기질과 시기 흐름에 기반한 판단 기준·리스크 점검·실천 조언을 2~3개의 읽기 편한 문단으로 정리하세요.
 6. followUps에는 이어서 물어보기 좋은 짧은 후속 질문 2개를 제안하세요.
 
-[사주 원국]
+${chartSummary.dayMasterLock ? `${chartSummary.dayMasterLock}
+
+` : ""}${chartSummary.serverNatalSummary ? `${chartSummary.serverNatalSummary}
+
+` : ""}[사주 원국]
 - 호칭: ${chartSummary.name || "고객님"}
 - 원국: ${chartSummary.pillarsLabel}
 - 추가 데이터: ${chartSummary.extraJson}
@@ -629,7 +659,20 @@ export async function POST(request) {
       (!chart.engine_version ||
         !existingCache.engine_version ||
         existingCache.engine_version === chart.engine_version) &&
-      isValidCachedWealthReport(mode, existingCache.structured_result)
+      isValidCachedWealthReport(mode, existingCache.structured_result) &&
+      inspectReasonFields(
+        [
+          { field: "myeongriReason.summary", text: existingCache.structured_result?.myeongriReason?.summary || "" },
+          ...(Array.isArray(existingCache.structured_result?.myeongriReason?.evidenceLabels)
+            ? existingCache.structured_result.myeongriReason.evidenceLabels.map((t, i) => ({
+                field: `myeongriReason.evidenceLabels[${i}]`,
+                text: String(t || ""),
+              }))
+            : []),
+        ],
+        chartSummary.dayGan,
+        chartSummary.dayJi,
+      ).length === 0
     ) {
       const totalMs = Math.round(performance.now() - startedAt);
       return Response.json(
@@ -653,6 +696,24 @@ export async function POST(request) {
     const ai = createGeminiClient();
 
     const wantsStream = Boolean(body?.stream);
+
+    const repairWealthReason = (report) => {
+      if (chartSummary.dayGan && report?.myeongriReason) {
+        if (typeof report.myeongriReason.summary === "string") {
+          report.myeongriReason.summary = repairWrongDayMasterMentions(
+            report.myeongriReason.summary,
+            chartSummary.dayGan,
+            chartSummary.dayJi,
+          );
+        }
+        if (Array.isArray(report.myeongriReason.evidenceLabels)) {
+          report.myeongriReason.evidenceLabels = report.myeongriReason.evidenceLabels.map((lbl) =>
+            repairWrongDayMasterMentions(String(lbl || ""), chartSummary.dayGan, chartSummary.dayJi),
+          );
+        }
+      }
+      return report;
+    };
 
     if (mode === "lifetime") {
       const contents = buildLifetimePrompt(chartSummary);
@@ -692,6 +753,7 @@ export async function POST(request) {
           meta,
           startedAt,
           dbMs,
+          transformReport: repairWealthReason,
           onComplete: persist,
           errorMessage: "평생 재물사주 풀이를 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
         });
@@ -700,7 +762,7 @@ export async function POST(request) {
       const aiStart = performance.now();
       const response = await ai.models.generateContent({ model: MODEL, contents, config });
       const aiMs = Math.round(performance.now() - aiStart);
-      const report = parseGeminiJson(response);
+      const report = repairWealthReason(parseGeminiJson(response));
       await persist(report);
 
       const totalMs = Math.round(performance.now() - startedAt);
@@ -742,6 +804,7 @@ export async function POST(request) {
           meta,
           startedAt,
           dbMs,
+          transformReport: repairWealthReason,
           errorMessage: "재물 막힘 진단을 생성하지 못했습니다. 잠시 후 다시 시도해 주세요.",
         });
       }
@@ -749,7 +812,7 @@ export async function POST(request) {
       const aiStart = performance.now();
       const response = await ai.models.generateContent({ model: MODEL, contents, config });
       const aiMs = Math.round(performance.now() - aiStart);
-      const report = parseGeminiJson(response);
+      const report = repairWealthReason(parseGeminiJson(response));
       const totalMs = Math.round(performance.now() - startedAt);
       return Response.json(
         { success: true, cached: false, ...meta, report },
@@ -781,7 +844,7 @@ export async function POST(request) {
         if (Array.isArray(report?.months)) {
           report.months.sort((a, b) => Number(a.month) - Number(b.month));
         }
-        return report;
+        return repairWealthReason(report);
       };
       const persist = async (report) => {
         await saveWealthCache({
@@ -872,7 +935,9 @@ export async function POST(request) {
         success: true,
         mode: "followup",
         answer: parsed.answer || "",
-        reason: parsed.reason || "",
+        reason: chartSummary.dayGan
+          ? repairWrongDayMasterMentions(parsed.reason || "", chartSummary.dayGan, chartSummary.dayJi)
+          : parsed.reason || "",
         followUps: Array.isArray(parsed.followUps) ? parsed.followUps.slice(0, 2) : [],
       },
       {

@@ -1,6 +1,10 @@
 import "server-only";
 
 import { getDayMasterIdentity } from "../saju/display-profile.js";
+import {
+  buildDayMasterLockBlock,
+  repairWrongDayMasterMentions,
+} from "./day-master-guard.js";
 import { buildSajuFeatureSnapshot } from "../saju/feature-snapshot.js";
 import { getJijanggan } from "../saju/jijanggan.js";
 import { getTransitSinsalNames } from "../saju/transit-sinsal-adapter.js";
@@ -880,7 +884,8 @@ ${ageRule}
 천을귀인·천덕귀인·월덕귀인 근거가 있을 때만 본문에 일상어 '귀인'을 쓸 수 있어요.
 
 [명리 근거 설명 (reason)]
-reason은 '당신의 사주로 토정비결을 이렇게 풀이했어요'에 표시됩니다. 본문과 같은 해요체로 2~4문장, 어떤 명리 근거(원국 심리 구조, 2027 정미(丁未) 세운과의 기둥별 충·합·병존, 오행 해갈/과열, 대운·월운 십성 등)를 보았는지와 본문 해석의 연결 고리를 설득력 있게 설명하세요. 명리 용어는 첫 등장에 한글과 한자를 함께 쓰세요(예: 정계충(丁癸沖), 해묘미(亥卯未) 삼합(三合)).
+${buildDayMasterLockBlock(displayIdentity?.stem || "")}
+reason은 '당신의 사주로 토정비결을 이렇게 풀이했어요'에 표시됩니다. 본문과 같은 해요체로 2~4문장, 어떤 명리 근거(본인 실제 일간, 원국 심리 구조, 2027 정미(丁未) 세운과의 기둥별 충·합·병존, 오행 해갈/과열, 대운·월운 십성 등)를 보았는지와 본문 해석의 연결 고리를 설득력 있게 설명하세요. 명리 용어는 반드시 서버 factCatalog에 실제 존재하는 간지·충·합만 첫 등장에 한글과 한자를 함께 쓰세요.
 
 [작성 지시]
 ${instruction}
@@ -1124,7 +1129,11 @@ export function validateTojeongReading(result, input, request) {
   const annual = input.factCatalog.filter(({ scope }) => scope === "year");
   const standard = [...shared, ...annual];
 
+  const trueDayStem = input?.displayIdentity?.stem || "";
   function check(entry, textKey, field, allowed, required = []) {
+    if (trueDayStem && entry && typeof entry.reason === "string" && entry.reason.trim()) {
+      entry.reason = repairWrongDayMasterMentions(entry.reason, trueDayStem);
+    }
     const raw = entry?.[textKey];
     const isHeadline = field === "yearlyOverview.coreSentence";
     let text = typeof raw === "string" ? normalizeReadingText(raw)

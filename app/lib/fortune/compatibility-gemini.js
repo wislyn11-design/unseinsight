@@ -292,7 +292,7 @@ export function buildCompatibilityPrompt(input) {
     ? `\n[사용자의 구체적 질문]
 질문: "${input.question}"
 questionAnswer: 위 질문이 묻는 실제 고민에만 정면으로 답하세요. 첫 문장에서 결론(가능성·핵심 조건)을 분명하게 말한 뒤, 3~5문장(240~540자) 안에 ① 이 두 사람만의 결정적 강점(COMPAT_COMPLEMENT의 functionalRemedies나 COMPAT_CROSS_EVENTS의 동주 일치 등)과 ② 가장 조심해야 할 현실 걸림돌(crossClashes나 심리 반전)과 ③ 바로 적용할 기준 하나를 구체적으로 짚어 주세요. 단순 덕담이나 아래 섹션 복붙을 금지합니다. 본문 규칙과 동일하게 명리 용어·한자 없이 자연스러운 해요체로 쓰세요.
-questionReason: 화면의 '이렇게 풀이했어요'에 표시돼요. 질문 답변의 핵심이 된 명리 근거(4기둥 교차 사건, 기능적 해소 작용, 정확한 십성 방향)를 해요체 2~3문장으로 명쾌하게 설명하세요. 명리 용어는 첫 등장에 한글과 한자를 함께 쓰세요(예: 식신(食神), 묘유충(卯酉沖)).\n`
+questionReason: 화면의 '이렇게 풀이했어요'에 표시돼요. 질문 답변의 핵심이 된 명리 근거(두 분의 실제 일간, 4기둥 교차 사건, 기능적 해소 작용, 정확한 십성 방향)를 해요체 2~3문장으로 명쾌하게 설명하세요. 명리 용어는 반드시 서버 입력에 실제 존재하는 간지·십성·충·합만 첫 등장에 한글과 한자를 함께 쓰세요.\n`
     : "";
 
   const outputShape = hasQuestion
@@ -311,10 +311,11 @@ ${relationNote(input)}
 ${questionGuide}
 [절대 원칙 — 정확성과 신뢰도]
 1. 서버 입력에 있는 근거만 사용하세요. 입력에 없는 합·충·원진·십성·신강/신약·용신을 새로 추정하지 마세요. 단, 서버가 psychologySignals·internalInteractions·COMPAT_CROSS_EVENTS·functionalRemedies에 담아 준 사실은 적극적으로 깊이 있게 해석하세요.
-2. 십성 방향 절대 고정:
+2. 두 분 일간 및 십성 방향 절대 고정:
+   - ${nameA}님 실제 일간: ${stemNature[input.analysis.chartFacts.a.day.gan]?.label || input.analysis.chartFacts.a.day.gan} / ${nameB}님 실제 일간: ${stemNature[input.analysis.chartFacts.b.day.gan]?.label || input.analysis.chartFacts.b.day.gan} (같은 오행 음양 쌍 포함 다른 천간으로 절대 오표기 금지)
    - '${nameA}님 입장에서 ${nameB}님은 ${aToB}${copula(aToB)}' (aViewsB.activeFlow 참고)
    - '${nameB}님 입장에서 ${nameA}님은 ${bToA}${copula(bToA)}' (bViewsA.activeFlow 참고)
-   이 주체와 대상을 단 한 문장에서도 뒤집지 마세요. 본문, reason, questionAnswer, questionReason이 모두 똑같은 방향을 말해야 합니다.
+   이 주체·대상과 각자의 일간을 단 한 문장에서도 뒤집거나 바꾸지 마세요. 본문, reason, questionAnswer, questionReason이 모두 똑같은 방향을 말해야 합니다.
 3. 입력 문장 복붙 금지: factCatalog에 적힌 설명 문구를 단어 그대로 복사해 붙이지 말고, 두 사람의 관계와 상황에 맞게 당신의 언어로 녹여 쓰세요.
 4. 미래 사건(이혼·이별·외도·임신·사고·매출액)을 단정·예언하지 마세요. 가정 상황은 '~할 때', '만약 ~한다면'으로 쓰세요.
 5. 궁합 점수는 화면에 따로 보이니 본문에서 점수를 말하지 마세요.
@@ -341,7 +342,7 @@ summary: 두 분 궁합의 핵심 2~3문장(160~320자). 두 사람의 '겉과 �
 sections: 아래 다섯 항목을 이 순서 그대로, id를 그대로 써서 작성하세요. 각 항목은 [전담 근거]를 중심에 두고 [금지] 내용을 넣지 마세요.
 ${sectionList}
 각 항목의 paragraphs는 3~4개, 각 문단은 2~4문장(130~320자)으로 쓰세요. 문단 안에 줄바꿈을 넣지 마세요.
-reason은 화면의 '이렇게 풀이했어요'에 표시돼요. 본문과 같은 해요체로 2~4문장(최대 600자), 어떤 명리 근거(원국 내부 충·합, 과다/결핍 십성, 4기둥 교차 충·합·동주, 십성 방향 등)를 보았는지와 본문 해석의 연결 고리를 전문적이고 설득력 있게 설명하세요. 명리 용어는 첫 등장에 한글과 한자를 함께 쓰세요(예: 을목(乙木), 사해충(巳亥沖), 식신제살(食神制殺)).
+reason은 화면의 '이렇게 풀이했어요'에 표시돼요. 본문과 같은 해요체로 2~4문장(최대 600자), 어떤 명리 근거(두 분의 실제 일간, 원국 내부 충·합, 과다/결핍 십성, 4기둥 교차 충·합·동주, 십성 방향 등)를 보았는지와 본문 해석의 연결 고리를 전문적이고 설득력 있게 설명하세요. 명리 용어는 반드시 서버 입력에 실제 존재하는 간지·십성·충·합만 첫 등장에 한글과 한자를 함께 쓰세요.
 evidenceFactIds에는 그 항목에서 실제로 근거로 삼은 factId만 중복 없이 1~6개 넣으세요.
 
 출력 전 내부 점검(출력 금지):
@@ -499,7 +500,33 @@ const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 function assertSipseongDirection(text, field, input) {
   const stem = input.analysis?.chartFacts?.stem;
   const [nameA, nameB] = input.names;
-  if (!stem || !nameA || !nameB || !text || stem.aToB === stem.bToA) return;
+  if (!text) return;
+  const ganA = input.analysis?.chartFacts?.a?.day?.gan;
+  const ganB = input.analysis?.chartFacts?.b?.day?.gan;
+  const stemAlt = "갑목|을목|병화|정화|무토|기토|경금|신금|임수|계수";
+  [
+    [nameA, ganA],
+    [nameB, ganB],
+  ].forEach(([personName, trueGan]) => {
+    if (!personName || !trueGan || !stemNature[trueGan]) return;
+    const expectedLabel = stemNature[trueGan].label;
+    const expectedKo = expectedLabel.slice(0, 2);
+    const p = new RegExp(
+      `${escapeRegExp(personName)}님(?:의|은|는)?\s*(?:일간(?:인|은|이)?\s*)?(${stemAlt})(?:\s*\([甲乙丙丁戊己庚辛壬癸][木火土金水]?\))?\s*일간|${escapeRegExp(personName)}님(?:의)?\s*일간(?:인|은|이)?\s*(${stemAlt})`,
+      "gu",
+    );
+    for (const m of text.matchAll(p)) {
+      const foundKo = m[1] || m[2];
+      if (foundKo && foundKo !== expectedKo) {
+        throw new CompatibilityValidationError(
+          field,
+          `${personName}님의 실제 일간은 ${expectedLabel}인데 '${foundKo}'로 잘못 표기했어요. 두 분의 실제 일간으로 바로잡아 주세요.`,
+          text,
+        );
+      }
+    }
+  });
+  if (!stem || !nameA || !nameB || stem.aToB === stem.bToA) return;
   const terms = sipseongNames.join("|");
   [[nameA, nameB, stem.aToB, stem.bToA], [nameB, nameA, stem.bToA, stem.aToB]].forEach(([subject, target, expected, opposite]) => {
     const pattern = new RegExp(

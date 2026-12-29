@@ -4,6 +4,10 @@ import path from "path";
 import { NextResponse } from "next/server";
 import { createClient } from "@/app/lib/supabase/server";
 import {
+  buildDayMasterLockBlock,
+  repairWrongDayMasterMentions,
+} from "@/app/lib/fortune/day-master-guard";
+import {
   FORTUNE_AI_LOCATION,
   FORTUNE_AI_MODEL,
   parseGeminiJsonText,
@@ -257,6 +261,8 @@ function summarizeSingleChart(row, todayInfo) {
     approxAge,
     ageGroup: computeAgeGroup(approxAge),
     relation: String(bp?.relationship || (bp?.is_primary ? "self" : "other")),
+    dayGan: saju.day.gan,
+    dayJi: saju.day.ji,
     pillarsLabel: pillarTexts.join(" · "),
     dayPillar: `${saju.day.gan}${saju.day.ji}(${GAN_HAN[saju.day.gan] || ""}${JI_HAN[saju.day.ji] || ""})`,
     elementCounts: Object.fromEntries(
@@ -518,7 +524,9 @@ export async function POST(request) {
 ${pinnedContext ? `- 고객이 짚어 준 문맥: "${pinnedContext}"` : ""}
 ${activeSession?.rolling_summary ? `- 이전 상담 기억 요약: ${activeSession.rolling_summary}` : ""}
 
-[고객의 저장 만세력 팩트 (서버 확정)]
+${activeSummary?.dayGan ? `${buildDayMasterLockBlock(activeSummary.dayGan, { dayJi: activeSummary.dayJi, iljinPillar: { gan: todayInfo.iljinGan, ji: todayInfo.iljinJi } })}
+
+` : ""}[고객의 저장 만세력 팩트 (서버 확정)]
 ${activeSummary ? JSON.stringify(activeSummary, null, 2) : "아직 만세력이 등록되지 않았습니다. 일반적인 안내와 함께 만세력 메뉴에서 사주를 등록하면 더 정확히 봐드릴 수 있다고 따뜻하게 덧붙이세요."}
 ${familyBriefs.length ? `\n[함께 등록된 가족·지인 사주 요약]\n${JSON.stringify(familyBriefs, null, 2)}` : ""}
 
@@ -628,7 +636,10 @@ ${clarifyDirective}
       String(parsed?.answer || "").trim() ||
       "지금 말씀하신 고민을 사주 흐름과 함께 살펴볼게요.\n조금만 구체적인 상황을 들려주실래요?";
     const answer = sanitizeExpertTerm(formatReadableLines(rawAnswer));
-    const reason = needsClarification ? "" : sanitizeExpertTerm(String(parsed?.reason || "").trim());
+    const rawReason = needsClarification ? "" : sanitizeExpertTerm(String(parsed?.reason || "").trim());
+    const reason = rawReason && activeSummary?.dayGan
+      ? repairWrongDayMasterMentions(rawReason, activeSummary.dayGan, activeSummary.dayJi)
+      : rawReason;
     const followups = needsClarification
       ? []
       : Array.isArray(parsed?.followups)

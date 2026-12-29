@@ -3,6 +3,14 @@ import { join } from "node:path";
 import { GoogleGenAI } from "@google/genai";
 import { createClient } from "@/app/lib/supabase/server";
 import { createNdjsonStreamResponse } from "@/app/lib/fortune/gemini-stream";
+import {
+  buildDayMasterLockBlock,
+  buildServerNatalSummary,
+  inspectReasonFields,
+  normalizeGan,
+  normalizeJi,
+  repairWrongDayMasterMentions,
+} from "@/app/lib/fortune/day-master-guard";
 
 export const runtime = "nodejs";
 export const maxDuration = 90;
@@ -126,10 +134,16 @@ function summarizeChartForCareer(chart) {
     extraJson = "{}";
   }
 
+  const dayGan = normalizeGan(natal.day?.gan || natal.day?.stem);
+  const dayJi = normalizeJi(natal.day?.ji || natal.day?.branch);
   return {
     name: getCustomerName(profile),
     gender: profile.gender || raw.gender || "",
     birthDate: profile.birth_date || profile.solar_date || raw.birthDate || "",
+    dayGan,
+    dayJi,
+    dayMasterLock: buildDayMasterLockBlock(natal),
+    serverNatalSummary: buildServerNatalSummary(natal, TARGET_YEAR),
     pillars,
     pillarsLabel: `년주 ${pillars.year} · 월주 ${pillars.month} · 일주 ${pillars.day} · 시주 ${pillars.hour}`,
     extraJson,
@@ -260,7 +274,11 @@ function buildAnalyzePrompt(chartSummary, topicTitle, answers, skipped) {
    keyword는 2~6글자(예: "이직 물꼬", "실력 축적", "조건 점검"), advice는 1~2문장으로 쓰세요.
 8. checklist는 고객이 이번 주 안에 바로 실행해 볼 수 있는 구체적인 행동 3개로 작성하세요.
 
-[고객 정보 & 만세력 원국]
+${chartSummary.dayMasterLock ? `${chartSummary.dayMasterLock}
+
+` : ""}${chartSummary.serverNatalSummary ? `${chartSummary.serverNatalSummary}
+
+` : ""}[고객 정보 & 만세력 원국]
 - 이름/호칭: ${chartSummary.name || "고객님"}
 - 성별: ${chartSummary.gender || "미상"}
 - 생년월일: ${chartSummary.birthDate || "미상"}
@@ -301,7 +319,11 @@ function buildFollowupPrompt(chartSummary, topicTitle, answers, reportSummary, h
 3. answer 본문에는 전문 명리 용어를 쓰지 말고, 명리 근거(일간·십성·오행·2027년 정미년 흐름 등)는 reason 필드에만 적으세요.
 4. followUps에는 고객이 이어서 물어보기 좋은 짧은 후속 질문 2개를 제안하세요.
 
-[사주 원국]
+${chartSummary.dayMasterLock ? `${chartSummary.dayMasterLock}
+
+` : ""}${chartSummary.serverNatalSummary ? `${chartSummary.serverNatalSummary}
+
+` : ""}[사주 원국]
 - 호칭: ${chartSummary.name || "고객님"}
 - 원국: ${chartSummary.pillarsLabel}
 - 추가 데이터: ${chartSummary.extraJson}
@@ -400,7 +422,20 @@ export async function POST(request) {
         (!chart.engine_version ||
           !existingCache.engine_version ||
           existingCache.engine_version === chart.engine_version) &&
-        isValidCachedCareerReport(existingCache.structured_result)
+        isValidCachedCareerReport(existingCache.structured_result) &&
+        inspectReasonFields(
+          [
+            { field: "myeongriReason.summary", text: existingCache.structured_result?.myeongriReason?.summary || "" },
+            ...(Array.isArray(existingCache.structured_result?.myeongriReason?.evidenceLabels)
+              ? existingCache.structured_result.myeongriReason.evidenceLabels.map((t, i) => ({
+                  field: `myeongriReason.evidenceLabels[${i}]`,
+                  text: String(t || ""),
+                }))
+              : []),
+          ],
+          chartSummary.dayGan,
+          chartSummary.dayJi,
+        ).length === 0
       ) {
         const totalMs = Math.round(performance.now() - startedAt);
         return Response.json(
@@ -440,6 +475,20 @@ export async function POST(request) {
       const transformReport = (report) => {
         if (Array.isArray(report?.months)) {
           report.months.sort((a, b) => Number(a.month) - Number(b.month));
+        }
+        if (chartSummary.dayGan && report?.myeongriReason) {
+          if (typeof report.myeongriReason.summary === "string") {
+            report.myeongriReason.summary = repairWrongDayMasterMentions(
+              report.myeongriReason.summary,
+              chartSummary.dayGan,
+              chartSummary.dayJi,
+            );
+          }
+          if (Array.isArray(report.myeongriReason.evidenceLabels)) {
+            report.myeongriReason.evidenceLabels = report.myeongriReason.evidenceLabels.map((lbl) =>
+              repairWrongDayMasterMentions(String(lbl || ""), chartSummary.dayGan, chartSummary.dayJi),
+            );
+          }
         }
         return report;
       };
@@ -568,7 +617,9 @@ export async function POST(request) {
         success: true,
         mode: "followup",
         answer: parsed.answer || "",
-        reason: parsed.reason || "",
+        reason: chartSummary.dayGan
+          ? repairWrongDayMasterMentions(parsed.reason || "", chartSummary.dayGan, chartSummary.dayJi)
+          : parsed.reason || "",
         followUps: Array.isArray(parsed.followUps) ? parsed.followUps.slice(0, 2) : [],
       },
       {

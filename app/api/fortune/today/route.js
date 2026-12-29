@@ -13,6 +13,11 @@ import { DAILY_PROMPT_VERSION } from "../../../lib/fortune/daily-content-version
 import { getSipseong } from "../../../lib/saju/sipseong.js";
 import { get12un } from "../../../lib/saju/un12.js";
 import { getTransitSinsal } from "../../../lib/saju/sinsal.js";
+import {
+  buildDayMasterLockBlock,
+  inspectReasonFields,
+  repairWrongDayMasterMentions,
+} from "../../../lib/fortune/day-master-guard.js";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -369,6 +374,8 @@ function validateExtrasShape(fortune) {
 function buildStreamingPrompt(saju, target) {
   return `당신은 제공된 정통 명리학 데이터를 바탕으로 오늘 하루를 10초 안에 감 잡을 수 있게 짚어주는 현실적인 라이프 내비게이터입니다. 매일 들어와도 "어제와 다르다, 오늘 내 하루를 딱 짚어줬다"는 느낌이 들도록, 아래 입력된 오늘 일진의 십성·지지 본기·원국과의 합충형파해·12운성·신살 차이를 생생하게 반영해 NDJSON 7줄로 응답하세요.
 
+${buildDayMasterLockBlock(saju, { iljinPillar: target.pillars.day })}
+
 [DB에 저장된 사용자 만세력 원국]
 ${JSON.stringify(saju, null, 2)}
 
@@ -400,10 +407,9 @@ ${JSON.stringify(target, null, 2)}
 2. 명리학 전문용어와 한자는 오직 아래 두 곳에만 작성하세요:
    - 각 분야 detail.reason (분야별 '이렇게 풀이했어요')
    - dailyInsight.basis ('오늘 좋은 일' 카드 아래 '이렇게 풀이했어요')
-3. dailyInsight.reason vs dailyInsight.basis 구분 예시:
-   - 나쁜 예(dailyInsight.reason에 절대 금지): "일간 경금에게 오늘 일진의 천간 임수 식신은 재능 발휘를, 지지 신금 비견은 주체적인 활동과 협력을 의미하며, 일주와 년주 지지가 사신합을 이루어 시너지를 냅니다."
-   - 좋은 예(dailyInsight.reason): "내 생각과 아이디어가 자연스럽게 빛나는 날이에요. 혼자 끙끙대기보다 주변 사람들과 의견을 나눌 때 일이 훨씬 빠르고 수월하게 풀립니다."
-   - 좋은 예(dailyInsight.basis): "일간 경금에게 오늘 일진의 천간 임수 식신은 재능 발휘를, 지지 신금 비견은 주체적인 활동과 협력을 뜻하며, 원국 지지의 사신합이 더해져 협업 효율이 살아나는 흐름입니다."
+3. dailyInsight.reason vs dailyInsight.basis 구분 가이드:
+   - dailyInsight.reason(쉬운 본문): 명리 용어 없이 "내 생각과 아이디어가 자연스럽게 빛나는 날이에요. 혼자 끙끙대기보다 주변과 의견을 나눌 때 일이 훨씬 수월하게 풀립니다."처럼 일상어로만 작성하세요.
+   - dailyInsight.basis('이렇게 풀이했어요' 명리 근거): 반드시 위 [본인 일간·일주 절대 고정]에 명시된 실제 본인 일간과 오늘 일진의 실제 천간·지지·십성·합충만 사용해 1~2문장으로 작성하세요. 본인 일간을 다른 천간(예: 음양 쌍 혼동)으로 바꾸거나 입력에 없는 합·충을 지어내면 안 됩니다.
 
 [필드별 작성 가이드 (화면 UX 연동)]
 1. dailyInsight.keyword (상단 하루 성격 판정 배지 · 14자 이내): 직관적인 한 마디 (예: "오늘은 말조심해야 하는 날", "먼저 움직이면 풀리는 날", "무난하게 루틴 챙길 날", "지갑 닫고 점검할 날").
@@ -507,6 +513,38 @@ function applyGeminiEvent(fortune, event) {
 const PLAIN_FIELD_JARGON_REGEX =
   /(일간|일진|천간|지지|오행|십성|십신|비견|겁재|식신|상관|편재|정재|편관|정관|편인|정인|년주|월주|일주(?!일)|시주|원국|용신|희신|기신|신살|12운성|십이운성|육합|반합|삼합|방합|자형|천간합|천간충|갑목|을목|병화|정화|무토|기토|경금|신금|임수|계수|갑기합|을경합|병신합|정임합|무계합|갑경충|을신충|병임충|정계충|자축합|인해합|묘술합|진유합|사신합|오미합|자오충|축미충|인신충|묘유충|진술충|사해충|인사형|사신형|인신형|축술형|술미형|축미형|자묘형|자유파|묘오파|인해파|사신파|진축파|술미파|자미해|축오해|인사해|묘진해|신해해|유술해|[甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥])/;
 
+function collectTodayDayMasterMismatches(fortune, saju) {
+  const entries = [
+    { field: "dailyInsight.basis", text: fortune?.dailyInsight?.basis || "" },
+    ...SECTION_KEYS.map((key) => ({
+      field: `${key}.detail.reason`,
+      text: fortune?.[key]?.detail?.reason || "",
+    })),
+  ];
+  return inspectReasonFields(entries, saju?.day?.gan, saju?.day?.ji);
+}
+
+function repairTodayFortuneDayMaster(fortune, saju) {
+  if (!fortune || !saju?.day?.gan) return fortune;
+  if (typeof fortune.dailyInsight?.basis === "string") {
+    fortune.dailyInsight.basis = repairWrongDayMasterMentions(
+      fortune.dailyInsight.basis,
+      saju.day.gan,
+      saju.day.ji,
+    );
+  }
+  for (const key of SECTION_KEYS) {
+    if (typeof fortune?.[key]?.detail?.reason === "string") {
+      fortune[key].detail.reason = repairWrongDayMasterMentions(
+        fortune[key].detail.reason,
+        saju.day.gan,
+        saju.day.ji,
+      );
+    }
+  }
+  return fortune;
+}
+
 function findJargonInDailyPlainFields(dailyInsight) {
   if (!isPlainObject(dailyInsight)) return null;
   const fields = [
@@ -605,7 +643,15 @@ async function generateGeminiFortune(ai, saju, target, send, signal) {
       fortune.date = target.date;
       fortune.dayPillar = `${target.pillars.day.gan}${target.pillars.day.ji}`;
       validateFortuneShape(fortune);
+      const dayMasterMismatches = collectTodayDayMasterMismatches(fortune, saju);
       if (attempt === 0) {
+        if (dayMasterMismatches.length > 0) {
+          const detail = dayMasterMismatches
+            .slice(0, 3)
+            .map((m) => `${m.field}에서 '${m.found}'로 잘못 표기(실제 본인 일간/일주: ${m.expected})`)
+            .join(", ");
+          throw new Error(`명리 근거('이렇게 풀이했어요')에 본인 일간/일주 오표기가 감지되었습니다: ${detail}. 반드시 저장된 원국의 실제 본인 일간(${saju.day.gan})·일주(${saju.day.gan}${saju.day.ji})로 정확히 바로잡아 다시 작성하세요.`);
+        }
         const jargonHit = findJargonInDailyPlainFields(fortune.dailyInsight);
         if (jargonHit) {
           throw new Error(`dailyInsight 쉬운 본문에 명리학 전문용어(${jargonHit})가 포함되었습니다. 전문용어는 dailyInsight.basis에만 옮겨 쓰고, reason·scene·caution·headline·prescription·doActions·dontActions·keyword는 쉬운 일상어로만 다시 작성하세요.`);
@@ -613,6 +659,9 @@ async function generateGeminiFortune(ai, saju, target, send, signal) {
         if (!isNonEmptyString(fortune.dailyInsight?.basis)) {
           throw new Error("dailyInsight.basis(오늘 좋은 일의 명리 근거)가 누락되었습니다. dailyInsight.basis에 근거를 1~2문장으로 채워 주세요.");
         }
+      } else if (dayMasterMismatches.length > 0) {
+        console.warn("오늘의 운세 일간 오표기 자동 보정 적용:", dayMasterMismatches);
+        repairTodayFortuneDayMaster(fortune, saju);
       }
       return fortune;
     } catch (error) {
@@ -811,6 +860,14 @@ export async function POST(request) {
     if (cacheMatches) {
       try {
         validateFortuneShape(cachedFortune);
+        if (!isNonEmptyString(cachedFortune?.dailyInsight?.basis)) {
+          throw new Error("캐시된 오늘의 운세에 명리 근거(basis)가 누락되어 재생성합니다.");
+        }
+        const cachedMismatches = collectTodayDayMasterMismatches(cachedFortune, saju);
+        if (cachedMismatches.length > 0) {
+          console.warn("캐시된 오늘의 운세 일간 불일치 감지 -> 재생성:", cachedMismatches);
+          throw new Error("캐시된 오늘의 운세 일간 불일치로 재생성합니다.");
+        }
         return createNdjsonResponse(async (send) => {
           send({ type: "status", stage: "cache", message: LOADING_MESSAGE });
           send({

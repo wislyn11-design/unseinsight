@@ -1,4 +1,9 @@
 import { getDayMasterIdentity } from "@/app/lib/saju/display-profile";
+import {
+  buildDayMasterLockBlock,
+  inspectReasonFields,
+  repairWrongDayMasterMentions,
+} from "@/app/lib/fortune/day-master-guard";
 import { GoogleGenAI } from "@google/genai";
 import fs from "fs";
 import path from "path";
@@ -662,7 +667,19 @@ function validateOverviewResult(result, featureSnapshot, section) {
       normalizeKeywords(result.summary.keywords).forEach((text, i) => validatePlainReadingText(text, `summary.keywords[${i}]`));
     }
   }
-  if (section.summaryOnly) return;
+  const trueDayStem = featureSnapshot?.displayIdentity?.stem || "";
+  if (section.summaryOnly) {
+    if (trueDayStem && typeof result?.peakFortune?.basis === "string") {
+      const peakMismatch = inspectReasonFields(
+        [{ field: "peakFortune.basis", text: result.peakFortune.basis }],
+        trueDayStem,
+      );
+      if (peakMismatch.length > 0) {
+        throw new Error(`대박운 명리 근거(peakFortune.basis)에 본인 일간 오표기(${peakMismatch[0].found})가 있습니다. 본인 일간은 반드시 ${peakMismatch[0].expected}로 작성하세요.`);
+      }
+    }
+    return;
+  }
 
   const stories = getResultStories(result, section);
   if (!Array.isArray(stories) || stories.length !== section.items.length) {
@@ -690,6 +707,29 @@ function validateOverviewResult(result, featureSnapshot, section) {
   if (section.key === "children") {
     [result.summary.sentence, ...normalizeKeywords(result.summary.keywords)].forEach((text, i) =>
       validatePlainReadingText(text, `대표 문장·키워드 ${i + 1}`, "자녀풀이"));
+  }
+  if (trueDayStem && Array.isArray(stories)) {
+    const reasonEntries = [];
+    for (const item of stories) {
+      if (typeof item?.basis === "string" && item.basis.trim()) {
+        reasonEntries.push({ field: `stories[${item.id}].basis`, text: item.basis });
+      }
+      if (section.key === "wealth" && Array.isArray(item?.evidenceReasons)) {
+        item.evidenceReasons.forEach((r, idx) => {
+          if (typeof r?.body === "string") {
+            reasonEntries.push({ field: `stories[${item.id}].evidenceReasons[${idx}].body`, text: r.body });
+          }
+        });
+      }
+      if (section.key === "children" && Array.isArray(item?.paragraphs) && item.paragraphs[3]?.body) {
+        reasonEntries.push({ field: `stories[${item.id}].paragraphs[3].body`, text: item.paragraphs[3].body });
+      }
+    }
+    const basisMismatches = inspectReasonFields(reasonEntries, trueDayStem);
+    if (basisMismatches.length > 0) {
+      const m = basisMismatches[0];
+      throw new Error(`명리 근거(${m.field})에 본인 일간 오표기('${m.found}')가 감지되었습니다. 본인 일간은 반드시 ${m.expected}로 표기하세요.`);
+    }
   }
 }
 
@@ -756,6 +796,7 @@ ${JSON.stringify(featureSnapshot.factCatalog, null, 2)}
 
 [저장된 일간 표시 정보 — 선택하거나 변경하지 마세요]
 ${JSON.stringify(featureSnapshot.displayIdentity)}
+${buildDayMasterLockBlock(featureSnapshot.displayIdentity?.stem || "")}
 
 [분석 기준 연도]
 ${currentYear}년
@@ -786,7 +827,7 @@ ${JSON.stringify(featureSnapshot.savedSummaryNarrative, null, 2)}` : ""}` : ""}
 3. 세운·월운·일진이나 오늘의 운세는 분석하지 마세요.
 4. 막연한 칭찬이나 누구에게나 맞는 표현을 피하고, 제공된 원국과 대운의 명리적 특징을 반영하세요.
 5. 유료 사주총평에 어울리도록 충분히 깊고 풍부하게 설명하되 같은 말을 반복하지 마세요.
-${section.key === "wealth" ? "6. 본문에는 생활에서 이해할 수 있는 성향과 구체적 행동을 연결하고, 명리적 근거는 evidenceReasons.body에 분리하세요." : section.key === "children" ? "6. 앞 3개 문단은 쉬운 생활 설명과 행동이며, 전문 근거는 마지막 '이렇게 풀이했어요' 문단에만 작성하세요." : "6. [정확도·문체·어휘 분리 - 가장 중요] 속으로는 DB 원국(4기둥·오행·십성·지장간·12운성·납음·합충형파해·신살·공망·월령)과 전체 대운의 상호작용을 정밀하게 분석해, 이 사람에게만 딱 맞는 소름 돋는 정확도를 유지하세요. 단, 고객이 읽는 본문(summary.sentence, keywords, eyebrow, headline, 모든 paragraphs의 title·body, tip)에는 한자(漢字)와 어려운 명리 전문 용어(일간·원국·십성·천간·지장간·정재·편재·식신·상관·정관·편관·비견·겁재·정인·편인·대운·합충·신살·간지명 등)를 쓰지 말고, 누구나 고개를 끄덕일 수 있는 생생한 일상어와 구체적인 심리·생활 장면으로 풀어 쓰세요. 글이 단조롭거나 교과서처럼 밋밋해지지 않도록, 매 문단을 같은 어투('~한 성향입니다')로 반복하지 말고 겉과 속의 온도 차, 강점이 과해질 때 나타나는 그림자, 일·관계·선택의 생생한 순간을 다채로운 호흡으로 입체감 있게 묘사하세요. 모든 한자 표기(예: 庚金, 丙火, 巳申合 등)와 정통 명리 근거는 각 항목의 basis('이렇게 풀이했어요') 필드에 2~4문장으로 정확히 모아서 설명하세요."}
+${section.key === "wealth" ? "6. 본문에는 생활에서 이해할 수 있는 성향과 구체적 행동을 연결하고, 명리적 근거는 evidenceReasons.body에 분리하세요." : section.key === "children" ? "6. 앞 3개 문단은 쉬운 생활 설명과 행동이며, 전문 근거는 마지막 '이렇게 풀이했어요' 문단에만 작성하세요." : "6. [정확도·문체·어휘 분리 - 가장 중요] 속으로는 DB 원국(4기둥·오행·십성·지장간·12운성·납음·합충형파해·신살·공망·월령)과 전체 대운의 상호작용을 정밀하게 분석해, 이 사람에게만 딱 맞는 소름 돋는 정확도를 유지하세요. 단, 고객이 읽는 본문(summary.sentence, keywords, eyebrow, headline, 모든 paragraphs의 title·body, tip)에는 한자(漢字)와 어려운 명리 전문 용어(일간·원국·십성·천간·지장간·정재·편재·식신·상관·정관·편관·비견·겁재·정인·편인·대운·합충·신살·간지명 등)를 쓰지 말고, 누구나 고개를 끄덕일 수 있는 생생한 일상어와 구체적인 심리·생활 장면으로 풀어 쓰세요. 글이 단조롭거나 교과서처럼 밋밋해지지 않도록, 매 문단을 같은 어투('~한 성향입니다')로 반복하지 말고 겉과 속의 온도 차, 강점이 과해질 때 나타나는 그림자, 일·관계·선택의 생생한 순간을 다채로운 호흡으로 입체감 있게 묘사하세요. 모든 한자 표기와 정통 명리 근거는 반드시 위 서버 원국·대운에 실제로 존재하는 본인 일간·간지·합충만 사용해 각 항목의 basis('이렇게 풀이했어요') 필드에 2~4문장으로 정확히 모아서 설명하세요."}
 7. 신강·신약, 격국, 용신·희신·기신은 서버가 확정하지 않았으므로 사실처럼 단정하거나 새로 계산하지 마세요.
 8. 오행의 개수만 보고 특정 오행이 무조건 좋거나 나쁘다고 단정하지 말고 월지·일간·원국 관계를 함께 살펴보세요.
 9. 직업·재물·연애·인생 시기를 운명처럼 확정하거나 성공·부·결혼을 보장하지 마세요.
@@ -862,6 +903,7 @@ ${JSON.stringify(featureSnapshot.factCatalog, null, 2)}
 
 [저장된 일간 표시 정보 — 변경 금지]
 ${JSON.stringify(featureSnapshot.displayIdentity)}
+${buildDayMasterLockBlock(featureSnapshot.displayIdentity?.stem || "")}
 
 [작성 원칙 — 정확도 최우선]
 1. summary.element는 저장된 일간 표시 정보의 element(${featureSnapshot.displayIdentity.element})를 그대로 사용하세요.
@@ -881,7 +923,7 @@ ${JSON.stringify(featureSnapshot.displayIdentity)}
    - 문장 끝을 모두 "~하는 시기입니다"로 똑같이 반복하지 말고, 명사형("…열리던 유년기", "…자리 잡은 1차 상승기", "…크게 드러나는 인생 전성기", "…크게 열리는 대형 전환기", "…안정되는 말년 결실기")으로 리듬감 있고 또렷하게 작성하세요.
 5. 어휘 분리 (절대 엄수):
    - summary.sentence, keywords, peakFortune의 title/reason(bestTitle, bestReason, upcomingTitle, upcomingReason, thirdTitle, thirdReason), daeunHighlights의 tag/summary에는 한자(漢字)와 명리 전문 용어·간지명을 절대 쓰지 마세요.
-   - 모든 한자 표기(예: 庚辰, 戊午, 己未, 庚申, 巳申合 등)와 정통 명리 근거(계절·조후, 십성, 4고 개고, 합·충, 12운성)는 peakFortune.basis에 3~4문장으로 깊이 있고 정확하게 모아서 설명하세요.
+   - 모든 한자 표기와 정통 명리 근거(본인 실제 일간, 계절·조후, 십성, 4고 개고, 합·충, 12운성)는 반드시 위 서버 원국·대운 데이터에 실제 존재하는 간지만 사용해 peakFortune.basis에 3~4문장으로 깊이 있고 정확하게 모아서 설명하세요.
 6. 복권 당첨·확정 수익은 단정하지 말고 기회의 성격과 활용할 방향, 함께 챙길 주의점을 균형 있게 짚어주세요.
 
 마크다운이나 부가 설명 없이 아래 구조의 JSON 객체 하나만 출력하세요.
@@ -1313,6 +1355,18 @@ async function generateOverview(ai, featureSnapshot, section, signal) {
       }
       if (SAJU_OVERVIEW_SECTION_KEYS.has(section.key)) {
         const candidate = JSON.parse(extractFirstJsonObject(previousText));
+        if (attempt > 0 && featureSnapshot?.displayIdentity?.stem) {
+          const st = featureSnapshot.displayIdentity.stem;
+          if (typeof candidate?.peakFortune?.basis === "string") {
+            candidate.peakFortune.basis = repairWrongDayMasterMentions(candidate.peakFortune.basis, st);
+          }
+          const candStories = getResultStories(candidate, section) || [];
+          candStories.forEach((it) => {
+            if (typeof it?.basis === "string") {
+              it.basis = repairWrongDayMasterMentions(it.basis, st);
+            }
+          });
+        }
         validateOverviewResult(candidate, featureSnapshot, section);
         const summaryPeriodEnding = /(시기입니다|때입니다|구간입니다|흐름입니다)\.?$/;
         if (section.summaryOnly && attempt === 0 && summaryPeriodEnding.test(String(candidate?.summary?.sentence || "").trim())) {
