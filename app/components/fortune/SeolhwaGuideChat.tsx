@@ -71,7 +71,7 @@ const VIDEO_PATHS: Record<SeolhwaState, string> = {
 };
 
 const FALLBACK_IDLE_VIDEO = "/images/mobile/seolhwa-idle-loop.mp4";
-const PRIMARY_POSTER = "/images/seolhwa/seolhwa-poster.png";
+const PRIMARY_POSTER = "/images/seolhwa/seolhwa-poster.webp";
 const FALLBACK_POSTER = "/images/mobile/guide-character.png";
 
 const STATE_LABELS: Record<SeolhwaState, string> = {
