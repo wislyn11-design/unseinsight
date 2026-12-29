@@ -1,5 +1,6 @@
 "use client";
 
+import SeolhwaBottomPromptBar from "@/app/components/fortune/SeolhwaBottomPromptBar";
 import { isFortuneSectionVisible } from "@/app/lib/fortune/service-visibility";
 import Link from "next/link";
 import DailyFortuneWait from "@/app/components/fortune/DailyFortuneWait";
@@ -2114,6 +2115,17 @@ export default function TodayFortunePage() {
                 <span>자정 오픈</span>
               </span>
             </section>
+
+            <SeolhwaBottomPromptBar
+              serviceKey="today"
+              title="오늘의 운세, 설화에게 바로 물어보세요"
+              subtitle="오늘 일정·결정·인간관계 중 궁금한 점을 적으면 설화 상담창으로 바로 이어져요."
+              placeholder="예: 오늘 미뤄둔 연락을 먼저 해도 될까요?"
+              quickExamples={[
+                "오늘 꼭 챙길 행동은?",
+                "오늘 피할 말이나 선택은?",
+              ]}
+            />
 
             <p className="mx-auto mt-4 max-w-4xl text-center text-[11.5px] leading-relaxed text-[#7c8ca3] sm:mt-7 sm:text-[15.5px]">
               이 운세는 만세력 계산에 따른 명리학적 경향을 일상 언어로 풀어낸 참고 정보입니다.

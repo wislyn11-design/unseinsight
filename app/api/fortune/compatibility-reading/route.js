@@ -1,3 +1,4 @@
+import { recordUnifiedChatTurn } from "@/app/lib/fortune/unified-chat-db.js";
 import { createClient } from "@/app/lib/supabase/server";
 import { createGeminiClient, GEMINI_MODEL } from "@/app/lib/gemini-client.js";
 import {
@@ -144,7 +145,21 @@ export async function POST(request) {
 
       const input = buildCompatibilityGeminiInput(anchor, person, { relationType, question });
       job = generate(input)
-        .then((generated) => {
+        .then(async (generated) => {
+          if (question && generated?.questionAnswer) {
+            await recordUnifiedChatTurn({
+              supabase: db,
+              userId: user.id,
+              chartId: anchor.chartId || anchor.id || "default",
+              serviceKey: "compatibility",
+              question,
+              headline: `${anchor.name} · ${person.name} 궁합 질문`,
+              answer: String(generated.questionAnswer || ""),
+              reason: String(generated.questionReason || ""),
+              chartData: anchor.chart,
+              gender: anchor.gender,
+            });
+          }
           const { detailPromptData: _prompt, chartFacts: _facts, highlights: _highlights, lineStyle: _line, complementaryElements: _elements, ...analysis } = input.analysis;
           return {
             analysis: { ...analysis, ...generated },

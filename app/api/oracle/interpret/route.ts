@@ -1,3 +1,4 @@
+import { recordUnifiedChatTurn } from "@/app/lib/fortune/unified-chat-db.js";
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
 import fs from "fs";
@@ -410,6 +411,19 @@ export async function POST(request: Request) {
     if (saveError) {
       console.error("[oracle] Failed to save generated reading", saveError);
       return NextResponse.json({ error: "완성된 점괘를 저장하지 못했습니다." }, { status: 500 });
+    }
+
+    if (phase === "future") {
+      await recordUnifiedChatTurn({
+        supabase,
+        userId: user.id,
+        chartId: readingSession.saju_chart_id || "default",
+        serviceKey: "oracle",
+        question,
+        headline: timing?.window ? `고민 점괘 · ${timing.window}` : "고민 점괘 종합 풀이",
+        answer: summary || reading,
+        reason: timing?.basis || "",
+      });
     }
 
     return NextResponse.json(

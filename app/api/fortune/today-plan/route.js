@@ -1,3 +1,4 @@
+import { recordUnifiedChatTurn } from "@/app/lib/fortune/unified-chat-db.js";
 import { GoogleGenAI } from "@google/genai";
 import { createHash } from "crypto";
 import fs from "fs";
@@ -362,6 +363,19 @@ ${compactJson(fortuneContext)}
         model_name: MODEL, prompt_version: PROMPT_VERSION,
       });
       if (analysisError) throw analysisError;
+
+      if (pendingTasks.length > 0 && analysis?.summary) {
+        await recordUnifiedChatTurn({
+          supabase,
+          userId: user.id,
+          chartId,
+          serviceKey: "today_plan",
+          question: `[오늘 일정 점보기 · ${date}] ${pendingTasks.join(" / ")}`,
+          headline: `${date} 오늘 일정 점보기`,
+          answer: analysis.summary,
+          chartData: ownedChart?.chart_data,
+        });
+      }
     }
 
     return Response.json({

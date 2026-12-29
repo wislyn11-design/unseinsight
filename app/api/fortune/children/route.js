@@ -1,3 +1,4 @@
+import { recordUnifiedChatTurn } from "@/app/lib/fortune/unified-chat-db.js";
 import { GoogleGenAI } from "@google/genai";
 import crypto from "crypto";
 import fs from "fs";
@@ -1036,6 +1037,22 @@ export async function POST(request) {
     });
     const report = parseGeminiJsonText(response.text || "{}");
     await saveCache(report);
+    if (mode === "followup" && report?.answer) {
+      await recordUnifiedChatTurn({
+        supabase,
+        userId: user.id,
+        chartId: ownedChart.id,
+        serviceKey: "children",
+        question: String(body?.question || "").trim(),
+        headline: ctx?.profileName ? `${ctx.profileName} 자녀운 상담` : "자녀운 상담",
+        answer: String(report.answer || ""),
+        reason: String(report.reason || ""),
+        followups: Array.isArray(report.followups) ? report.followups : [],
+        dayPillar: ctx?.core?.dayPillar || "",
+        gender: ctx?.gender || "",
+        birthDate: ctx?.birthDate || "",
+      });
+    }
 
     return NextResponse.json({
       success: true,

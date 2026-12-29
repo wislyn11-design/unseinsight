@@ -1,3 +1,4 @@
+import { recordUnifiedChatTurn } from "@/app/lib/fortune/unified-chat-db.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { GoogleGenAI } from "@google/genai";
@@ -431,6 +432,20 @@ export async function POST(request) {
     if (saveError) {
       console.error("토정비결 Q&A 저장 오류", saveError);
     }
+
+    await recordUnifiedChatTurn({
+      supabase,
+      userId: user.id,
+      chartId,
+      serviceKey: "tojeong",
+      question,
+      headline: sectionLabel ? `2027 토정비결 · ${sectionLabel}` : "2027 토정비결 상담",
+      answer,
+      reason,
+      followups: followUps,
+      chartData: chart.chart_data,
+      profile,
+    });
 
     return Response.json({
       success: true,

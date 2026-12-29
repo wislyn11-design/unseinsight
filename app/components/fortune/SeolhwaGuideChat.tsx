@@ -319,6 +319,13 @@ export default function SeolhwaGuideChat() {
   const latestPosRef = useRef<WindowPos | null>(null);
   const latestSizeRef = useRef<WindowSize | null>(null);
   const openRef = useRef(false);
+  const sendMessageRef = useRef<
+    | ((
+        rawText: string,
+        options?: { isClarifyingReply?: boolean; overridePinnedContext?: string },
+      ) => Promise<void>)
+    | null
+  >(null);
   const wasFortuneRouteRef = useRef(false);
   const prevMobileRef = useRef<boolean | null>(null);
   const prevServiceKeyRef = useRef<ServiceKey | null>(null);
@@ -593,20 +600,39 @@ export default function SeolhwaGuideChat() {
     }
   }, [serviceKey, mounted, isFortuneRoute, chartReady, historyHydrated, profileName]);
 
-  // 5) 외부 버튼 연동 이벤트 ('seolhwa:open')
+  // 5) 외부 버튼·하단 입력창 연동 이벤트 ('seolhwa:open' / autoSend 지원)
   useEffect(() => {
     if (!mounted) return;
     const onOpenSeolhwa = (ev: Event) => {
       const detail = (ev as CustomEvent<{
         contextText?: string;
         promptText?: string;
+        autoSend?: boolean;
       }>).detail;
-      if (detail?.contextText) setPinnedContext(String(detail.contextText).slice(0, 300));
-      if (detail?.promptText) setInput(String(detail.promptText).slice(0, 400));
+      const nextContext = detail?.contextText ? String(detail.contextText).slice(0, 300) : "";
+      const nextPrompt = detail?.promptText ? String(detail.promptText).slice(0, 400) : "";
+      const shouldAutoSend = Boolean(detail?.autoSend && nextPrompt.trim());
+
+      if (nextContext && !shouldAutoSend) setPinnedContext(nextContext);
       setOpen(true);
       setShowTeaser(false);
-      sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
-      window.requestAnimationFrame(() => textareaRef.current?.focus());
+      try {
+        sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
+      } catch {
+        // 무시
+      }
+
+      if (shouldAutoSend) {
+        setInput("");
+        window.requestAnimationFrame(() => {
+          void sendMessageRef.current?.(nextPrompt, {
+            overridePinnedContext: nextContext || undefined,
+          });
+        });
+      } else {
+        if (nextPrompt) setInput(nextPrompt);
+        window.requestAnimationFrame(() => textareaRef.current?.focus());
+      }
     };
     window.addEventListener("seolhwa:open", onOpenSeolhwa);
     return () => window.removeEventListener("seolhwa:open", onOpenSeolhwa);
@@ -820,7 +846,7 @@ export default function SeolhwaGuideChat() {
 
   const sendMessage = async (
     rawText: string,
-    options?: { isClarifyingReply?: boolean },
+    options?: { isClarifyingReply?: boolean; overridePinnedContext?: string },
   ) => {
     const text = rawText.trim();
     if (!text || sending) return;
@@ -837,7 +863,7 @@ export default function SeolhwaGuideChat() {
     setInput("");
     setError("");
 
-    const usedPin = pinnedContext;
+    const usedPin = options?.overridePinnedContext ?? pinnedContext;
     setPinnedContext("");
 
     const userMsg: ChatMessage = {
@@ -918,6 +944,8 @@ export default function SeolhwaGuideChat() {
       setSending(false);
     }
   };
+
+  sendMessageRef.current = sendMessage;
 
   const handleClose = () => {
     setOpen(false);

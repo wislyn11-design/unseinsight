@@ -1,3 +1,4 @@
+import { recordUnifiedChatTurn } from "@/app/lib/fortune/unified-chat-db.js";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { GoogleGenAI } from "@google/genai";
@@ -611,6 +612,19 @@ export async function POST(request) {
     const aiMs = Math.round(performance.now() - aiStart);
 
     const parsed = parseGeminiJson(response);
+    await recordUnifiedChatTurn({
+      supabase,
+      userId: user.id,
+      chartId: chart.id,
+      serviceKey: "career",
+      question,
+      headline: topicTitle ? `직업운 상담 · ${topicTitle}` : "직업운 상담",
+      answer: parsed.answer || "",
+      reason: parsed.reason || "",
+      followups: Array.isArray(parsed.followUps) ? parsed.followUps.slice(0, 2) : [],
+      chartData: chart.chart_data,
+      profile: extractProfile(chart),
+    });
     const totalMs = Math.round(performance.now() - startedAt);
     return Response.json(
       {
