@@ -93,21 +93,6 @@ function isMissingColumnError(err) {
   return code === "42703" || code === "PGRST204" || msg.includes("column");
 }
 
-const VALID_FEEDBACK_SIGNALS = new Set([
-  "none",
-  "confirmed",
-  "partial",
-  "mismatch",
-  "fact_correction",
-  "outcome_report",
-]);
-
-function isMissingColumnError(err) {
-  const code = String(err?.code || "");
-  const msg = String(err?.message || "").toLowerCase();
-  return code === "42703" || code === "PGRST204" || msg.includes("column");
-}
-
 function configureGoogleCredentials() {
   if (process.env.GOOGLE_APPLICATION_CREDENTIALS) return;
   const serviceAccountJson = process.env.GCP_SERVICE_ACCOUNT_KEY;
@@ -683,8 +668,6 @@ ${pinnedContext ? `- 고객이 짚어 준 문맥: "${pinnedContext}"` : ""}
 ${activeSession?.rolling_summary ? `- 이전 상담 기억 요약: ${activeSession.rolling_summary}` : ""}
 ${activeSession?.personal_memory ? `- [설화가 기억해 둔 고객님의 실제 성향·근황]: ${activeSession.personal_memory}` : ""}
 ${checkinCandidate ? `- [재방문 근황 안부 힌트(3일+ 경과)]: 지난번에 고객이 '${checkinCandidate.topic}' 관련으로 "${checkinCandidate.snippet}" 고민을 나눈 적이 있습니다. 이번 질문에 먼저 성실히 답한 뒤, 흐름이 자연스러울 때만 마지막에 1문장으로 "지난번 고민하시던 일은 요즘 좀 어떠신가요?"처럼 따뜻하게 안부를 건네세요.` : ""}
-${activeSession?.personal_memory ? `- [설화가 기억해 둔 고객님의 실제 성향·근황]: ${activeSession.personal_memory}` : ""}
-${checkinCandidate ? `- [재방문 근황 안부 힌트(3일+ 경과)]: 지난번에 고객이 '${checkinCandidate.topic}' 관련으로 "${checkinCandidate.snippet}" 고민을 나눈 적이 있습니다. 이번 질문에 먼저 성실히 답한 뒤, 흐름이 자연스러울 때만 마지막에 1문장으로 "지난번 고민하시던 일은 요즘 좀 어떠신가요?"처럼 따뜻하게 안부를 건네세요.` : ""}
 
 ${activeSummary?.dayGan ? `${buildDayMasterLockBlock(activeSummary.dayGan, { dayJi: activeSummary.dayJi, iljinPillar: { gan: todayInfo.iljinGan, ji: todayInfo.iljinJi } })}
 
@@ -754,8 +737,6 @@ ${clarifyDirective}
             emotionTag: { type: "STRING" },
             userFeedbackSignal: { type: "STRING" },
             extractedTraitMemo: { type: "STRING" },
-            userFeedbackSignal: { type: "STRING" },
-            extractedTraitMemo: { type: "STRING" },
           },
           required: [
             "needsClarification",
@@ -771,8 +752,6 @@ ${clarifyDirective}
             "emotionTag",
             "userFeedbackSignal",
             "extractedTraitMemo",
-            "userFeedbackSignal",
-            "extractedTraitMemo",
           ],
           propertyOrdering: [
             "needsClarification",
@@ -786,8 +765,6 @@ ${clarifyDirective}
             "recommendedProductIds",
             "topicCategory",
             "emotionTag",
-            "userFeedbackSignal",
-            "extractedTraitMemo",
             "userFeedbackSignal",
             "extractedTraitMemo",
           ],
@@ -864,13 +841,6 @@ ${clarifyDirective}
     const emotionTag = VALID_EMOTIONS.has(parsed?.emotionTag)
       ? parsed.emotionTag
       : "궁금";
-    const userFeedbackSignal = VALID_FEEDBACK_SIGNALS.has(parsed?.userFeedbackSignal)
-      ? parsed.userFeedbackSignal
-      : "none";
-    const extractedTraitMemo = String(parsed?.extractedTraitMemo || "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 60);
     const userFeedbackSignal = VALID_FEEDBACK_SIGNALS.has(parsed?.userFeedbackSignal)
       ? parsed.userFeedbackSignal
       : "none";
