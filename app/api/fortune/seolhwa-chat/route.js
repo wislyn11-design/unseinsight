@@ -390,6 +390,10 @@ export async function POST(request) {
     const serviceKey = String(body?.serviceKey || "general").trim();
     const pinnedContext = String(body?.pinnedContext || "").trim().slice(0, 600);
     const rawHistory = Array.isArray(body?.history) ? body.history.slice(-8) : [];
+    const lastHistSeolhwa = [...rawHistory].reverse().find((m) => m?.role === "seolhwa");
+    const isClarifyingReply = Boolean(
+      body?.isClarifyingReply || lastHistSeolhwa?.isClarifying,
+    );
 
     if (question.length < 1 || question.length > 500) {
       return NextResponse.json(
@@ -473,6 +477,29 @@ export async function POST(request) {
       .map((m) => `${m.role === "user" ? "고객" : "설화"}: ${String(m.text).replace(/\n+/g, " ").slice(0, 260)}`)
       .join("\n");
 
+    const clarifyDirective = isClarifyingReply
+      ? `[★ 최우선 지시 — 이미 확인 완료됨]
+방금 전 설화가 고객에게 상황을 되물었고, 고객이 그에 대한 답("${question}")을 방금 선택·입력했습니다.
+- 이번 턴에서는 **절대 다시 되묻지 마세요!** 반드시 needsClarification: false, clarifyChoices: [] 로 반환하세요.
+- 직전 대화에서 고객이 처음 물었던 원래 질문과 방금 확인된 상황("${question}")을 정확히 연결해, 오늘 일진·고객 사주에 딱 맞는 구체적이고 명쾌한 풀이를 해 주세요.`
+      : `[★ 스마트 되묻기 판단 규칙 — 생뚱맞은 추측 방지]
+고객의 질문이 **전제(상황)에 따라 길흉이나 조언이 정반대로 달라지는 경우**에는 멋대로 추측해서 답하지 말고, 딱 1번만 짧게 되물어 확인하세요.
+- **되물어야 하는 경우 (needsClarification: true)**:
+  * "오늘 홈페이지 개발해도 될까요?", "오늘 작업/공부 해도 될까요?" → 원래 하던 일의 연장인지, 새로 시작하는 일인지, 기획·정리인지 알 수 없을 때
+  * "이직/퇴사/창업 해도 될까요?" → 이미 제안받은 곳이 있는지, 막연한 고민인지 알 수 없을 때
+  * "계약/투자/돈 써도 될까요?" → 오래 검토해 둔 건지, 갑자기 들어온 제안인지 알 수 없을 때
+  * "그 사람 만나도 될까요?", "연락해도 될까요?" → 상대와의 관계나 현재 분위기를 알 수 없을 때
+  * "아이 진로/학원 바꿔도 될까요?" → 자녀 중 누구 이야기인지, 아이가 원하는지 부모 생각인지 알 수 없을 때
+- **되묻지 않고 바로 풀이하는 경우 (needsClarification: false)**:
+  * "오늘 내 운세 핵심은?", "오늘 피할 말이나 선택은?", "내 강점은?", "올해 재물운 언제 열려요?"처럼 맥락이 분명한 질문
+  * 이미 질문 안에 상황이 구체적으로 적혀 있는 경우 (예: "원래 하던 개발 오늘 마무리해도 될까요?")
+  * 고객이 단순히 감정을 털어놓거나 위로를 구하는 경우
+- **needsClarification: true 일 때 작성 형식**:
+  * headline: 짧고 따뜻한 확인 인사 1줄 (예: "한 가지만 먼저 여쭤볼게요." / "정확히 봐드리려고 하나만 확인할게요.", 12~26자)
+  * answer: 풀이가 갈리는 핵심 전제 1가지만 묻는 친근한 질문 1~2문장 (문장마다 \n 줄바꿈, 28~75자). 아직 결론을 내리지 마세요.
+  * clarifyChoices: 고객이 클릭 한 번으로 바로 답할 수 있는 구체적 상황 선택지 **2~3개** (각 7~20자, 자연스러운 1인칭 구어체. 예: ["원래 하던 개발 이어서 해요", "오늘 새로 시작해요", "기획·정리만 하려 해요"])
+  * reason: "" (빈 문자열), followups: [] (빈 배열), suggestDosa: false`;
+
     const prompt = `당신은 '운세인사이트'의 전담 명리 가이드이자 따뜻한 AI 상담사 **설화(雪花)**입니다.
 고객은 지금 운세 서비스 화면을 읽다가 설화 상담창으로 직접 말을 걸었습니다.
 
@@ -487,23 +514,25 @@ ${activeSummary ? JSON.stringify(activeSummary, null, 2) : "아직 만세력이 
 ${familyBriefs.length ? `\n[함께 등록된 가족·지인 사주 요약]\n${JSON.stringify(familyBriefs, null, 2)}` : ""}
 
 ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
-[고객의 질문]
+[고객의 질문/답변]
 "${question}"
 
-[답변 작성 규칙 — 매우 중요]
+${clarifyDirective}
+
+[공통 답변 작성 규칙 — 매우 중요]
 1. 캐릭터와 말투:
    - 따뜻하고 차분하며 핵심을 정확히 짚어 주는 '설화'의 해요체로 대화하세요.
-   - 로봇 같은 자기소개 반복 없이 바로 질문의 핵심부터 공감하며 답하세요.
+   - 로봇 같은 자기소개 반복 없이 바로 핵심부터 공감하며 답하세요.
 2. **가독성 & 문장별 줄바꿈 (최우선)**:
-   - **headline**: 질문에 대한 핵심 결론 한 줄 (16~34자, 따옴표 없이). 화면에서 가장 눈에 띄는 금빛 강조 첫 줄로 표시됩니다.
-   - **answer**: headline을 이어받는 구체적 이유와 실용 조언 **2~3문장(총 65~135자 이내)**.
-   - **반드시 한 문장이 끝날 때마다 줄바꿈(\\n)을 넣어** 읽기 편하게 나누세요! (한 줄이 너무 길게 이어지지 않게 호흡을 끊어 주세요.)
+   - **headline**: 핵심 결론(또는 확인 질문 도입) 한 줄 (14~34자, 따옴표 없이). 금빛 강조 첫 줄로 표시됩니다.
+   - **answer**: needsClarification이 false일 때는 headline을 이어받는 구체적 이유와 실용 조언 **2~3문장(총 65~140자 이내)**.
+   - **반드시 한 문장이 끝날 때마다 줄바꿈(\\n)을 넣어** 읽기 편하게 나누세요!
    - 사전식 서론("~이란 ~을 의미합니다")은 절대 쓰지 마세요.
 3. 어휘 분리 (엄격 적용):
-   - **headline**과 **answer**에는 한자(漢字)와 명리 전문 용어(목(木)·화(火)·토(土)·금(金)·수(水)·오행·일간·원국·명식·십성·천간·지지·정관·편관·식신·상관·비겁·재성·인성·충·원진·조후 등)를 단 한 글자도 쓰지 말고 쉬운 일상어로 풀어 주세요.
+   - **headline**, **answer**, **clarifyChoices**, **followups**에는 한자(漢字)와 명리 전문 용어(목(木)·화(火)·토(土)·금(金)·수(水)·오행·일간·원국·명식·십성·천간·지지·정관·편관·식신·상관·비겁·재성·인성·충·원진·조후 등)를 단 한 글자도 쓰지 말고 쉬운 일상어로 풀어 주세요.
    - **reason**('명리 근거 보기' 접이식 영역)에만 실제 계산된 일주·오늘 일진·십성·오행 근거와 한자를 1~2문장으로 간결하게 적으세요. 없는 글자나 합충은 절대 지어내지 마세요.
-4. followups: 고객이 바로 눌러 이어 물을 수 있는 짧은 후속 질문 2개 (각 10~24자).
-5. suggestDosa: 큰 계약·투자·이혼·심각한 가족 갈등·건강 위기·중요 택일 등 전문가의 깊은 1:1 상담이 실제로 도움될 때만 true, 일반 질문은 false.
+4. followups: needsClarification이 false일 때만, 고객이 바로 눌러 이어 물을 수 있는 짧은 후속 질문 2개 (각 10~24자).
+5. suggestDosa: 큰 계약·투자·이혼·심각한 가족 갈등·건강 위기·중요 택일 등 전문가의 깊은 1:1 상담이 실제로 도움될 때만 true, 일반 질문이나 되묻기 단계는 false.
 6. 빅데이터 분류 태그 (정확히 선택):
    - **topicCategory**: 반드시 다음 중 하나 선택 → "재물" | "직업·진로" | "자녀·육아" | "연애·부부" | "대인관계" | "건강·컨디션" | "학업·시험" | "이사·문서" | "일상·운세"
    - **emotionTag**: 반드시 다음 중 하나 선택 → "궁금" | "불안·걱정" | "기대·설렘" | "갈등·서운" | "답답·지침" | "결정고민"`;
@@ -520,8 +549,10 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
         responseSchema: {
           type: "OBJECT",
           properties: {
+            needsClarification: { type: "BOOLEAN" },
             headline: { type: "STRING" },
             answer: { type: "STRING" },
+            clarifyChoices: { type: "ARRAY", items: { type: "STRING" } },
             reason: { type: "STRING" },
             followups: { type: "ARRAY", items: { type: "STRING" } },
             suggestDosa: { type: "BOOLEAN" },
@@ -529,8 +560,10 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
             emotionTag: { type: "STRING" },
           },
           required: [
+            "needsClarification",
             "headline",
             "answer",
+            "clarifyChoices",
             "reason",
             "followups",
             "suggestDosa",
@@ -538,8 +571,10 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
             "emotionTag",
           ],
           propertyOrdering: [
+            "needsClarification",
             "headline",
             "answer",
+            "clarifyChoices",
             "reason",
             "followups",
             "suggestDosa",
@@ -551,16 +586,30 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
     });
 
     const parsed = parseGeminiJsonText(response.text || "{}");
+    const rawClarifyChoices = Array.isArray(parsed?.clarifyChoices)
+      ? parsed.clarifyChoices.map((x) => stripHanja(x)).filter(Boolean).slice(0, 3)
+      : [];
+
+    // 서버 강제 가드: 이미 확인 답변을 받은 턴이거나 선택지가 2개 미만이면 되묻기 비활성화
+    const needsClarification = Boolean(
+      !isClarifyingReply &&
+        parsed?.needsClarification &&
+        rawClarifyChoices.length >= 2,
+    );
+    const clarifyChoices = needsClarification ? rawClarifyChoices : [];
+
     const headline = stripHanja(parsed?.headline || "");
     const rawAnswer =
       String(parsed?.answer || "").trim() ||
       "지금 말씀하신 고민을 사주 흐름과 함께 살펴볼게요.\n조금만 구체적인 상황을 들려주실래요?";
     const answer = formatReadableLines(rawAnswer);
-    const reason = String(parsed?.reason || "").trim();
-    const followups = Array.isArray(parsed?.followups)
-      ? parsed.followups.map((x) => stripHanja(x)).filter(Boolean).slice(0, 2)
-      : [];
-    const suggestDosa = Boolean(parsed?.suggestDosa);
+    const reason = needsClarification ? "" : String(parsed?.reason || "").trim();
+    const followups = needsClarification
+      ? []
+      : Array.isArray(parsed?.followups)
+        ? parsed.followups.map((x) => stripHanja(x)).filter(Boolean).slice(0, 2)
+        : [];
+    const suggestDosa = needsClarification ? false : Boolean(parsed?.suggestDosa);
     const topicCategory = VALID_TOPICS.has(parsed?.topicCategory)
       ? parsed.topicCategory
       : "일상·운세";
@@ -669,8 +718,10 @@ ${historyLines ? `[방금까지 나눈 대화]\n${historyLines}\n` : ""}
     return NextResponse.json({
       success: true,
       reply: {
+        needsClarification,
         headline,
         answer,
+        clarifyChoices,
         reason,
         followups,
         suggestDosa,

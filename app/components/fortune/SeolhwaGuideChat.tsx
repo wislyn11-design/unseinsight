@@ -36,6 +36,8 @@ type ChatMessage = {
   followups?: string[];
   suggestDosa?: boolean;
   isGreeting?: boolean;
+  isClarifying?: boolean;
+  clarifyChoices?: string[];
 };
 
 type WindowPos = {
@@ -584,12 +586,22 @@ export default function SeolhwaGuideChat() {
     }
   }, [open, preloadOthers]);
 
-  // 8) 현재 설화 상태 계산 (폴백 포함)
+  // 마지막 메시지가 설화의 확인 질문(되묻기)인지 여부
+  const lastMessage = messages[messages.length - 1] || null;
+  const waitingClarify = Boolean(
+    !sending &&
+      lastMessage?.role === "seolhwa" &&
+      lastMessage?.isClarifying &&
+      Array.isArray(lastMessage?.clarifyChoices) &&
+      lastMessage.clarifyChoices.length > 0,
+  );
+
+  // 8) 현재 설화 상태 계산 (되묻기 답변 대기 중에도 '경청' 영상으로 자연스럽게 대기)
   const rawSeolhwaState: SeolhwaState = sending
     ? "think"
     : isTalking
       ? "talk"
-      : isTyping
+      : isTyping || waitingClarify
         ? "listen"
         : "idle";
 
@@ -751,9 +763,18 @@ export default function SeolhwaGuideChat() {
     }
   };
 
-  const sendMessage = async (rawText: string) => {
+  const sendMessage = async (
+    rawText: string,
+    options?: { isClarifyingReply?: boolean },
+  ) => {
     const text = rawText.trim();
     if (!text || sending) return;
+
+    const prevLast = messages[messages.length - 1];
+    const isClarifyingReply = Boolean(
+      options?.isClarifyingReply ||
+        (prevLast?.role === "seolhwa" && prevLast?.isClarifying),
+    );
 
     if (typingTimerRef.current) window.clearTimeout(typingTimerRef.current);
     setIsTyping(false);
@@ -784,12 +805,14 @@ export default function SeolhwaGuideChat() {
           chartId,
           serviceKey,
           pinnedContext: usedPin,
+          isClarifyingReply,
           history: nextHistory
             .filter((m) => !m.isGreeting)
             .slice(-6)
             .map((m) => ({
               role: m.role,
               text: [m.headline, m.text].filter(Boolean).join(" ").slice(0, 260),
+              isClarifying: Boolean(m.isClarifying),
             })),
         }),
       });
@@ -800,6 +823,11 @@ export default function SeolhwaGuideChat() {
 
       const replyHeadline = String(data.reply.headline || "").trim();
       const replyText = String(data.reply.answer || "").trim();
+      const replyIsClarifying = Boolean(data.reply.needsClarification);
+      const replyClarifyChoices = Array.isArray(data.reply.clarifyChoices)
+        ? data.reply.clarifyChoices.map((c: unknown) => String(c || "").trim()).filter(Boolean)
+        : [];
+
       setMessages((prev) => [
         ...prev,
         {
@@ -811,13 +839,17 @@ export default function SeolhwaGuideChat() {
           reason: String(data.reply.reason || ""),
           followups: Array.isArray(data.reply.followups) ? data.reply.followups : [],
           suggestDosa: Boolean(data.reply.suggestDosa),
+          isClarifying: replyIsClarifying,
+          clarifyChoices: replyClarifyChoices,
         },
       ]);
 
       setIsTalking(true);
       if (talkTimerRef.current) window.clearTimeout(talkTimerRef.current);
       const totalChars = replyHeadline.length + replyText.length;
-      const talkDuration = Math.min(12000, Math.max(4500, totalChars * 110));
+      const talkDuration = replyIsClarifying
+        ? Math.min(4800, Math.max(3000, totalChars * 80))
+        : Math.min(12000, Math.max(4500, totalChars * 110));
       talkTimerRef.current = window.setTimeout(() => {
         setIsTalking(false);
       }, talkDuration);
@@ -1087,9 +1119,21 @@ export default function SeolhwaGuideChat() {
         ? bodyLines.slice(1)
         : bodyLines;
 
+    const isLatestClarify = Boolean(
+      waitingClarify &&
+        lastMessage?.id === msg.id &&
+        Array.isArray(msg.clarifyChoices) &&
+        msg.clarifyChoices.length > 0,
+    );
+
     return (
       <div key={msg.id} className={styles.msgRowSeolhwa}>
-        <div className={`${styles.bubbleSeolhwa} ${compact ? styles.bubbleSeolhwaSubtitle : ""}`}>
+        <div
+          className={`${styles.bubbleSeolhwa} ${compact ? styles.bubbleSeolhwaSubtitle : ""} ${isLatestClarify ? styles.bubbleSeolhwaClarify : ""}`}
+        >
+          {isLatestClarify && (
+            <span className={styles.clarifyBadge}>정확한 풀이를 위한 확인</span>
+          )}
           {leadText && <p className={styles.leadLine}>{leadText}</p>}
           {restLines.length > 0 && (
             <div className={styles.bodyLines}>
@@ -1099,6 +1143,25 @@ export default function SeolhwaGuideChat() {
                 </p>
               ))}
             </div>
+          )}
+          {isLatestClarify && msg.clarifyChoices && (
+            <>
+              <div className={styles.clarifyChoicesWrap} role="group" aria-label="상황 선택지">
+                {msg.clarifyChoices.map((choice) => (
+                  <button
+                    key={choice}
+                    type="button"
+                    disabled={sending}
+                    className={styles.clarifyChoiceBtn}
+                    onClick={() => void sendMessage(choice, { isClarifyingReply: true })}
+                  >
+                    <span>{choice}</span>
+                    <ArrowRight size={15} className={styles.clarifyChoiceArrow} aria-hidden="true" />
+                  </button>
+                ))}
+              </div>
+              <p className={styles.clarifyHint}>선택지를 누르거나 아래에 직접 적어 주세요</p>
+            </>
           )}
           {msg.reason && (
             <div className={styles.bubbleActionRow}>
@@ -1363,7 +1426,11 @@ export default function SeolhwaGuideChat() {
                 <span className={styles.brandTitle}>설화</span>
                 <span className={styles.statePill}>
                   <span className={`${styles.stateDot} ${dotClass}`} aria-hidden="true" />
-                  <span>{STATE_LABELS[rawSeolhwaState]}</span>
+                  <span>
+                    {waitingClarify && !isTalking && !sending && !isTyping
+                      ? "답변을 기다리고 있어요"
+                      : STATE_LABELS[rawSeolhwaState]}
+                  </span>
                 </span>
               </div>
               <div className={styles.headerActions}>
@@ -1484,8 +1551,8 @@ export default function SeolhwaGuideChat() {
               </div>
             )}
 
-            {/* 추천 질문 칩 (가로 슬림 한 줄) */}
-            {activeChips.length > 0 && (
+            {/* 추천 질문 칩 (되묻기 선택지가 떠 있을 때는 숨겨서 집중도 유지) */}
+            {!waitingClarify && activeChips.length > 0 && (
               <div className={styles.quickChips}>
                 {activeChips.map((chip) => (
                   <button
@@ -1536,7 +1603,13 @@ export default function SeolhwaGuideChat() {
                       void sendMessage(input);
                     }
                   }}
-                  placeholder={sending ? "답변을 적고 있어요…" : "설화에게 편하게 말씀해 주세요"}
+                  placeholder={
+                    sending
+                      ? "답변을 적고 있어요…"
+                      : waitingClarify
+                        ? "위 선택지를 누르거나 상황을 직접 적어 주세요"
+                        : "설화에게 편하게 말씀해 주세요"
+                  }
                   className={styles.textarea}
                   aria-label="설화에게 질문 입력"
                 />
