@@ -1059,14 +1059,6 @@ export default function SeolhwaGuideChat() {
     }
   };
 
-  const activeChips = useMemo(() => {
-    const lastSeolhwa = [...messages].reverse().find((m) => m.role === "seolhwa" && !m.isGreeting);
-    if (lastSeolhwa?.followups && lastSeolhwa.followups.length > 0) {
-      return lastSeolhwa.followups;
-    }
-    return serviceMeta.chips;
-  }, [messages, serviceMeta.chips]);
-
   const latestPair = useMemo(() => {
     let lastSeolhwa: ChatMessage | null = null;
     let lastUser: ChatMessage | null = null;
@@ -1609,23 +1601,6 @@ export default function SeolhwaGuideChat() {
                       renderSeolhwaBubble(latestPair.lastSeolhwa, true)}
                   </>
                 )}
-              </div>
-            )}
-
-            {/* 추천 질문 칩 (되묻기 선택지가 떠 있을 때는 숨겨서 집중도 유지) */}
-            {!waitingClarify && activeChips.length > 0 && (
-              <div className={styles.quickChips}>
-                {activeChips.map((chip) => (
-                  <button
-                    key={chip}
-                    type="button"
-                    className={styles.quickChip}
-                    disabled={sending}
-                    onClick={() => void sendMessage(chip)}
-                  >
-                    {chip}
-                  </button>
-                ))}
               </div>
             )}
 
