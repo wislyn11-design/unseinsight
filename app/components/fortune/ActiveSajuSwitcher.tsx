@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
   ACTIVE_SAJU_CLEARED_EVENT,
@@ -10,6 +10,7 @@ import {
   loadSajuChartById,
   loadSajuChartList,
   readActiveSajuChart,
+  readPreferredChartId,
   type SavedSajuSummary,
 } from "@/app/lib/saju/chart-storage";
 
@@ -33,6 +34,7 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
   const [activeChartId, setActiveChartId] = useState("");
   const [switchingId, setSwitchingId] = useState("");
   const [error, setError] = useState("");
+  const switchingRef = useRef(false);
 
   useEffect(() => {
     if (hidden) return;
@@ -41,12 +43,17 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
 
     const syncList = async () => {
       try {
-        const local = readActiveSajuChart();
-        if (local?.chartId) setActiveChartId(local.chartId);
+        const preferred = readActiveSajuChart()?.chartId || readPreferredChartId();
+        if (preferred && !switchingRef.current) setActiveChartId(preferred);
         const { items: fetched } = await loadSajuChartList(controller.signal);
         if (cancelled) return;
         setItems(fetched);
+        const latestPreferred = readActiveSajuChart()?.chartId || readPreferredChartId();
         setActiveChartId((current) => {
+          if (switchingRef.current && current) return current;
+          if (latestPreferred && fetched.some((item) => item.chartId === latestPreferred)) {
+            return latestPreferred;
+          }
           if (current && fetched.some((item) => item.chartId === current)) return current;
           return fetched[0]?.chartId || "";
         });
@@ -56,11 +63,14 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
     };
 
     const onActiveChanged = (event: Event) => {
+      if (switchingRef.current) return;
       const detail = (event as CustomEvent<{ chartId?: string }>).detail;
       if (detail?.chartId) setActiveChartId(detail.chartId);
     };
 
-    const onCleared = () => setActiveChartId("");
+    const onCleared = () => {
+      if (!switchingRef.current) setActiveChartId("");
+    };
     const onListUpdated = () => void syncList();
 
     void syncList();
@@ -80,7 +90,8 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
   if (hidden || items.length === 0) return null;
 
   const handleSelect = async (item: SavedSajuSummary) => {
-    if (switchingId || item.chartId === activeChartId) return;
+    if (switchingRef.current || switchingId || item.chartId === activeChartId) return;
+    switchingRef.current = true;
     setSwitchingId(item.chartId);
     setError("");
     try {
@@ -91,6 +102,7 @@ export default function ActiveSajuSwitcher({ onSwitch }: ActiveSajuSwitcherProps
     } catch (err) {
       setError(err instanceof Error ? err.message : "사주 전환에 실패했습니다.");
     } finally {
+      switchingRef.current = false;
       setSwitchingId("");
     }
   };

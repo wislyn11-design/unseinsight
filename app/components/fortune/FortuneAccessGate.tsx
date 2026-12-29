@@ -5,6 +5,9 @@ import { usePathname, useRouter } from "next/navigation";
 
 import {
   ACTIVE_SAJU_CLEARED_EVENT,
+  clearActiveSajuChart,
+  getActiveSajuSeq,
+  readPreferredChartId,
   saveActiveSajuChart,
   type StoredSajuChart,
 } from "@/app/lib/saju/chart-storage";
@@ -71,8 +74,14 @@ export default function FortuneAccessGate({ children }: FortuneAccessGateProps) 
     setCheckedPath(pathname);
 
     const checkSaju = async () => {
+      const startSeq = getActiveSajuSeq();
       try {
-        const response = await fetch("/api/saju-charts", {
+        // 사용자가 상단 바에서 선택한 사주(예: 별·첫째·이틀)를 다른 메뉴 이동 시에도 유지
+        const preferredId = readPreferredChartId();
+        const endpoint = preferredId
+          ? `/api/saju-charts?chartId=${encodeURIComponent(preferredId)}`
+          : "/api/saju-charts";
+        const response = await fetch(endpoint, {
           cache: "no-store",
           signal: controller.signal,
         });
@@ -123,7 +132,7 @@ export default function FortuneAccessGate({ children }: FortuneAccessGateProps) 
         }
 
         try {
-          saveActiveSajuChart(entry);
+          saveActiveSajuChart(entry, { expectedSeq: startSeq });
         } catch {
           /* 다음 페이지에서 DB 재조회 */
         }
@@ -157,7 +166,10 @@ export default function FortuneAccessGate({ children }: FortuneAccessGateProps) 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN" || event === "SIGNED_OUT") {
+      if (event === "SIGNED_OUT") {
+        clearActiveSajuChart();
+        recheckSavedSaju();
+      } else if (event === "SIGNED_IN") {
         recheckSavedSaju();
       }
     });

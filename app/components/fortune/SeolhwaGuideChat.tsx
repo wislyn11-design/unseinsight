@@ -7,6 +7,7 @@ import { ArrowRight, ArrowUp, Maximize2, MessagesSquare, Minimize2, RotateCcw, X
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
   loadActiveSajuChart,
+  readActiveSajuChart,
 } from "@/app/lib/saju/chart-storage";
 import styles from "./SeolhwaGuideChat.module.css";
 
@@ -399,34 +400,45 @@ export default function SeolhwaGuideChat() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // 2) 활성 사주(chartId + 이름) 로드 및 전환 연동
-  const loadChart = useCallback(async () => {
-    try {
-      const active = await loadActiveSajuChart({
-        requirePersisted: false,
-        requireAuthenticated: false,
-      });
-      setChartId(active?.chartId || "");
-      const bp = active?.birthProfile as Record<string, unknown> | undefined;
-      const rawName = String(bp?.profileName || "").trim();
-      setProfileName(rawName && rawName !== "내 사주" ? rawName : "");
-    } catch {
-      setChartId("");
-      setProfileName("");
-    } finally {
-      setChartReady(true);
-    }
+  // 2) 활성 사주(chartId + 이름) 로드 및 전환 연동 (이벤트 수신 시 재요청 루프 차단)
+  const applyActiveEntry = useCallback((active: ReturnType<typeof readActiveSajuChart>) => {
+    setChartId(active?.chartId || "");
+    const bp = active?.birthProfile as Record<string, unknown> | undefined;
+    const rawName = String(bp?.profileName || "").trim();
+    setProfileName(rawName && rawName !== "내 사주" ? rawName : "");
+    setChartReady(true);
   }, []);
 
   useEffect(() => {
     if (!mounted || !isFortuneRoute) return;
-    void loadChart();
+    let cancelled = false;
+
+    const local = readActiveSajuChart();
+    if (local?.chartId) {
+      applyActiveEntry(local);
+    } else {
+      void loadActiveSajuChart({
+        requirePersisted: false,
+        requireAuthenticated: false,
+      })
+        .then((active) => {
+          if (!cancelled) applyActiveEntry(active);
+        })
+        .catch(() => {
+          if (!cancelled) applyActiveEntry(null);
+        });
+    }
+
     const onChanged = () => {
-      void loadChart();
+      // 이미 저장된 최신 활성 사주만 즉시 읽어 반영 (네트워크 재호출·이벤트 재발송 금지)
+      applyActiveEntry(readActiveSajuChart());
     };
     window.addEventListener(ACTIVE_SAJU_CHANGED_EVENT, onChanged);
-    return () => window.removeEventListener(ACTIVE_SAJU_CHANGED_EVENT, onChanged);
-  }, [mounted, isFortuneRoute, loadChart]);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(ACTIVE_SAJU_CHANGED_EVENT, onChanged);
+    };
+  }, [mounted, isFortuneRoute, applyActiveEntry]);
 
   // 3) DB에서 대화 기록 불러오기 (실패/미생성 시 localStorage 폴백)
   useEffect(() => {

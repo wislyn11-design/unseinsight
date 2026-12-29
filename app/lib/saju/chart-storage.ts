@@ -1,7 +1,34 @@
 "use client";
 
 export const ACTIVE_SAJU_STORAGE_KEY = "unseinsight:lastSaju";
+export const ACTIVE_SAJU_ID_LOCAL_KEY = "unseinsight:activeChartId:v1";
 export const ACTIVE_SAJU_CLEARED_EVENT = "unseinsight:active-saju-cleared";
+
+// 사주 전환 경합(느린 이전 응답이 최신 선택을 덮어쓰는 현상)을 방지하는 단조 시퀀스
+let activeSajuSeq = 0;
+
+export function getActiveSajuSeq() {
+  return activeSajuSeq;
+}
+
+function readStoredPreferredChartId() {
+  if (typeof window === "undefined") return "";
+  try {
+    return (localStorage.getItem(ACTIVE_SAJU_ID_LOCAL_KEY) || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function writeStoredPreferredChartId(chartId: string) {
+  if (typeof window === "undefined") return;
+  try {
+    if (chartId) localStorage.setItem(ACTIVE_SAJU_ID_LOCAL_KEY, chartId);
+    else localStorage.removeItem(ACTIVE_SAJU_ID_LOCAL_KEY);
+  } catch {
+    // 무시
+  }
+}
 export const ACTIVE_SAJU_CHANGED_EVENT = "unseinsight:active-saju-changed";
 export const SAJU_LIST_UPDATED_EVENT = "unseinsight:saju-list-updated";
 export const PENDING_FORTUNE_PATH_STORAGE_KEY =
@@ -176,22 +203,76 @@ export function notifySajuListUpdated() {
   window.dispatchEvent(new Event(SAJU_LIST_UPDATED_EVENT));
 }
 
-export function saveActiveSajuChart(entry: StoredSajuChart) {
-  if (typeof window === "undefined") return;
+type SaveActiveSajuOptions = {
+  silent?: boolean;
+  forceNotify?: boolean;
+  expectedSeq?: number;
+};
+
+export function saveActiveSajuChart(
+  entry: StoredSajuChart,
+  options: SaveActiveSajuOptions = {},
+): boolean {
+  if (typeof window === "undefined") return false;
+  if (
+    typeof options.expectedSeq === "number" &&
+    options.expectedSeq !== activeSajuSeq
+  ) {
+    // 도중에 사용자가 다른 사주를 선택했으므로 오래된 응답으로 덮어쓰지 않음
+    return false;
+  }
+
+  let prevChartId = "";
+  let prevProfileId = "";
+  let prevCalcAt = "";
+  let prevName = "";
+  try {
+    const prevRaw = sessionStorage.getItem(ACTIVE_SAJU_STORAGE_KEY);
+    if (prevRaw) {
+      const prev = JSON.parse(prevRaw) as Partial<StoredSajuChart>;
+      prevChartId = String(prev?.chartId || "");
+      prevProfileId = String(prev?.birthProfileId || "");
+      prevCalcAt = String(prev?.calculatedAt || "");
+      prevName = String(prev?.birthProfile?.profileName || "");
+    }
+  } catch {
+    // 무시
+  }
+
+  activeSajuSeq += 1;
   sessionStorage.setItem(ACTIVE_SAJU_STORAGE_KEY, JSON.stringify(entry));
-  window.dispatchEvent(
-    new CustomEvent(ACTIVE_SAJU_CHANGED_EVENT, {
-      detail: {
-        chartId: entry.chartId || "",
-        birthProfileId: entry.birthProfileId || "",
-      },
-    }),
-  );
+  if (entry.chartId) {
+    writeStoredPreferredChartId(entry.chartId);
+  }
+
+  const nextChartId = String(entry.chartId || "");
+  const nextProfileId = String(entry.birthProfileId || "");
+  const nextCalcAt = String(entry.calculatedAt || "");
+  const nextName = String(entry.birthProfile?.profileName || "");
+  const changed =
+    prevChartId !== nextChartId ||
+    prevProfileId !== nextProfileId ||
+    prevCalcAt !== nextCalcAt ||
+    prevName !== nextName;
+
+  if (!options.silent && (options.forceNotify || changed)) {
+    window.dispatchEvent(
+      new CustomEvent(ACTIVE_SAJU_CHANGED_EVENT, {
+        detail: {
+          chartId: nextChartId,
+          birthProfileId: nextProfileId,
+        },
+      }),
+    );
+  }
+  return true;
 }
 
 export function clearActiveSajuChart() {
   if (typeof window === "undefined") return;
+  activeSajuSeq += 1;
   sessionStorage.removeItem(ACTIVE_SAJU_STORAGE_KEY);
+  writeStoredPreferredChartId("");
   window.dispatchEvent(new Event(ACTIVE_SAJU_CLEARED_EVENT));
 }
 
@@ -265,7 +346,7 @@ export function readActiveSajuChart(): StoredSajuChart | null {
       };
 
       if (!stored.birthProfile?.relationship) {
-        saveActiveSajuChart(normalized);
+        saveActiveSajuChart(normalized, { silent: true });
       }
 
       return normalized;
@@ -273,7 +354,7 @@ export function readActiveSajuChart(): StoredSajuChart | null {
 
     if (isChart(parsed)) {
       const migrated = createStoredSajuChart(parsed, parsed);
-      saveActiveSajuChart(migrated);
+      saveActiveSajuChart(migrated, { silent: true });
       return migrated;
     }
   } catch {
@@ -281,6 +362,13 @@ export function readActiveSajuChart(): StoredSajuChart | null {
   }
 
   return null;
+}
+
+/** 현재 활성 사주의 chartId를 반환합니다 (sessionStorage 우선 -> localStorage 기억값). */
+export function readPreferredChartId(): string {
+  const active = readActiveSajuChart();
+  if (active?.chartId) return active.chartId;
+  return readStoredPreferredChartId();
 }
 
 type LoadActiveSajuChartOptions = {
@@ -293,6 +381,7 @@ type LoadActiveSajuChartOptions = {
 export async function loadActiveSajuChart(
   options: LoadActiveSajuChartOptions = {},
 ): Promise<StoredSajuChart | null> {
+  const startSeq = activeSajuSeq;
   const localEntry = options.forceRemote ? null : readActiveSajuChart();
   const hasPersistedIds = Boolean(
     localEntry?.birthProfileId && localEntry?.chartId,
@@ -302,14 +391,16 @@ export async function loadActiveSajuChart(
     return localEntry;
   }
 
-  const requestedId = !options.forceRemote && hasPersistedIds ? localEntry?.chartId : "";
+  const requestedId = !options.forceRemote
+    ? (hasPersistedIds ? localEntry?.chartId : readStoredPreferredChartId()) || ""
+    : "";
   const endpoint = requestedId
     ? `/api/saju-charts?chartId=${encodeURIComponent(requestedId)}`
     : "/api/saju-charts";
   const response = await fetch(endpoint, { cache: "no-store", signal: options.signal });
   options.signal?.throwIfAborted();
   if (response.status === 401) {
-    if (hasPersistedIds) clearActiveSajuChart();
+    if (hasPersistedIds && startSeq === activeSajuSeq) clearActiveSajuChart();
     if (options.requireAuthenticated) {
       throw new Error("로그인 상태를 확인하지 못했습니다. 다시 시도해주세요.");
     }
@@ -326,7 +417,7 @@ export async function loadActiveSajuChart(
     throw new Error("저장된 사주 조회에 실패했습니다. 다시 시도해주세요.");
   }
   if (data.entry === null) {
-    clearActiveSajuChart();
+    if (startSeq === activeSajuSeq) clearActiveSajuChart();
     return null;
   }
   const entry = data.entry as StoredSajuChart | undefined;
@@ -338,7 +429,12 @@ export async function loadActiveSajuChart(
     throw new Error("저장된 사주 정보를 확인하지 못했습니다. 다시 시도해주세요.");
   }
 
-  saveActiveSajuChart(entry);
+  // 조회 도중 사용자가 다른 사주로 전환했다면 최신 선택을 유지
+  if (startSeq !== activeSajuSeq) {
+    return readActiveSajuChart() || entry;
+  }
+
+  saveActiveSajuChart(entry, { expectedSeq: startSeq });
   return entry;
 }
 
@@ -347,6 +443,9 @@ export async function loadSajuChartById(
   chartId: string,
   options: { makeActive?: boolean; signal?: AbortSignal } = {},
 ): Promise<StoredSajuChart> {
+  const shouldActivate = options.makeActive !== false;
+  const requestSeq = shouldActivate ? ++activeSajuSeq : activeSajuSeq;
+
   const response = await fetch(
     `/api/saju-charts?chartId=${encodeURIComponent(chartId)}`,
     { cache: "no-store", signal: options.signal },
@@ -357,8 +456,11 @@ export async function loadSajuChartById(
     throw new Error(data?.error || "선택한 사주의 만세력을 불러오지 못했습니다.");
   }
   const entry = data.entry as StoredSajuChart;
-  if (options.makeActive !== false) {
-    saveActiveSajuChart(entry);
+  if (shouldActivate) {
+    if (requestSeq !== activeSajuSeq) {
+      return readActiveSajuChart() || entry;
+    }
+    saveActiveSajuChart(entry, { expectedSeq: requestSeq, forceNotify: true });
   }
   return entry;
 }
