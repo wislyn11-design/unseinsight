@@ -699,6 +699,34 @@
   background: rgba(27, 40, 69, 1);
 }
 
+.serviceLinkRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  align-items: center;
+}
+
+.storeLinkBtn {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 13px;
+  border-radius: 9999px;
+  border: 1px solid rgba(253, 230, 184, 0.85);
+  background: rgba(124, 47, 30, 0.9);
+  color: #fff7eb;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  backdrop-filter: blur(8px);
+  transition: background-color 0.14s ease;
+}
+
+.storeLinkBtn:hover {
+  background: rgba(154, 58, 36, 1);
+}
+
 .typingIndicator {
   display: inline-flex;
   align-items: center;

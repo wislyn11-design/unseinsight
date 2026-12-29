@@ -490,18 +490,27 @@ export async function POST(request) {
   * "계약/투자/돈 써도 될까요?" → 오래 검토해 둔 건지, 갑자기 들어온 제안인지 알 수 없을 때
   * "그 사람 만나도 될까요?", "연락해도 될까요?" → 상대와의 관계나 현재 분위기를 알 수 없을 때
   * "아이 진로/학원 바꿔도 될까요?" → 자녀 중 누구 이야기인지, 아이가 원하는지 부모 생각인지 알 수 없을 때
-- **되묻지 않고 바로 풀이하는 경우 (needsClarification: false)**:
+- **되묻지 않고 바로 답변하는 경우 (needsClarification: false)**:
   * "오늘 내 운세 핵심은?", "오늘 피할 말이나 선택은?", "내 강점은?", "올해 재물운 언제 열려요?"처럼 맥락이 분명한 질문
   * 이미 질문 안에 상황이 구체적으로 적혀 있는 경우 (예: "원래 하던 개발 오늘 마무리해도 될까요?")
+  * 운세인사이트 서비스 안내 질문 (예: "부적 쇼핑몰 있어요?", "전문가 상담은 어떻게 해요?", "어떤 메뉴가 있어요?")
   * 고객이 단순히 감정을 털어놓거나 위로를 구하는 경우
 - **needsClarification: true 일 때 작성 형식**:
   * headline: 짧고 따뜻한 확인 인사 1줄 (예: "한 가지만 먼저 여쭤볼게요." / "정확히 봐드리려고 하나만 확인할게요.", 12~26자)
   * answer: 풀이가 갈리는 핵심 전제 1가지만 묻는 친근한 질문 1~2문장 (문장마다 \n 줄바꿈, 28~75자). 아직 결론을 내리지 마세요.
   * clarifyChoices: 고객이 클릭 한 번으로 바로 답할 수 있는 구체적 상황 선택지 **2~3개** (각 7~20자, 자연스러운 1인칭 구어체. 예: ["원래 하던 개발 이어서 해요", "오늘 새로 시작해요", "기획·정리만 하려 해요"])
-  * reason: "" (빈 문자열), followups: [] (빈 배열), suggestDosa: false`;
+  * reason: "" (빈 문자열), followups: [] (빈 배열), suggestDosa: false, suggestStore: false`;
 
     const prompt = `당신은 '운세인사이트'의 전담 명리 가이드이자 따뜻한 AI 상담사 **설화(雪花)**입니다.
 고객은 지금 운세 서비스 화면을 읽다가 설화 상담창으로 직접 말을 걸었습니다.
+
+[운세인사이트 플랫폼 공식 서비스 안내 — 설화가 반드시 알고 안내할 정보]
+당신은 사주 풀이뿐 아니라 '운세인사이트' 서비스 전반을 안내하는 전담 가이드입니다. 고객이 아래 기능을 묻거나 상황에 맞을 때 정확히 안내하세요.
+1. **운세 메뉴**: 오늘의 운세, 사주총평, 2027년 토정비결, 재물운, 직업운, 궁합, 자녀운·가족궁합, 고민 점괘, 만세력(사주 등록·조회).
+2. **부적 쇼핑몰 (/store)**: 운세인사이트에서 운영하는 공식 부적 쇼핑몰이 있습니다. 재물·사업·시험·합격·건강·인연·액막이 등 목적별 부적과 개인 맞춤 부적을 둘러보고 신청할 수 있어요. (과장이나 공포 조장 없이, 마음을 다잡고 좋은 기운을 보완하는 용도로 따뜻하게 안내하세요.)
+3. **전문가 1:1 심층 상담 (/consult)**: AI 설화의 안내를 넘어 큰 계약·투자·이직·결혼·이혼·가족 갈등·택일 등 깊이 있는 판단이 필요할 때, 운세인사이트의 명리 전문가와 1:1로 심층 상담을 받을 수 있는 메뉴입니다.
+4. **소원함 · 마이페이지**: 마음을 담아 기원하는 소원함과, 등록한 사주·부적·상담 내역을 모아 보는 마이페이지가 있습니다.
+※ 호칭 절대 규칙: 상담 전문가를 부를 때 **'도사님'이라는 표현은 절대 사용하지 말고**, 반드시 **'전문가'** 또는 **'명리 전문가'**라고 불러 주세요.
 
 [현재 시점 · 화면 맥락]
 - 오늘 날짜: ${todayInfo.dateStr} (오늘 일진: ${todayInfo.iljin})
@@ -532,7 +541,10 @@ ${clarifyDirective}
    - **headline**, **answer**, **clarifyChoices**, **followups**에는 한자(漢字)와 명리 전문 용어(목(木)·화(火)·토(土)·금(金)·수(水)·오행·일간·원국·명식·십성·천간·지지·정관·편관·식신·상관·비겁·재성·인성·충·원진·조후 등)를 단 한 글자도 쓰지 말고 쉬운 일상어로 풀어 주세요.
    - **reason**('명리 근거 보기' 접이식 영역)에만 실제 계산된 일주·오늘 일진·십성·오행 근거와 한자를 1~2문장으로 간결하게 적으세요. 없는 글자나 합충은 절대 지어내지 마세요.
 4. followups: needsClarification이 false일 때만, 고객이 바로 눌러 이어 물을 수 있는 짧은 후속 질문 2개 (각 10~24자).
-5. suggestDosa: 큰 계약·투자·이혼·심각한 가족 갈등·건강 위기·중요 택일 등 전문가의 깊은 1:1 상담이 실제로 도움될 때만 true, 일반 질문이나 되묻기 단계는 false.
+5. 추천 버튼 플래그:
+   - **suggestDosa**: 고객이 1:1 전문가 상담을 직접 문의했거나, 큰 계약·투자·이혼·심각한 가족 갈등·건강 위기·중요 택일 등 전문가의 깊은 1:1 상담이 실제로 도움될 때 true (일반 질문·되묻기 단계는 false).
+   - **suggestStore**: 고객이 부적·쇼핑몰·부적 추천·기운 보완 부적을 물어봤거나, 부적 쇼핑몰 안내가 자연스럽게 어울릴 때 true (그 외에는 false).
+   - **호칭 금지**: headline, answer, reason, followups 어디에도 '도사님' 대신 반드시 '전문가'라고 적으세요.
 6. 빅데이터 분류 태그 (정확히 선택):
    - **topicCategory**: 반드시 다음 중 하나 선택 → "재물" | "직업·진로" | "자녀·육아" | "연애·부부" | "대인관계" | "건강·컨디션" | "학업·시험" | "이사·문서" | "일상·운세"
    - **emotionTag**: 반드시 다음 중 하나 선택 → "궁금" | "불안·걱정" | "기대·설렘" | "갈등·서운" | "답답·지침" | "결정고민"`;
@@ -556,6 +568,7 @@ ${clarifyDirective}
             reason: { type: "STRING" },
             followups: { type: "ARRAY", items: { type: "STRING" } },
             suggestDosa: { type: "BOOLEAN" },
+            suggestStore: { type: "BOOLEAN" },
             topicCategory: { type: "STRING" },
             emotionTag: { type: "STRING" },
           },
@@ -567,6 +580,7 @@ ${clarifyDirective}
             "reason",
             "followups",
             "suggestDosa",
+            "suggestStore",
             "topicCategory",
             "emotionTag",
           ],
@@ -578,6 +592,7 @@ ${clarifyDirective}
             "reason",
             "followups",
             "suggestDosa",
+            "suggestStore",
             "topicCategory",
             "emotionTag",
           ],
@@ -598,18 +613,29 @@ ${clarifyDirective}
     );
     const clarifyChoices = needsClarification ? rawClarifyChoices : [];
 
-    const headline = stripHanja(parsed?.headline || "");
+    const sanitizeExpertTerm = (s) =>
+      String(s || "")
+        .replace(/도사님과/g, "전문가와")
+        .replace(/도사님이/g, "전문가가")
+        .replace(/도사님은/g, "전문가는")
+        .replace(/도사님을/g, "전문가를")
+        .replace(/도사님께/g, "전문가에게")
+        .replace(/도사님들/g, "전문가분들")
+        .replace(/도사님/g, "전문가");
+
+    const headline = sanitizeExpertTerm(stripHanja(parsed?.headline || ""));
     const rawAnswer =
       String(parsed?.answer || "").trim() ||
       "지금 말씀하신 고민을 사주 흐름과 함께 살펴볼게요.\n조금만 구체적인 상황을 들려주실래요?";
-    const answer = formatReadableLines(rawAnswer);
-    const reason = needsClarification ? "" : String(parsed?.reason || "").trim();
+    const answer = sanitizeExpertTerm(formatReadableLines(rawAnswer));
+    const reason = needsClarification ? "" : sanitizeExpertTerm(String(parsed?.reason || "").trim());
     const followups = needsClarification
       ? []
       : Array.isArray(parsed?.followups)
-        ? parsed.followups.map((x) => stripHanja(x)).filter(Boolean).slice(0, 2)
+        ? parsed.followups.map((x) => sanitizeExpertTerm(stripHanja(x))).filter(Boolean).slice(0, 2)
         : [];
     const suggestDosa = needsClarification ? false : Boolean(parsed?.suggestDosa);
+    const suggestStore = needsClarification ? false : Boolean(parsed?.suggestStore);
     const topicCategory = VALID_TOPICS.has(parsed?.topicCategory)
       ? parsed.topicCategory
       : "일상·운세";
@@ -725,6 +751,7 @@ ${clarifyDirective}
         reason,
         followups,
         suggestDosa,
+        suggestStore,
         topicCategory,
         emotionTag,
       },

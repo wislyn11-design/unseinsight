@@ -35,6 +35,7 @@ type ChatMessage = {
   reason?: string;
   followups?: string[];
   suggestDosa?: boolean;
+  suggestStore?: boolean;
   isGreeting?: boolean;
   isClarifying?: boolean;
   clarifyChoices?: string[];
@@ -245,7 +246,7 @@ function clampPosition(pos: WindowPos, winWidth: number, winHeight: number): Win
 
 export default function SeolhwaGuideChat() {
   const pathname = usePathname() || "";
-  const isFortuneRoute = pathname.startsWith("/fortune/");
+  const isFortuneRoute = pathname === "/fortune" || pathname.startsWith("/fortune/");
   const serviceKey = resolveServiceKey(pathname);
   const serviceMeta = SERVICE_GREETINGS[serviceKey];
 
@@ -311,6 +312,8 @@ export default function SeolhwaGuideChat() {
   const latestPosRef = useRef<WindowPos | null>(null);
   const latestSizeRef = useRef<WindowSize | null>(null);
   const openRef = useRef(false);
+  const wasFortuneRouteRef = useRef(false);
+  const prevMobileRef = useRef<boolean | null>(null);
   const prevServiceKeyRef = useRef<ServiceKey | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const typingTimerRef = useRef<number | null>(null);
@@ -328,6 +331,7 @@ export default function SeolhwaGuideChat() {
     setMounted(true);
     const mobile = window.innerWidth < 768;
     setIsMobile(mobile);
+    prevMobileRef.current = mobile;
 
     try {
       const savedView = localStorage.getItem(STORAGE_VIEW_MODE);
@@ -339,7 +343,17 @@ export default function SeolhwaGuideChat() {
 
     const onResize = () => {
       const nextMobile = window.innerWidth < 768;
+      const wasMobile = prevMobileRef.current;
+      prevMobileRef.current = nextMobile;
       setIsMobile(nextMobile);
+      if (wasMobile === true && !nextMobile) {
+        // 모바일 폭에서 PC 폭으로 전환되면 설화 상담창을 자동으로 열어 둠
+        setOpen(true);
+        setShowTeaser(false);
+      } else if (wasMobile === false && nextMobile) {
+        // PC 폭에서 모바일 폭으로 줄어들면 기본 닫힘(하단 빠른 입력창)으로 전환
+        setOpen(false);
+      }
       if (!nextMobile) {
         setSize((prev) => {
           if (!prev) return null;
@@ -389,19 +403,52 @@ export default function SeolhwaGuideChat() {
         // 무시
       }
 
-      const closedByUser = sessionStorage.getItem(STORAGE_CLOSED_SESSION) === "1";
-      if (!closedByUser) {
-        setOpen(true);
-      } else {
-        setShowTeaser(true);
+      // PC는 서비스 진입 시 항상 기본 열림 상태로 표시
+      setOpen(true);
+      setShowTeaser(false);
+      try {
+        sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
+      } catch {
+        // 무시
       }
     } else {
+      // 모바일은 기본 닫힘 (하단 빠른 채팅창 + 설화 버튼)
       setOpen(false);
-      setShowTeaser(true);
+      setShowTeaser(false);
     }
 
     return () => window.removeEventListener("resize", onResize);
   }, []);
+
+  // 1-2) 홈 등 외부 페이지에서 운세 서비스로 진입할 때: PC는 항상 자동 열림, 모바일은 기본 닫힘
+  useEffect(() => {
+    if (!mounted) return;
+    const enteringService = !wasFortuneRouteRef.current && isFortuneRoute;
+    wasFortuneRouteRef.current = isFortuneRoute;
+
+    if (!isFortuneRoute) {
+      try {
+        sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
+      } catch {
+        // 무시
+      }
+      return;
+    }
+
+    if (enteringService) {
+      if (!isMobile) {
+        setOpen(true);
+        setShowTeaser(false);
+        try {
+          sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
+        } catch {
+          // 무시
+        }
+      } else {
+        setOpen(false);
+      }
+    }
+  }, [mounted, isFortuneRoute, isMobile]);
 
   // 2) 활성 사주(chartId + 이름) 로드 및 전환 연동 (이벤트 수신 시 재요청 루프 차단)
   const applyActiveEntry = useCallback((active: ReturnType<typeof readActiveSajuChart>) => {
@@ -840,6 +887,7 @@ export default function SeolhwaGuideChat() {
           reason: String(data.reply.reason || ""),
           followups: Array.isArray(data.reply.followups) ? data.reply.followups : [],
           suggestDosa: Boolean(data.reply.suggestDosa),
+          suggestStore: Boolean(data.reply.suggestStore),
           isClarifying: replyIsClarifying,
           clarifyChoices: replyClarifyChoices,
         },
@@ -1059,6 +1107,14 @@ export default function SeolhwaGuideChat() {
     }
   };
 
+  const activeChips = useMemo(() => {
+    const lastSeolhwa = [...messages].reverse().find((m) => m.role === "seolhwa" && !m.isGreeting);
+    if (lastSeolhwa?.followups && lastSeolhwa.followups.length > 0) {
+      return lastSeolhwa.followups;
+    }
+    return serviceMeta.chips;
+  }, [messages, serviceMeta.chips]);
+
   const latestPair = useMemo(() => {
     let lastSeolhwa: ChatMessage | null = null;
     let lastUser: ChatMessage | null = null;
@@ -1173,11 +1229,21 @@ export default function SeolhwaGuideChat() {
             </div>
           )}
         </div>
-        {msg.suggestDosa && (
-          <Link href="/consult" className={styles.dosaLinkBtn}>
-            <span>도사님과 1:1 심층 상담</span>
-            <ArrowRight size={14} aria-hidden="true" />
-          </Link>
+        {(msg.suggestDosa || msg.suggestStore) && (
+          <div className={styles.serviceLinkRow}>
+            {msg.suggestDosa && (
+              <Link href="/consult" className={styles.dosaLinkBtn}>
+                <span>전문가와 1:1 심층 상담</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            )}
+            {msg.suggestStore && (
+              <Link href="/store" className={styles.storeLinkBtn}>
+                <span>부적 쇼핑몰 둘러보기</span>
+                <ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            )}
+          </div>
         )}
       </div>
     );
@@ -1601,6 +1667,23 @@ export default function SeolhwaGuideChat() {
                       renderSeolhwaBubble(latestPair.lastSeolhwa, true)}
                   </>
                 )}
+              </div>
+            )}
+
+            {/* 추천(예상) 질문 칩 (되묻기 선택지가 떠 있을 때는 숨겨서 집중도 유지) */}
+            {!waitingClarify && activeChips.length > 0 && (
+              <div className={styles.quickChips}>
+                {activeChips.map((chip) => (
+                  <button
+                    key={chip}
+                    type="button"
+                    className={styles.quickChip}
+                    disabled={sending}
+                    onClick={() => void sendMessage(chip)}
+                  >
+                    {chip}
+                  </button>
+                ))}
               </div>
             )}
 
