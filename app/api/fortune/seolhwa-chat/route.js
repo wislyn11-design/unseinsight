@@ -78,6 +78,36 @@ const VALID_EMOTIONS = new Set([
   "결정고민",
 ]);
 
+const VALID_FEEDBACK_SIGNALS = new Set([
+  "none",
+  "confirmed",
+  "partial",
+  "mismatch",
+  "fact_correction",
+  "outcome_report",
+]);
+
+function isMissingColumnError(err) {
+  const code = String(err?.code || "");
+  const msg = String(err?.message || "").toLowerCase();
+  return code === "42703" || code === "PGRST204" || msg.includes("column");
+}
+
+const VALID_FEEDBACK_SIGNALS = new Set([
+  "none",
+  "confirmed",
+  "partial",
+  "mismatch",
+  "fact_correction",
+  "outcome_report",
+]);
+
+function isMissingColumnError(err) {
+  const code = String(err?.code || "");
+  const msg = String(err?.message || "").toLowerCase();
+  return code === "42703" || code === "PGRST204" || msg.includes("column");
+}
+
 function configureGoogleCredentials() {
   if (process.env.GOOGLE_APPLICATION_CREDENTIALS) return;
   const serviceAccountJson = process.env.GCP_SERVICE_ACCOUNT_KEY;
@@ -521,13 +551,15 @@ export async function POST(request) {
       console.warn("설화 상담창 만세력 조회 경고:", dbErr?.message || dbErr);
     }
 
-    // 2) 기존 DB 세션의 장기 기억 요약 조회 (테이블 미생성 시 자동 스킵)
+    // 2) 기존 DB 세션의 장기 기억 요약 + 맞춤 기억(personal_memory) + 근황 안부 시점 조회
     let activeSession = null;
     let dbReady = true;
+    let learningColsReady = true;
+    let checkinCandidate = null;
     try {
-      const { data: sess, error: sessErr } = await supabase
+      let { data: sess, error: sessErr } = await supabase
         .from("seolhwa_chat_sessions")
-        .select("id, rolling_summary, message_count")
+        .select("id, rolling_summary, personal_memory, last_checkin_at, message_count, updated_at")
         .eq("user_id", user.id)
         .eq("saju_chart_id", chartKey)
         .eq("is_active", true)
@@ -535,10 +567,48 @@ export async function POST(request) {
         .limit(1)
         .maybeSingle();
 
+      if (sessErr && isMissingColumnError(sessErr)) {
+        learningColsReady = false;
+        const fallback = await supabase
+          .from("seolhwa_chat_sessions")
+          .select("id, rolling_summary, message_count, updated_at")
+          .eq("user_id", user.id)
+          .eq("saju_chart_id", chartKey)
+          .eq("is_active", true)
+          .order("updated_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        sess = fallback.data;
+        sessErr = fallback.error;
+      }
+
       if (sessErr) {
         if (isMissingTableError(sessErr)) dbReady = false;
       } else {
         activeSession = sess || null;
+      }
+
+      // [근황 안부] 마지막 대화/안부로부터 3일(72시간) 이상 지나 재방문한 경우, 과거 핵심 고민 1건을 부드럽게 참조
+      if (activeSession?.id && rawHistory.length <= 2) {
+        const refTime = activeSession.last_checkin_at || activeSession.updated_at;
+        const elapsedMs = refTime ? Date.now() - Date.parse(refTime) : 0;
+        if (Number.isFinite(elapsedMs) && elapsedMs >= 72 * 60 * 60 * 1000) {
+          const { data: pastMsg } = await supabase
+            .from("seolhwa_chat_messages")
+            .select("topic_category, content, created_at")
+            .eq("user_id", user.id)
+            .eq("saju_chart_id", chartKey)
+            .eq("role", "user")
+            .order("created_at", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (pastMsg?.content) {
+            checkinCandidate = {
+              topic: String(pastMsg.topic_category || "일상·운세"),
+              snippet: String(pastMsg.content).replace(/\s+/g, " ").trim().slice(0, 60),
+            };
+          }
+        }
       }
     } catch {
       dbReady = false;
@@ -611,6 +681,10 @@ ${liveCatalogPromptText}
 - 현재 고객이 보고 있는 메뉴: ${pageDesc}
 ${pinnedContext ? `- 고객이 짚어 준 문맥: "${pinnedContext}"` : ""}
 ${activeSession?.rolling_summary ? `- 이전 상담 기억 요약: ${activeSession.rolling_summary}` : ""}
+${activeSession?.personal_memory ? `- [설화가 기억해 둔 고객님의 실제 성향·근황]: ${activeSession.personal_memory}` : ""}
+${checkinCandidate ? `- [재방문 근황 안부 힌트(3일+ 경과)]: 지난번에 고객이 '${checkinCandidate.topic}' 관련으로 "${checkinCandidate.snippet}" 고민을 나눈 적이 있습니다. 이번 질문에 먼저 성실히 답한 뒤, 흐름이 자연스러울 때만 마지막에 1문장으로 "지난번 고민하시던 일은 요즘 좀 어떠신가요?"처럼 따뜻하게 안부를 건네세요.` : ""}
+${activeSession?.personal_memory ? `- [설화가 기억해 둔 고객님의 실제 성향·근황]: ${activeSession.personal_memory}` : ""}
+${checkinCandidate ? `- [재방문 근황 안부 힌트(3일+ 경과)]: 지난번에 고객이 '${checkinCandidate.topic}' 관련으로 "${checkinCandidate.snippet}" 고민을 나눈 적이 있습니다. 이번 질문에 먼저 성실히 답한 뒤, 흐름이 자연스러울 때만 마지막에 1문장으로 "지난번 고민하시던 일은 요즘 좀 어떠신가요?"처럼 따뜻하게 안부를 건네세요.` : ""}
 
 ${activeSummary?.dayGan ? `${buildDayMasterLockBlock(activeSummary.dayGan, { dayJi: activeSummary.dayJi, iljinPillar: { gan: todayInfo.iljinGan, ji: todayInfo.iljinJi } })}
 
@@ -642,9 +716,18 @@ ${clarifyDirective}
    - **suggestStore**: 고객이 부적·쇼핑몰·부적 추천·기운 보완 부적을 물어봤거나, 부적 쇼핑몰 안내가 자연스럽게 어울릴 때 true (그 외에는 false).
    - **recommendedProductIds**: suggestStore가 true이고 위 [실시간 판매 중인 부적 상품 목록]에서 고객의 질문·사주에 어울리는 실제 상품이 있을 때, 해당 상품의 정확한 \`id\` 문자열을 최대 2개까지 배열로 반환하세요. 부적 안내가 불필요하거나 되묻기 단계면 반드시 빈 배열 \`[]\`을 반환하세요.
    - **호칭 금지**: headline, answer, reason, followups 어디에도 '도사님' 대신 반드시 '전문가'라고 적으세요.
-6. 빅데이터 분류 태그 (정확히 선택):
+6. 빅데이터 분류 태그 & 자연 반응 분석 (백그라운드 저장용 — 화면에 절대 평가 요구 금지):
+   - **대화 속 자연 확인**: 매 턴마다 묻지 말고, 핵심 성향·흐름을 짚은 경우에만 가끔 말투로 자연스럽게 "요즘도 비슷한 느낌을 받으실 때가 있나요?"처럼 부드럽게 확인하세요. ("제 풀이가 맞나요?" 같은 평가성 질문은 절대 금지!)
    - **topicCategory**: 반드시 다음 중 하나 선택 → "재물" | "직업·진로" | "자녀·육아" | "연애·부부" | "대인관계" | "건강·컨디션" | "학업·시험" | "이사·문서" | "일상·운세"
-   - **emotionTag**: 반드시 다음 중 하나 선택 → "궁금" | "불안·걱정" | "기대·설렘" | "갈등·서운" | "답답·지침" | "결정고민"`;
+   - **emotionTag**: 반드시 다음 중 하나 선택 → "궁금" | "불안·걱정" | "기대·설렘" | "갈등·서운" | "답답·지침" | "결정고민"
+   - **userFeedbackSignal**: 직전 설화 풀이나 과거 상담에 대한 고객의 이번 메시지 반응을 다음 중 하나로 조용히 분류하세요:
+     * "confirmed": 고객이 "맞아요", "딱 제 성격이에요", "소름 돋네요" 등 공감·적중을 표현한 경우
+     * "partial": 일부는 맞고 일부는 다르다고 말한 경우
+     * "mismatch": "그건 좀 다른데요", "저는 오히려 반대예요" 등 성향·해석 차이를 말한 경우
+     * "fact_correction": 고객이 일간·생년월일·가족관계 등 명리 팩트 오류를 직접 정정한 경우
+     * "outcome_report": "지난번 말씀하신 대로 잘 풀렸어요/계약했어요/불합격했어요" 등 실제 결과·근황을 알려 준 경우
+     * "none": 일반 질문이거나 해당 없는 경우
+   - **extractedTraitMemo**: 고객이 이번 메시지에서 밝힌 본인의 실제 성향·상황·결과가 있다면 향후 맞춤 상담에 기억해 둘 1줄 메모(최대 45자, 실명·연락처 등 개인식별정보 제외). 없으면 빈 문자열 "".`;
 
     const ai = getAiClient();
     const response = await ai.models.generateContent({
@@ -669,6 +752,10 @@ ${clarifyDirective}
             recommendedProductIds: { type: "ARRAY", items: { type: "STRING" } },
             topicCategory: { type: "STRING" },
             emotionTag: { type: "STRING" },
+            userFeedbackSignal: { type: "STRING" },
+            extractedTraitMemo: { type: "STRING" },
+            userFeedbackSignal: { type: "STRING" },
+            extractedTraitMemo: { type: "STRING" },
           },
           required: [
             "needsClarification",
@@ -682,6 +769,10 @@ ${clarifyDirective}
             "recommendedProductIds",
             "topicCategory",
             "emotionTag",
+            "userFeedbackSignal",
+            "extractedTraitMemo",
+            "userFeedbackSignal",
+            "extractedTraitMemo",
           ],
           propertyOrdering: [
             "needsClarification",
@@ -695,6 +786,10 @@ ${clarifyDirective}
             "recommendedProductIds",
             "topicCategory",
             "emotionTag",
+            "userFeedbackSignal",
+            "extractedTraitMemo",
+            "userFeedbackSignal",
+            "extractedTraitMemo",
           ],
         },
       },
@@ -769,6 +864,20 @@ ${clarifyDirective}
     const emotionTag = VALID_EMOTIONS.has(parsed?.emotionTag)
       ? parsed.emotionTag
       : "궁금";
+    const userFeedbackSignal = VALID_FEEDBACK_SIGNALS.has(parsed?.userFeedbackSignal)
+      ? parsed.userFeedbackSignal
+      : "none";
+    const extractedTraitMemo = String(parsed?.extractedTraitMemo || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
+    const userFeedbackSignal = VALID_FEEDBACK_SIGNALS.has(parsed?.userFeedbackSignal)
+      ? parsed.userFeedbackSignal
+      : "none";
+    const extractedTraitMemo = String(parsed?.extractedTraitMemo || "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 60);
 
     // 3) Supabase DB에 사용자 질문 + 설화 답변 + 통계 메타 자동 저장
     let dbSaved = false;
@@ -785,6 +894,20 @@ ${clarifyDirective}
           ? `${prevSummary} / ${snippet}`.slice(-220)
           : snippet;
 
+        // 고객의 실제 성향·근황을 누적하는 맞춤 기억 (최대 360자)
+        const prevMemory = String(activeSession?.personal_memory || "").trim();
+        const mergedMemory =
+          extractedTraitMemo && !prevMemory.includes(extractedTraitMemo)
+            ? (prevMemory ? `${prevMemory} | ${extractedTraitMemo}` : extractedTraitMemo).slice(-360)
+            : prevMemory;
+
+        const sessionExtra = learningColsReady
+          ? {
+              personal_memory: mergedMemory,
+              ...(checkinCandidate ? { last_checkin_at: nowIso } : {}),
+            }
+          : {};
+
         if (!sessionId) {
           const { data: created, error: createErr } = await supabase
             .from("seolhwa_chat_sessions")
@@ -796,6 +919,7 @@ ${clarifyDirective}
               message_count: 2,
               is_active: true,
               updated_at: nowIso,
+              ...sessionExtra,
             })
             .select("id")
             .single();
@@ -811,6 +935,7 @@ ${clarifyDirective}
               rolling_summary: mergedSummary,
               message_count: nextCount,
               updated_at: nowIso,
+              ...sessionExtra,
             })
             .eq("id", sessionId)
             .eq("user_id", user.id);
@@ -838,6 +963,12 @@ ${clarifyDirective}
               age_group: ageGroup,
               gender,
               suggest_dosa: suggestDosa,
+              ...(learningColsReady
+                ? {
+                    user_feedback_signal: userFeedbackSignal,
+                    extracted_trait_memo: extractedTraitMemo,
+                  }
+                : {}),
             },
             {
               session_id: sessionId,
