@@ -966,6 +966,7 @@ export default function SeolhwaGuideChat() {
     setShowHistory(false);
     try {
       localStorage.removeItem(STORAGE_CHAT_PREFIX + (chartId || "default"));
+      localStorage.setItem(STORAGE_VIEW_MODE, "subtitle");
     } catch {
       // 무시
     }
@@ -1647,29 +1648,44 @@ export default function SeolhwaGuideChat() {
               aria-hidden="true"
             />
 
-            {/* 자막 모드(기본): 최신 답변 1개만 깔끔하게 / 대화 모드: 전체 스크롤 */}
+            {/* 자막 모드(기본): 최신 답변 1개만 깔끔하게 / 대화 모드: 하단 정렬 + 전체 스크롤 */}
             {showHistory ? (
-              <div ref={scrollRef} className={styles.messagesArea}>
-                {messages.map((msg) =>
-                  msg.role === "user" ? (
-                    <div key={msg.id} className={styles.msgRowUser}>
-                      <div className={styles.bubbleUser}>{msg.text}</div>
-                    </div>
-                  ) : (
-                    renderSeolhwaBubble(msg, false)
-                  ),
-                )}
+              <div
+                ref={scrollRef}
+                className={styles.messagesArea}
+                style={{ display: "flex", flexDirection: "column" }}
+              >
+                <div
+                  style={{
+                    marginTop: "auto",
+                    width: "100%",
+                    flexShrink: 0,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "inherit",
+                  }}
+                >
+                  {messages.map((msg) =>
+                    msg.role === "user" ? (
+                      <div key={msg.id} className={styles.msgRowUser}>
+                        <div className={styles.bubbleUser}>{msg.text}</div>
+                      </div>
+                    ) : (
+                      renderSeolhwaBubble(msg, false)
+                    ),
+                  )}
 
-                {sending && (
-                  <div className={styles.msgRowSeolhwa}>
-                    <div className={styles.typingIndicator} role="status">
-                      <span>설화가 사주를 살피고 있어요</span>
-                      <span className={styles.typingDot} />
-                      <span className={styles.typingDot} />
-                      <span className={styles.typingDot} />
+                  {sending && (
+                    <div className={styles.msgRowSeolhwa}>
+                      <div className={styles.typingIndicator} role="status">
+                        <span>설화가 사주를 살피고 있어요</span>
+                        <span className={styles.typingDot} />
+                        <span className={styles.typingDot} />
+                        <span className={styles.typingDot} />
+                      </div>
                     </div>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             ) : (
               <div className={styles.subtitleStage}>

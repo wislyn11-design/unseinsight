@@ -93,6 +93,40 @@ function isMissingColumnError(err) {
   return code === "42703" || code === "PGRST204" || msg.includes("column");
 }
 
+function mergePersonalMemory(prevMemory, nextMemo) {
+  const prev = String(prevMemory || "").trim();
+  const next = String(nextMemo || "").replace(/\s+/g, " ").trim();
+  if (!next) return prev;
+  const items = prev ? prev.split(" | ").map((s) => s.trim()).filter(Boolean) : [];
+  const norm = (s) => s.replace(/[^0-9A-Za-z가-힣]/g, "");
+  const bigrams = (s) => {
+    const n = norm(s);
+    const set = new Set();
+    for (let i = 0; i < n.length - 1; i += 1) set.add(n.slice(i, i + 2));
+    return set;
+  };
+  const nextNorm = norm(next);
+  const nextBi = bigrams(next);
+  const isNearDup = items.some((item) => {
+    const itemNorm = norm(item);
+    if (!itemNorm || !nextNorm) return false;
+    if (itemNorm.includes(nextNorm) || nextNorm.includes(itemNorm)) return true;
+    const itemBi = bigrams(item);
+    if (itemBi.size === 0 || nextBi.size === 0) return false;
+    let common = 0;
+    for (const bg of nextBi) {
+      if (itemBi.has(bg)) common += 1;
+    }
+    return common / Math.min(itemBi.size, nextBi.size) >= 0.6;
+  });
+  if (isNearDup) return prev;
+  const updated = [...items, next];
+  while (updated.length > 1 && updated.join(" | ").length > 360) {
+    updated.shift();
+  }
+  return updated.join(" | ").slice(0, 360);
+}
+
 function configureGoogleCredentials() {
   if (process.env.GOOGLE_APPLICATION_CREDENTIALS) return;
   const serviceAccountJson = process.env.GCP_SERVICE_ACCOUNT_KEY;
@@ -710,7 +744,7 @@ ${clarifyDirective}
      * "fact_correction": 고객이 일간·생년월일·가족관계 등 명리 팩트 오류를 직접 정정한 경우
      * "outcome_report": "지난번 말씀하신 대로 잘 풀렸어요/계약했어요/불합격했어요" 등 실제 결과·근황을 알려 준 경우
      * "none": 일반 질문이거나 해당 없는 경우
-   - **extractedTraitMemo**: 고객이 이번 메시지에서 밝힌 본인의 실제 성향·상황·결과가 있다면 향후 맞춤 상담에 기억해 둘 1줄 메모(최대 45자, 실명·연락처 등 개인식별정보 제외). 없으면 빈 문자열 "".`;
+   - **extractedTraitMemo**: 고객이 이번 메시지에서 새로 밝힌 본인의 실제 성향·상황·결과가 있다면 향후 맞춤 상담에 기억해 둘 1줄 메모(최대 45자, 실명·연락처 등 개인식별정보 제외). 이미 기억된 성향·근황과 같거나 새로 추가할 내용이 없으면 빈 문자열 "".`;
 
     const ai = getAiClient();
     const response = await ai.models.generateContent({
@@ -864,12 +898,9 @@ ${clarifyDirective}
           ? `${prevSummary} / ${snippet}`.slice(-220)
           : snippet;
 
-        // 고객의 실제 성향·근황을 누적하는 맞춤 기억 (최대 360자)
+        // 고객의 실제 성향·근황을 누적하는 맞춤 기억 (유사 중복 제거, 최대 360자)
         const prevMemory = String(activeSession?.personal_memory || "").trim();
-        const mergedMemory =
-          extractedTraitMemo && !prevMemory.includes(extractedTraitMemo)
-            ? (prevMemory ? `${prevMemory} | ${extractedTraitMemo}` : extractedTraitMemo).slice(-360)
-            : prevMemory;
+        const mergedMemory = mergePersonalMemory(prevMemory, extractedTraitMemo);
 
         const sessionExtra = learningColsReady
           ? {
