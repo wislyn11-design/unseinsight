@@ -59,7 +59,32 @@ type WindowSize = {
 };
 
 const STORAGE_CLOSED_SESSION = "unseinsight:seolhwa-closed-v1";
-const STORAGE_GREETED_SESSION = "unseinsight:seolhwa-greeted-v3";
+const STORAGE_CLOSED_PERSIST = "unseinsight:seolhwa-closed-persist-v1";
+
+function isUserClosedSeolhwa(): boolean {
+  try {
+    return (
+      localStorage.getItem(STORAGE_CLOSED_PERSIST) === "1" ||
+      sessionStorage.getItem(STORAGE_CLOSED_SESSION) === "1"
+    );
+  } catch {
+    return false;
+  }
+}
+
+function setUserClosedSeolhwa(closed: boolean) {
+  try {
+    if (closed) {
+      localStorage.setItem(STORAGE_CLOSED_PERSIST, "1");
+      sessionStorage.setItem(STORAGE_CLOSED_SESSION, "1");
+    } else {
+      localStorage.removeItem(STORAGE_CLOSED_PERSIST);
+      sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
+    }
+  } catch {
+    // 무시
+  }
+}
 const STORAGE_POS = "unseinsight:seolhwa-pos-v3";
 const STORAGE_SIZE = "unseinsight:seolhwa-size-v3";
 const STORAGE_VIEW_MODE = "unseinsight:seolhwa-view-v2";
@@ -198,37 +223,38 @@ function splitReadableLines(rawText: string): string[] {
   return result;
 }
 
-function buildGreetingMessage(
-  serviceKey: ServiceKey,
-  profileName: string,
-  includeHello: boolean,
-): ChatMessage {
-  const meta = SERVICE_GREETINGS[serviceKey];
-  const cleanName =
-    profileName && profileName !== "내 사주" && profileName !== "본인" ? profileName : "";
-
-  if (includeHello) {
-    const helloLine = cleanName
-      ? `안녕하세요, ${cleanName}님! 설화예요.`
-      : "안녕하세요, 설화예요.";
-    return {
-      id: makeMsgId(),
-      role: "seolhwa",
-      headline: helloLine,
-      text: `${meta.menuLead}\n${meta.body}`,
-      serviceKey,
-      isGreeting: true,
-    };
-  }
-
+function buildGreetingMessage(serviceKey: ServiceKey): ChatMessage {
   return {
     id: makeMsgId(),
     role: "seolhwa",
-    headline: meta.menuLead,
-    text: meta.body,
+    headline: "안녕하세요, 설화예요.",
+    text: "궁금한 것이 있으면 언제든지 말씀해 주세요.",
     serviceKey,
     isGreeting: true,
   };
+}
+
+function isLegacyGreetingMessage(msg: ChatMessage | null | undefined): boolean {
+  if (!msg) return true;
+  if (msg.isGreeting) return true;
+  if (msg.role === "seolhwa" && !msg.reason) {
+    const combined = `${msg.headline || ""} ${msg.text || ""}`;
+    if (
+      combined.includes("하루 흐름이나 일정 고민이 생기면") ||
+      combined.includes("타고난 기질이나 대운의 흐름 중") ||
+      combined.includes("다가올 한 해의 기회나 조심할 달이") ||
+      combined.includes("돈이 모이는 흐름이나 지출·투자 타이밍 중") ||
+      combined.includes("이직, 도전, 승진이나 직장 안의 고민을") ||
+      combined.includes("두 사람이 잘 맞는 지점이나 부딪히는 이유 중") ||
+      combined.includes("아이의 기질, 진로, 부모와의 소통 고민을") ||
+      combined.includes("지금 마음에 걸리는 선택이 있으시면") ||
+      combined.includes("내 사주에서 강한 기운과 부족한 기운을") ||
+      combined.includes("궁금한 것이 있으면 언제든지 말씀해 주세요.")
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function clampSize(size: WindowSize): WindowSize {
@@ -267,9 +293,8 @@ export default function SeolhwaGuideChat() {
   const [showHistory, setShowHistory] = useState(false);
   const [largeFont, setLargeFont] = useState(false);
 
-  // 사주 연결 상태 (chartId + 고객 이름)
+  // 사주 연결 상태 (chartId)
   const [chartId, setChartId] = useState("");
-  const [profileName, setProfileName] = useState("");
   const [chartReady, setChartReady] = useState(false);
   const [historyHydrated, setHistoryHydrated] = useState(false);
 
@@ -361,9 +386,11 @@ export default function SeolhwaGuideChat() {
       prevMobileRef.current = nextMobile;
       setIsMobile(nextMobile);
       if (wasMobile === true && !nextMobile) {
-        // 모바일 폭에서 PC 폭으로 전환되면 설화 상담창을 자동으로 열어 둠
-        setOpen(true);
-        setShowTeaser(false);
+        // 모바일 폭에서 PC 폭으로 전환 시, 사용자가 X로 닫아 두지 않은 경우에만 열어 둠
+        if (!isUserClosedSeolhwa()) {
+          setOpen(true);
+          setShowTeaser(false);
+        }
       } else if (wasMobile === false && nextMobile) {
         // PC 폭에서 모바일 폭으로 줄어들면 기본 닫힘(하단 빠른 입력창)으로 전환
         setOpen(false);
@@ -417,14 +444,9 @@ export default function SeolhwaGuideChat() {
         // 무시
       }
 
-      // PC는 서비스 진입 시 항상 기본 열림 상태로 표시
-      setOpen(true);
+      // PC는 사용자가 X로 닫아 두지 않았을 때만 기본 열림 상태로 표시
+      setOpen(!isUserClosedSeolhwa());
       setShowTeaser(false);
-      try {
-        sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
-      } catch {
-        // 무시
-      }
     } else {
       // 모바일은 기본 닫힘 (하단 빠른 채팅창 + 설화 버튼)
       setOpen(false);
@@ -434,29 +456,21 @@ export default function SeolhwaGuideChat() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  // 1-2) 홈 등 외부 페이지에서 운세 서비스로 진입할 때: PC는 항상 자동 열림, 모바일은 기본 닫힘
+  // 1-2) 홈 등 외부 페이지에서 운세 서비스로 진입할 때: 사용자가 X로 닫았으면 계속 닫힘 유지
   useEffect(() => {
     if (!mounted) return;
     const enteringService = !wasFortuneRouteRef.current && isFortuneRoute;
     wasFortuneRouteRef.current = isFortuneRoute;
 
-    if (!isFortuneRoute) {
-      try {
-        sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
-      } catch {
-        // 무시
-      }
-      return;
-    }
+    if (!isFortuneRoute) return;
 
     if (enteringService) {
       if (!isMobile) {
-        setOpen(true);
-        setShowTeaser(false);
-        try {
-          sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
-        } catch {
-          // 무시
+        if (!isUserClosedSeolhwa()) {
+          setOpen(true);
+          setShowTeaser(false);
+        } else {
+          setOpen(false);
         }
       } else {
         setOpen(false);
@@ -464,12 +478,9 @@ export default function SeolhwaGuideChat() {
     }
   }, [mounted, isFortuneRoute, isMobile]);
 
-  // 2) 활성 사주(chartId + 이름) 로드 및 전환 연동 (이벤트 수신 시 재요청 루프 차단)
+  // 2) 활성 사주(chartId) 로드 및 전환 연동 (이벤트 수신 시 재요청 루프 차단)
   const applyActiveEntry = useCallback((active: ReturnType<typeof readActiveSajuChart>) => {
     setChartId(active?.chartId || "");
-    const bp = active?.birthProfile as Record<string, unknown> | undefined;
-    const rawName = String(bp?.profileName || "").trim();
-    setProfileName(rawName && rawName !== "내 사주" ? rawName : "");
     setChartReady(true);
   }, []);
 
@@ -516,7 +527,9 @@ export default function SeolhwaGuideChat() {
         const raw = localStorage.getItem(STORAGE_CHAT_PREFIX + (chartId || "default"));
         if (raw) {
           const parsed = JSON.parse(raw) as ChatMessage[];
-          if (Array.isArray(parsed)) localMsgs = parsed.slice(-24);
+          if (Array.isArray(parsed)) {
+            localMsgs = parsed.filter((m) => !isLegacyGreetingMessage(m)).slice(-24);
+          }
         }
       } catch {
         // 무시
@@ -548,57 +561,38 @@ export default function SeolhwaGuideChat() {
     };
   }, [mounted, chartReady, chartId, isFortuneRoute]);
 
-  // localStorage 동기화 백업
+  // localStorage 동기화 백업 (인사말 제외, 실제 대화만 저장)
   useEffect(() => {
-    if (!mounted || !chartReady || !historyHydrated || messages.length === 0) return;
+    if (!mounted || !chartReady || !historyHydrated) return;
+    const realMsgs = messages.filter((m) => !isLegacyGreetingMessage(m));
     try {
-      localStorage.setItem(
-        STORAGE_CHAT_PREFIX + (chartId || "default"),
-        JSON.stringify(messages.slice(-24)),
-      );
+      if (realMsgs.length > 0) {
+        localStorage.setItem(
+          STORAGE_CHAT_PREFIX + (chartId || "default"),
+          JSON.stringify(realMsgs.slice(-24)),
+        );
+      } else {
+        localStorage.removeItem(STORAGE_CHAT_PREFIX + (chartId || "default"));
+      }
     } catch {
       // 무시
     }
   }, [messages, mounted, chartReady, historyHydrated, chartId]);
 
-  // 4) 첫 진입 시 "안녕하세요" 인사 + 운세 메뉴 변경 시 메뉴별 줄바꿈 인사
+  // 4) 대화가 없을 때만 기본 인사 1회 표시 · 채팅 시작 후에는 인사말 제거
   useEffect(() => {
     if (!mounted || !isFortuneRoute || !chartReady || !historyHydrated) return;
-    const isRouteChanged = prevServiceKeyRef.current !== serviceKey;
     prevServiceKeyRef.current = serviceKey;
 
-    let alreadyGreeted = false;
-    try {
-      alreadyGreeted = sessionStorage.getItem(STORAGE_GREETED_SESSION) === "1";
-    } catch {
-      // 무시
-    }
-
     setMessages((prev) => {
-      const last = prev[prev.length - 1];
-      if (last?.isGreeting && last?.serviceKey === serviceKey) return prev;
-      const includeHello = !alreadyGreeted;
-      if (includeHello) {
-        try {
-          sessionStorage.setItem(STORAGE_GREETED_SESSION, "1");
-        } catch {
-          // 무시
-        }
+      const realMsgs = prev.filter((m) => !isLegacyGreetingMessage(m));
+      if (realMsgs.length > 0) {
+        return realMsgs.length === prev.length ? prev : realMsgs;
       }
-      return [
-        ...prev.slice(-22),
-        buildGreetingMessage(serviceKey, profileName, includeHello),
-      ];
+      if (prev.length === 1 && prev[0]?.isGreeting) return prev;
+      return [buildGreetingMessage(serviceKey)];
     });
-
-    if (isRouteChanged && !openRef.current) {
-      setShowTeaser(true);
-      if (teaserTimerRef.current) window.clearTimeout(teaserTimerRef.current);
-      teaserTimerRef.current = window.setTimeout(() => {
-        setShowTeaser(false);
-      }, 5200);
-    }
-  }, [serviceKey, mounted, isFortuneRoute, chartReady, historyHydrated, profileName]);
+  }, [serviceKey, mounted, isFortuneRoute, chartReady, historyHydrated]);
 
   // 5) 외부 버튼·하단 입력창 연동 이벤트 ('seolhwa:open' / autoSend 지원)
   useEffect(() => {
@@ -616,11 +610,7 @@ export default function SeolhwaGuideChat() {
       if (nextContext && !shouldAutoSend) setPinnedContext(nextContext);
       setOpen(true);
       setShowTeaser(false);
-      try {
-        sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
-      } catch {
-        // 무시
-      }
+      setUserClosedSeolhwa(false);
 
       if (shouldAutoSend) {
         setInput("");
@@ -872,7 +862,7 @@ export default function SeolhwaGuideChat() {
       text,
       serviceKey,
     };
-    const nextHistory = [...messages, userMsg];
+    const nextHistory = [...messages.filter((m) => !isLegacyGreetingMessage(m)), userMsg];
     setMessages(nextHistory);
     setSending(true);
 
@@ -950,21 +940,13 @@ export default function SeolhwaGuideChat() {
   const handleClose = () => {
     setOpen(false);
     setShowTeaser(false);
-    try {
-      sessionStorage.setItem(STORAGE_CLOSED_SESSION, "1");
-    } catch {
-      // 무시
-    }
+    setUserClosedSeolhwa(true);
   };
 
   const handleOpen = () => {
     setOpen(true);
     setShowTeaser(false);
-    try {
-      sessionStorage.removeItem(STORAGE_CLOSED_SESSION);
-    } catch {
-      // 무시
-    }
+    setUserClosedSeolhwa(false);
   };
 
   const handleMobileQuickSubmit = () => {
@@ -976,7 +958,7 @@ export default function SeolhwaGuideChat() {
   };
 
   const handleResetChat = () => {
-    const freshGreeting = buildGreetingMessage(serviceKey, profileName, true);
+    const freshGreeting = buildGreetingMessage(serviceKey);
     setMessages([freshGreeting]);
     setPinnedContext("");
     setError("");

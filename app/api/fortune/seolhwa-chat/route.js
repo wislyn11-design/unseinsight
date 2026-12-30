@@ -956,6 +956,12 @@ ${clarifyDirective}
               age_group: ageGroup,
               gender,
               suggest_dosa: suggestDosa,
+              ...(learningColsReady
+                ? {
+                    user_feedback_signal: "none",
+                    extracted_trait_memo: "",
+                  }
+                : {}),
             },
           ]);
 
