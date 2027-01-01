@@ -17,6 +17,86 @@ const JI_HAN = {
   오: "午", 미: "未", 신: "申", 유: "酉", 술: "戌", 해: "亥",
 };
 
+const GAN_EL = {
+  갑: "목", 을: "목", 병: "화", 정: "화", 무: "토",
+  기: "토", 경: "금", 신: "금", 임: "수", 계: "수",
+};
+
+const JI_EL = {
+  자: "수", 축: "토", 인: "목", 묘: "목", 진: "토", 사: "화",
+  오: "화", 미: "토", 신: "금", 유: "금", 술: "토", 해: "수",
+};
+
+const EL_HAN = { 목: "목(木)", 화: "화(火)", 토: "토(土)", 금: "금(金)", 수: "수(水)" };
+
+function isMissingColumnError(err) {
+  const code = String(err?.code || "");
+  const msg = String(err?.message || "").toLowerCase();
+  return code === "42703" || code === "PGRST204" || msg.includes("column");
+}
+
+function formatPillar(p) {
+  const g = String(p?.gan || p?.stem || "").trim();
+  const j = String(p?.ji || p?.branch || "").trim();
+  if (!g || !j) return "";
+  return `${g}${j}(${GAN_HAN[g] || ""}${JI_HAN[j] || ""})`;
+}
+
+export function deriveSajuContext(chartData, profile = null) {
+  const saju = unwrapSajuObject(chartData);
+  if (!saju || typeof saju !== "object") return {};
+  const dayGan = String(saju?.day?.gan || saju?.day?.stem || "").trim();
+  const dayJi = String(saju?.day?.ji || saju?.day?.branch || "").trim();
+  if (!dayGan || !dayJi) return {};
+
+  const yearPillar = formatPillar(saju?.year);
+  const monthPillar = formatPillar(saju?.month);
+  const dayPillar = formatPillar(saju?.day);
+  const hourPillar = formatPillar(saju?.hour);
+  const monthJi = String(saju?.month?.ji || saju?.month?.branch || "").trim();
+
+  const counts = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
+  for (const p of [saju?.year, saju?.month, saju?.day, saju?.hour]) {
+    const g = String(p?.gan || p?.stem || "").trim();
+    const j = String(p?.ji || p?.branch || "").trim();
+    if (GAN_EL[g]) counts[GAN_EL[g]] += 1;
+    if (JI_EL[j]) counts[JI_EL[j]] += 1;
+  }
+
+  const missingElements = Object.entries(counts)
+    .filter(([, v]) => v === 0)
+    .map(([k]) => EL_HAN[k]);
+  const excessElements = Object.entries(counts)
+    .filter(([, v]) => v >= 3)
+    .map(([k, v]) => `${EL_HAN[k]} ${v}자`);
+
+  const bp = Array.isArray(profile) ? profile[0] : profile;
+  const pillarsLabel = [
+    yearPillar ? `년주 ${yearPillar}` : "",
+    monthPillar ? `월주 ${monthPillar}` : "",
+    dayPillar ? `일주 ${dayPillar}` : "",
+    hourPillar ? `시주 ${hourPillar}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  return {
+    dayGan,
+    dayJi,
+    dayPillar,
+    yearPillar,
+    monthPillar,
+    monthJi,
+    hourPillar,
+    pillarsLabel,
+    elementCounts: Object.fromEntries(Object.entries(counts).map(([k, v]) => [EL_HAN[k], v])),
+    missingElements,
+    excessElements,
+    todayDate: new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10),
+    relation: String(bp?.relationship || (bp?.is_primary ? "self" : "")),
+  };
+}
+
 function isMissingTableError(err) {
   const code = String(err?.code || "");
   const msg = String(err?.message || "").toLowerCase();
@@ -160,6 +240,7 @@ export async function recordUnifiedChatTurn({
     const resolvedEmotion = String(emotionTag || "").trim() || inferEmotionTag(cleanQuestion);
 
     const derived = chartData || profile ? deriveChartMeta(chartData, profile) : null;
+    const resolvedSajuContext = chartData ? deriveSajuContext(chartData, profile) : {};
     const resolvedDayPillar = String(dayPillar || derived?.dayPillar || "").trim();
     const resolvedAgeGroup =
       String(ageGroup || "").trim() ||
@@ -235,7 +316,7 @@ export async function recordUnifiedChatTurn({
     if (!sessionId) return { saved: false, reason: "no_session" };
 
     // [2] 사용자 질문 + AI 상담 답변 2건을 설화 통합 메시지 테이블에 함께 저장
-    const { error: insErr } = await supabase.from("seolhwa_chat_messages").insert([
+    const baseRows = [
       {
         session_id: sessionId,
         user_id: userId,
@@ -270,7 +351,16 @@ export async function recordUnifiedChatTurn({
         gender: resolvedGender,
         suggest_dosa: Boolean(suggestDosa),
       },
-    ]);
+    ];
+
+    let { error: insErr } = await supabase
+      .from("seolhwa_chat_messages")
+      .insert(baseRows.map((row) => ({ ...row, saju_context: resolvedSajuContext })));
+
+    if (insErr && isMissingColumnError(insErr)) {
+      const retry = await supabase.from("seolhwa_chat_messages").insert(baseRows);
+      insErr = retry.error;
+    }
 
     if (insErr) throw insErr;
     return { saved: true, sessionId };

@@ -946,8 +946,39 @@ ${clarifyDirective}
           const dayPillar = activeSummary?.dayPillar || "";
           const ageGroup = activeSummary?.ageGroup || "미상";
           const gender = activeSummary?.gender || "미지정";
+          const pillarsLabel = String(activeSummary?.pillarsLabel || "");
+          const yearMatch = pillarsLabel.match(/년주\s+([^\s\[]+)/);
+          const monthMatch = pillarsLabel.match(/월주\s+([^\s\[]+)/);
+          const hourMatch = pillarsLabel.match(/시주\s+([^\s\[]+)/);
+          const monthPillar = monthMatch ? monthMatch[1] : "";
+          const sajuContext = activeSummary
+            ? {
+                dayGan: activeSummary.dayGan || "",
+                dayJi: activeSummary.dayJi || "",
+                dayPillar,
+                yearPillar: yearMatch ? yearMatch[1] : "",
+                monthPillar,
+                monthJi: monthPillar ? monthPillar.slice(1, 2) : "",
+                hourPillar: hourMatch ? hourMatch[1] : "",
+                pillarsLabel,
+                elementCounts: activeSummary.elementCounts || {},
+                missingElements: Array.isArray(activeSummary.missingElements)
+                  ? activeSummary.missingElements
+                  : [],
+                excessElements: Array.isArray(activeSummary.excessElements)
+                  ? activeSummary.excessElements
+                  : [],
+                todaySipseong: activeSummary.todaySipseong || "",
+                todayDate: new Date(Date.now() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10),
+                todayIljin:
+                  todayInfo?.iljinGan && todayInfo?.iljinJi
+                    ? `${todayInfo.iljinGan}${todayInfo.iljinJi}`
+                    : "",
+                relation: activeSummary.relation || "",
+              }
+            : {};
 
-          const { error: insErr } = await supabase.from("seolhwa_chat_messages").insert([
+          const baseRows = [
             {
               session_id: sessionId,
               user_id: user.id,
@@ -994,7 +1025,16 @@ ${clarifyDirective}
                   }
                 : {}),
             },
-          ]);
+          ];
+
+          let { error: insErr } = await supabase
+            .from("seolhwa_chat_messages")
+            .insert(baseRows.map((row) => ({ ...row, saju_context: sajuContext })));
+
+          if (insErr && isMissingColumnError(insErr)) {
+            const retry = await supabase.from("seolhwa_chat_messages").insert(baseRows);
+            insErr = retry.error;
+          }
 
           if (insErr) throw insErr;
           dbSaved = true;

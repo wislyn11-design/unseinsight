@@ -28,6 +28,7 @@ const CORE_MENU = [
 const STATS_SUBMENU = [
   { key: "logs", label: "로그 정보", href: "/admin/operations/logs" },
   { key: "ai", label: "AI 풀이", href: "/admin/operations/stats" },
+  { key: "seolhwa", label: "설화 상담 · 학습", href: "/admin/operations/seolhwa" },
 ];
 
 const FORTUNE_CHAPTERS = [
