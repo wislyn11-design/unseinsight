@@ -1021,42 +1021,458 @@
   }
 }
 
-@media (max-width: 767px) {
+/* ==================== 모바일 전용 컴팩트 레이아웃 (768px 이하 · PC 레이아웃 무영향) ==================== */
+@media (max-width: 768px) {
+  .page {
+    padding-bottom: 156px;
+  }
+
+  /* 히어로 */
+  .heroWrap {
+    padding: 6px 0 0;
+  }
   .hero {
-    padding: 26px 22px;
-    border-radius: 20px;
+    padding: 14px 14px;
+    border-radius: 14px;
+  }
+  .heroTopRow {
+    gap: 5px;
+  }
+  .heroBadge,
+  .pillarsBadge {
+    padding: 3px 9px;
+    gap: 4px;
+    font-size: 11.5px;
+  }
+  .heroTitle {
+    margin-top: 8px;
+    font-size: 19.5px;
+    line-height: 1.3;
   }
   .heroDesc {
-    font-size: 17.5px;
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.52;
   }
-  .sectionTitle {
-    font-size: 24px;
+
+  /* 컨테이너 & 상단 5개 서브메뉴 탭 */
+  .container {
+    margin-top: 12px;
+    gap: 12px;
   }
-  .sectionSub {
-    font-size: 17px;
+  .subTabBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-bottom: 10px;
   }
   .subTabBtn {
+    flex: 1 1 auto;
+    padding: 7px 9px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    line-height: 1.25;
+    text-align: center;
+    word-break: keep-all;
+  }
+
+  /* 상태 배너 & 로딩 카드 */
+  .statusCard {
+    padding: 11px 12px;
+    border-radius: 12px;
+    gap: 8px;
+    font-size: 13.5px;
+  }
+  .statusActionBtn {
+    padding: 8px 13px;
+    border-radius: 9px;
+    font-size: 13px;
+  }
+  .loadingCard {
+    padding: 26px 16px;
+    border-radius: 14px;
+    gap: 8px;
+  }
+  .loadingRing {
+    width: 34px;
+    height: 34px;
+    border-width: 3px;
+  }
+  .loadingTitle {
     font-size: 16.5px;
-    padding: 10px 16px;
   }
-  .topicGrid,
-  .dilemmaGrid {
-    grid-template-columns: 1fr;
+  .loadingDesc {
+    font-size: 13.5px;
+    line-height: 1.55;
   }
-  .monthGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  /* STEP 1: 고민 선택 네모박스 (2열 × 3행 컴팩트 타일 · 한 화면에 6개 전체 파악) */
+  .sectionHeader {
+    gap: 6px;
   }
-  .card,
-  .questionCard,
-  .coreSentenceCard,
-  .followupSection {
-    padding: 22px 20px;
+  .sectionTitle {
+    font-size: 17.5px;
+    line-height: 1.32;
+  }
+  .sectionSub {
+    margin-top: 4px;
+    font-size: 12.5px;
+    line-height: 1.48;
+    word-break: keep-all;
+  }
+  .topicGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px !important;
+  }
+  .topicCard {
+    gap: 6px;
+    padding: 12px 11px;
+    border-radius: 13px;
+    border-width: 1.5px;
+  }
+  .topicIcon {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    font-size: 17px;
+  }
+  .topicTitle {
+    margin-top: 1px;
+    font-size: 14.5px;
+    line-height: 1.3;
+    word-break: keep-all;
+  }
+  .topicDesc {
+    font-size: 12px;
+    line-height: 1.44;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .topicArrow {
+    padding-top: 4px;
+    font-size: 11.5px;
+    line-height: 1.25;
+  }
+
+  /* STEP 2: 예리한 질문 3개 대화 영역 */
+  .interviewWrap {
+    gap: 12px;
+  }
+  .interviewTopBar {
+    padding: 10px 12px;
+    border-radius: 12px;
+    gap: 8px;
+  }
+  .interviewTopicBadge {
+    gap: 6px;
+    font-size: 14.5px;
+  }
+  .interviewStepPills {
+    gap: 5px;
+  }
+  .stepPill {
+    padding: 4px 9px;
+    font-size: 11.5px;
+  }
+  .backLinkBtn {
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
+  .answeredList {
+    gap: 8px;
+  }
+  .answeredPair {
+    gap: 6px;
+  }
+  .aiBubbleSmall {
+    max-width: 92%;
+    padding: 9px 12px;
+    border-radius: 12px 12px 12px 4px;
+    font-size: 13.5px;
+    line-height: 1.52;
+    word-break: keep-all;
+  }
+  .userBubble {
+    max-width: 90%;
+    padding: 9px 12px;
+    border-radius: 12px 12px 4px 12px;
+    font-size: 13.5px;
+    line-height: 1.52;
+    word-break: keep-all;
+  }
+  .questionCard {
+    padding: 15px 13px;
+    border-radius: 14px;
+  }
+  .questionMeta {
+    padding: 3px 9px;
+    font-size: 11.5px;
   }
   .questionHeading {
-    font-size: 23px;
+    margin: 8px 0 5px;
+    font-size: 16.5px;
+    line-height: 1.42;
   }
-  .bodyPara,
+  .questionHint {
+    font-size: 13px;
+    line-height: 1.55;
+    word-break: keep-all;
+  }
+  .exampleChips {
+    margin-top: 11px;
+    gap: 6px;
+  }
+  .exampleChip {
+    width: 100%;
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    line-height: 1.44;
+    word-break: keep-all;
+  }
+  .skipRow {
+    margin-top: 12px;
+    padding-top: 10px;
+    gap: 6px;
+  }
+  .skipHint {
+    font-size: 12px;
+  }
+  .skipBtn {
+    font-size: 13px;
+  }
+
+  /* STEP 3: 맞춤 직업운 리포트 */
+  .reportStack {
+    gap: 12px;
+  }
+  .coreSentenceCard {
+    padding: 14px 13px 14px 16px;
+    border-radius: 14px;
+  }
+  .coreSentenceCard::before {
+    width: 4px;
+  }
+  .coreTop {
+    gap: 6px;
+  }
+  .coreBadge {
+    padding: 3px 9px;
+    font-size: 11.5px;
+  }
+  .askBtnLight,
+  .askBtn {
+    padding: 4px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .coreText {
+    margin: 10px 0 5px;
+    font-size: 16.5px;
+    line-height: 1.5;
+  }
+  .situationLine {
+    font-size: 13.5px;
+    line-height: 1.55;
+    word-break: keep-all;
+  }
+  .card {
+    padding: 15px 13px;
+    border-radius: 14px;
+  }
+  .cardHeader {
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+  .cardTitle {
+    gap: 7px;
+    font-size: 16px;
+    line-height: 1.35;
+    word-break: keep-all;
+  }
+  .cardAccent {
+    width: 3.5px;
+    height: 16px;
+    flex-shrink: 0;
+  }
+  .narrativeStack {
+    gap: 10px;
+  }
+  .bodyPara {
+    font-size: 14.5px;
+    line-height: 1.74;
+    word-break: keep-all;
+  }
+
+  /* 갈림길 비교 A vs B */
+  .dilemmaGrid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .optionCard {
+    padding: 13px 12px;
+    border-radius: 12px;
+    gap: 8px;
+  }
+  .optionTag {
+    padding: 3px 9px;
+    font-size: 11.5px;
+  }
+  .optionTitle {
+    font-size: 15.5px;
+    line-height: 1.38;
+    word-break: keep-all;
+  }
+  .optionPros {
+    padding-left: 16px;
+    gap: 6px;
+    font-size: 14px;
+    line-height: 1.64;
+    word-break: keep-all;
+  }
+  .optionCaution {
+    padding: 9px 11px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.55;
+    word-break: keep-all;
+  }
+
+  /* 2027년 12개월 커리어 흐름 (4열 × 3행 한눈에 보기) */
+  .legendRow {
+    gap: 10px;
+    font-size: 12px;
+    margin-bottom: 10px;
+  }
+  .signalDot {
+    width: 8px;
+    height: 8px;
+  }
+  .monthGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .monthCell {
+    padding: 8px 3px;
+    gap: 3px;
+    border-radius: 10px;
+  }
+  .monthNum {
+    font-size: 13.5px;
+  }
+  .monthKeyword {
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .monthDetailBox {
+    margin-top: 10px;
+    padding: 12px;
+    border-radius: 11px;
+  }
+  .monthDetailTop {
+    gap: 6px;
+    margin-bottom: 5px;
+    font-size: 14.5px;
+  }
+  .monthDetailText {
+    font-size: 14px;
+    line-height: 1.66;
+    word-break: keep-all;
+  }
+
+  /* 체크리스트 · 명리 근거 · 이어 묻기 / 내 일 고민 상담 */
+  .checklist {
+    gap: 7px;
+  }
+  .checkItem {
+    padding: 11px 12px;
+    gap: 9px;
+    border-radius: 11px;
+  }
+  .checkBox {
+    width: 19px;
+    height: 19px;
+    border-radius: 5px;
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .checkTitle {
+    font-size: 14.5px;
+    line-height: 1.4;
+    word-break: keep-all;
+  }
+  .checkDetail {
+    margin-top: 3px;
+    font-size: 13px;
+    line-height: 1.56;
+    word-break: keep-all;
+  }
+  .reasonDetails {
+    padding: 12px 13px;
+    border-radius: 12px;
+  }
+  .reasonDetails summary {
+    font-size: 13.5px;
+    gap: 7px;
+  }
+  .reasonBody {
+    margin-top: 8px;
+    font-size: 13.5px;
+    line-height: 1.66;
+    word-break: keep-all;
+  }
+  .reasonTags {
+    margin-top: 8px;
+    gap: 5px;
+  }
+  .reasonTag {
+    padding: 3px 9px;
+    font-size: 11.5px;
+  }
+  .followupSection {
+    padding: 14px 13px;
+    border-radius: 14px;
+    gap: 10px;
+  }
+  .followupList {
+    gap: 10px;
+  }
   .aiAnswerBubble {
-    font-size: 18.5px;
+    max-width: 100%;
+    padding: 13px;
+    border-radius: 13px 13px 13px 4px;
+    font-size: 14.5px;
+    line-height: 1.7;
+    word-break: keep-all;
+  }
+  .inlineReasonDetails {
+    margin-top: 8px;
+    padding-top: 8px;
+    font-size: 12.5px;
+  }
+  .inlineFollowupChips {
+    margin-top: 8px;
+    gap: 6px;
+  }
+  .inlineFollowupChip {
+    padding: 6px 10px;
+    font-size: 12.5px;
+    text-align: left;
+    word-break: keep-all;
+  }
+  .footerActions {
+    gap: 6px;
+  }
+}
+
+/* 큰 스마트폰 · 미니 태블릿 (480px ~ 768px): 고민 선택 네모박스 3열 × 2행 */
+@media (min-width: 480px) and (max-width: 768px) {
+  .topicGrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 9px;
   }
 }
