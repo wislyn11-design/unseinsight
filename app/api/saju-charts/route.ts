@@ -330,6 +330,11 @@ export async function POST(request: Request) {
     const entry = validateEntry(await request.json());
     const profile = (entry.birthProfile || {}) as BirthProfile;
     if (!profile.birthDate) throw new Error("생년월일 정보가 없습니다.");
+    const cleanProfileName =
+      typeof profile.profileName === "string" ? profile.profileName.trim() : "";
+    if (!cleanProfileName) {
+      throw new Error("이름 또는 닉네임을 입력해 주세요.");
+    }
 
     const relationLabel = typeof profile.relationLabel === "string" ? profile.relationLabel.trim() : "";
     const isChild = profile.profileKind === "child" || relationLabel === "자녀";
@@ -341,7 +346,7 @@ export async function POST(request: Request) {
 
     const profilePayload = {
       user_id: user.id,
-      profile_name: profile.profileName || (relationship === "self" ? "내 사주" : "다른 사람"),
+      profile_name: cleanProfileName,
       relationship,
       gender: normalizeGender(profile.gender),
       calendar_type: normalizeCalendarType(profile.calendarType),
@@ -544,6 +549,36 @@ export async function POST(request: Request) {
     // 이름·관계만 바뀐 경우엔 기존 풀이를 유지하고, 출생정보가 바뀐 경우에만 옛날 AI 풀이 캐시를 정리합니다.
     if (birthChanged && savedChart?.id) {
       await clearStaleReadingsForChart(supabase, user.id, savedChart.id);
+    }
+
+    // 소셜 가입 등으로 회원정보 이름이 비어 있는 경우, 본인 사주에 입력한 이름/닉네임을 계정 정보에도 자동 반영합니다.
+    const existingMeta = (user.user_metadata || {}) as Record<string, unknown>;
+    const existingAccountName = String(
+      existingMeta.display_name ||
+        existingMeta.full_name ||
+        existingMeta.name ||
+        existingMeta.nickname ||
+        "",
+    ).trim();
+    if (
+      relationship === "self" &&
+      !existingAccountName &&
+      cleanProfileName &&
+      cleanProfileName !== "내 사주" &&
+      cleanProfileName !== "다른 사람"
+    ) {
+      try {
+        await supabase.auth.updateUser({
+          data: {
+            display_name: cleanProfileName,
+            full_name: cleanProfileName,
+            name: cleanProfileName,
+            nickname: cleanProfileName,
+          },
+        });
+      } catch {
+        // 계정 이름 동기화 실패가 사주 저장을 막지 않도록 무시
+      }
     }
 
     return Response.json({

@@ -49,6 +49,7 @@ export function SajuForm({ onSubmitData }) {
   const [time, setTime] = useState("");
   const [applyYaja, setApplyYaja] = useState(false);
 
+  const nameInputRef = useRef(null);
   const monthInputRef = useRef(null);
   const dayInputRef = useRef(null);
   const timeInputRef = useRef(null);
@@ -102,8 +103,14 @@ export function SajuForm({ onSubmitData }) {
 
     const trimmedName = profileName.trim();
 
-    if (!trimmedName || !year || !month || !day) {
-      alert("이름과 생년월일 정보를 모두 입력해 주세요.");
+    if (!trimmedName) {
+      alert("이름 또는 닉네임을 입력해 주세요.");
+      nameInputRef.current?.focus();
+      return;
+    }
+
+    if (!year || !month || !day) {
+      alert("생년월일 정보를 모두 입력해 주세요.");
       return;
     }
 
@@ -193,12 +200,13 @@ export function SajuForm({ onSubmitData }) {
       className="mx-auto mt-10 max-w-lg rounded-3xl border border-border bg-card p-6 text-left shadow-xl shadow-primary/5 sm:p-7"
     >
       <div>
-        <Field label="사주를 볼 분의 이름">
+        <Field label="사주를 볼 분의 이름 또는 닉네임 (필수)">
           <input
+            ref={nameInputRef}
             type="text"
             className={inputCls}
-            placeholder="이름 또는 별명을 입력해 주세요"
-            aria-label="사주를 볼 분의 이름"
+            placeholder="이름 또는 닉네임을 입력해 주세요"
+            aria-label="사주를 볼 분의 이름 또는 닉네임"
             autoComplete="off"
             maxLength={50}
             value={profileName}

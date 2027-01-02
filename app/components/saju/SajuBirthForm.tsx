@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent, type MutableRefObject } from "react";
+import { useRef, useState, type FormEvent, type MutableRefObject } from "react";
 import styles from "./SajuBirthForm.module.css";
 
 export const DEFAULT_SAJU_RELATIONS = [
@@ -176,6 +176,7 @@ export default function SajuBirthForm({
   defaultRelation = "",
 }: SajuBirthFormProps) {
   const [name, setName] = useState(current?.name ?? "");
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const [relation, setRelation] = useState(current?.relation ?? defaultRelation);
   const [gender, setGender] = useState<"여" | "남">(
     current?.gender === "남" ? "남" : "여",
@@ -210,7 +211,10 @@ export default function SajuBirthForm({
 
     const trimmedName = name.trim();
     if (!trimmedName) {
-      setError("이름 또는 별칭을 입력해 주세요.");
+      const msg = "이름 또는 닉네임을 입력해 주세요.";
+      setError(msg);
+      window.alert(msg);
+      nameInputRef.current?.focus();
       return;
     }
     if (!relation) {
@@ -303,12 +307,13 @@ export default function SajuBirthForm({
   }
 
   return (
-    <form className={styles.form} onSubmit={submit} autoComplete="off">
+    <form className={styles.form} onSubmit={submit} autoComplete="off" noValidate>
       <fieldset disabled={isBusy}>
         <div className={styles.fields}>
           <label className={styles.field}>
-            <span>이름 또는 별명</span>
+            <span>이름 또는 닉네임 (필수)</span>
             <input
+              ref={nameInputRef}
               name="name"
               type="text"
               autoFocus={Boolean(current)}

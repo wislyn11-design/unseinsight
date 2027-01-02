@@ -33,6 +33,7 @@ const fieldClass = "min-h-12 w-full rounded-lg border border-[#ccd7e9] bg-white 
 
 export default function ChildSajuForm({ initialValues, onClose, onSave, onUseExisting, profiles, profilesLoading, profilesError }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [calendar, setCalendar] = useState<string>(initialValues?.calType || "양력");
@@ -48,6 +49,13 @@ export default function ChildSajuForm({ initialValues, onClose, onSave, onUseExi
     if (busy) return;
     const fields = new FormData(event.currentTarget);
     const name = String(fields.get("profileName") || "").trim();
+    if (!name) {
+      const msg = "이름 또는 닉네임을 입력해 주세요.";
+      setError(msg);
+      window.alert(msg);
+      nameInputRef.current?.focus();
+      return;
+    }
     const year = String(fields.get("year") || "");
     const month = String(fields.get("month") || "");
     const day = String(fields.get("day") || "");
@@ -107,9 +115,9 @@ export default function ChildSajuForm({ initialValues, onClose, onSave, onUseExi
           </div> : <p className="mt-3 text-sm text-[#63738d]">불러올 타인 사주가 없습니다. 아래에서 새로 등록해 주세요.</p>}
     </details>}
 
-    <form onSubmit={event => void submit(event)} className="mt-6 space-y-5">
+    <form onSubmit={event => void submit(event)} noValidate className="mt-6 space-y-5">
       <fieldset disabled={busy} className="space-y-5 disabled:opacity-60">
-        <label className="block"><span className="mb-2 block text-[16px] font-semibold">이름 또는 별명</span><input name="profileName" defaultValue={initialValues?.profileName} required maxLength={50} autoFocus autoComplete="off" placeholder="아이를 구분할 이름을 입력해 주세요" className={fieldClass} /></label>
+        <label className="block"><span className="mb-2 block text-[16px] font-semibold">이름 또는 닉네임 (필수)</span><input ref={nameInputRef} name="profileName" defaultValue={initialValues?.profileName} required maxLength={50} autoFocus autoComplete="off" placeholder="아이를 구분할 이름 또는 닉네임을 입력해 주세요" className={fieldClass} /></label>
         <fieldset><legend className="mb-2 text-[16px] font-semibold">성별</legend><div className="flex gap-3">{["여", "남"].map(value => <label key={value} className="flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-3 rounded-lg border border-[#ccd7e9] px-4"><input type="radio" name="gender" value={value} defaultChecked={initialValues?.gender === value} required className="accent-[#2862e3]" />{value === "여" ? "여자" : "남자"}</label>)}</div></fieldset>
         <fieldset><legend className="mb-2 text-[16px] font-semibold">생년월일</legend>
           <div className="mb-3 flex gap-5">{["양력", "음력"].map(value => <label key={value} className="flex items-center gap-2"><input type="radio" name="calendar" value={value} checked={calendar === value} onChange={() => setCalendar(value)} className="accent-[#2862e3]" />{value}</label>)}</div>

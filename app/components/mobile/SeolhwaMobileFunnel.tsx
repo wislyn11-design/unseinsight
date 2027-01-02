@@ -343,6 +343,7 @@ export default function SeolhwaMobileFunnel({
   const [minute, setMinute] = useState("");
   const [unknownTime, setUnknownTime] = useState(false);
 
+  const nameInputRef = useRef<HTMLInputElement | null>(null);
   const yearInputRef = useRef<HTMLInputElement | null>(null);
   const monthInputRef = useRef<HTMLInputElement | null>(null);
   const dayInputRef = useRef<HTMLInputElement | null>(null);
@@ -400,7 +401,10 @@ export default function SeolhwaMobileFunnel({
 
   const handleNextToBirth = () => {
     if (!name.trim()) {
-      setFormError("이름(또는 닉네임)을 입력해 주세요.");
+      const msg = "이름 또는 닉네임을 입력해 주세요.";
+      setFormError(msg);
+      window.alert(msg);
+      nameInputRef.current?.focus();
       return;
     }
     setFormError("");
@@ -409,6 +413,13 @@ export default function SeolhwaMobileFunnel({
 
   const handleCalculateSaju = async () => {
     setFormError("");
+    if (!name.trim()) {
+      const msg = "이름 또는 닉네임을 입력해 주세요.";
+      setFormError(msg);
+      window.alert(msg);
+      setStep(3);
+      return;
+    }
     const y = Number(year);
     const m = Number(month);
     const d = Number(day);
@@ -444,7 +455,7 @@ export default function SeolhwaMobileFunnel({
     }
 
     const payload = {
-      profileName: name.trim() || "내 사주",
+      profileName: name.trim(),
       gender,
       calType,
       isLeap: calType === "음력" ? isLeap : false,
@@ -711,6 +722,7 @@ export default function SeolhwaMobileFunnel({
                     이름 (또는 닉네임) <span className="text-[#D92D20]">*</span>
                   </label>
                   <input
+                    ref={nameInputRef}
                     id="seolhwa-name"
                     type="text"
                     value={name}

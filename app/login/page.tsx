@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowLeft,
@@ -89,6 +89,7 @@ function LoginPageContent() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState("");
+  const signupNameInputRef = useRef<HTMLInputElement | null>(null);
   const [phone, setPhone] = useState("");
   const [agreedTerms, setAgreedTerms] = useState(true);
 
@@ -193,7 +194,10 @@ function LoginPageContent() {
     const cleanEmail = email.trim().toLowerCase();
 
     if (cleanName.length < 1) {
-      setErrorMessage("이름(또는 닉네임)을 입력해 주세요.");
+      const msg = "이름 또는 닉네임을 입력해 주세요.";
+      setErrorMessage(msg);
+      window.alert(msg);
+      signupNameInputRef.current?.focus();
       return;
     }
     if (cleanPhoneDigits.length < 10) {
@@ -225,6 +229,7 @@ function LoginPageContent() {
         options: {
           emailRedirectTo: callbackUrl.toString(),
           data: {
+            display_name: cleanName,
             full_name: cleanName,
             name: cleanName,
             nickname: cleanName,
@@ -530,12 +535,13 @@ function LoginPageContent() {
                   꼭 필요한 정보만 입력하면 가입 직후 바로 시작할 수 있어요.
                 </p>
               </div>
-              <form onSubmit={handleEmailSignup} className="mt-5 space-y-3">
+              <form onSubmit={handleEmailSignup} noValidate className="mt-5 space-y-3">
                 <input
+                  ref={signupNameInputRef}
                   type="text"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="이름 (또는 닉네임)"
+                  placeholder="이름 또는 닉네임 (필수)"
                   required
                   className="h-[46px] w-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 text-[15.5px] outline-none focus:border-[#2158dc] focus:bg-white"
                 />

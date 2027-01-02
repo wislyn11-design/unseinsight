@@ -93,6 +93,7 @@ export function LoginModal({ open, onClose, nextPath }) {
 
   const onCloseRef = useRef(onClose)
   const historyTokenRef = useRef(null)
+  const signupNameInputRef = useRef(null)
   onCloseRef.current = onClose
 
   const isLocked = Boolean(workingProvider) || busy || oneClickResetBusy
@@ -265,7 +266,10 @@ export function LoginModal({ open, onClose, nextPath }) {
     const cleanEmail = email.trim().toLowerCase()
 
     if (cleanName.length < 1) {
-      setErrorMessage("이름(또는 닉네임)을 입력해 주세요.")
+      const msg = "이름 또는 닉네임을 입력해 주세요."
+      setErrorMessage(msg)
+      window.alert(msg)
+      signupNameInputRef.current?.focus()
       return
     }
     if (cleanPhoneDigits.length < 10) {
@@ -302,6 +306,7 @@ export function LoginModal({ open, onClose, nextPath }) {
         options: {
           emailRedirectTo: callbackUrl.toString(),
           data: {
+            display_name: cleanName,
             full_name: cleanName,
             name: cleanName,
             nickname: cleanName,
@@ -665,15 +670,16 @@ export function LoginModal({ open, onClose, nextPath }) {
               </p>
             </div>
 
-            <form onSubmit={handleEmailSignup} className="mt-5 space-y-3">
+            <form onSubmit={handleEmailSignup} noValidate className="mt-5 space-y-3">
               <div>
                 <label
                   htmlFor="signup-name"
                   className="mb-1 block text-[13.5px] font-bold text-slate-700"
                 >
-                  이름 (또는 닉네임)
+                  이름 또는 닉네임 <span className="text-red-500">*</span>
                 </label>
                 <input
+                  ref={signupNameInputRef}
                   id="signup-name"
                   type="text"
                   value={name}
