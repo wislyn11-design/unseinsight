@@ -506,6 +506,7 @@ export default function CompatibilityPage() {
   const accountEpoch = useRef(0);
   const [selectedIds, setSelectedIds] = useState([]);
   const [editing, setEditing] = useState(null);
+  const [mobileInputOpen, setMobileInputOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
   const [compatModal, setCompatModal] = useState(null); // { uiRelation, parentId, question }
   const [formVersion, setFormVersion] = useState(0);
@@ -667,6 +668,7 @@ export default function CompatibilityPage() {
 
     if (editing && selectedIds.includes(editing.id)) setOutcome(null);
     setEditing(null);
+    setMobileInputOpen(false);
     setFormVersion(version => version + 1);
   }
 
@@ -689,6 +691,7 @@ export default function CompatibilityPage() {
     setCompatModal(null);
     setNotice("");
     setEditing(entry);
+    setMobileInputOpen(true);
     formSection.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -938,52 +941,65 @@ export default function CompatibilityPage() {
         )}
 
         <div hidden={view !== "basic"}>
-          {/* 사주 입력: 통합 사주 보관함과 공유 */}
+          {/* 사주 입력: 통합 사주 보관함과 공유 (모바일은 등록 인원 있을 때 기본 접힘) */}
           <section
             className={styles.inputPanel}
             aria-labelledby="birth-title"
             ref={formSection}
             data-editing={Boolean(editing)}
+            data-mobile-collapsed={Boolean(!mobileInputOpen && !editing && people.length > 0)}
           >
             <div className={styles.panelHeading}>
               <div className={styles.panelTitleGroup}>
                 <h2 id="birth-title">{editing ? `${editing.name}님 사주 수정` : "사주 입력"}</h2>
                 {editing && <span className={styles.editingBadge}>수정 중</span>}
               </div>
-            </div>
-            {peopleStatus.state === "loading" && <p className={styles.saveStatus} role="status">사주 보관함을 불러오는 중이에요…</p>}
-            {peopleStatus.state === "ready" && (
-              <p className={styles.saveStatus}>
-                여기서 추가·수정·삭제한 사주는 상단 만세력과 모든 운세 서비스(사주총평·오늘의 운세·자녀운)와 함께 공유됩니다.
-              </p>
-            )}
-            {peopleStatus.state === "guest" && <p className={styles.saveStatus}>로그인하면 입력한 사주와 궁합 결과를 계정에 안전하게 보관할 수 있어요.</p>}
-            {peopleStatus.state === "error" && (
-              <div className={styles.boardNotice}>
-                <p role="alert">{peopleStatus.message}</p>
+              {!editing && people.length > 0 && (
                 <button
                   type="button"
-                  className={styles.secondary}
-                  onClick={() => {
-                    setPeopleStatus({ state: "loading" });
-                    setReloadPeople(value => value + 1);
-                  }}
+                  className={styles.inputToggleBtn}
+                  aria-expanded={mobileInputOpen}
+                  onClick={() => setMobileInputOpen(open => !open)}
                 >
-                  다시 불러오기
+                  {mobileInputOpen ? "접기 ▲" : "+ 사주 추가 ▼"}
                 </button>
-              </div>
-            )}
-            <SajuBirthForm
-              key={editing?.id ?? formVersion}
-              current={editing}
-              relations={relations}
-              onSave={saveEntry}
-              onCancel={editing ? () => { setEditing(null); editTriggerRef.current?.focus(); } : undefined}
-              selfExists={Boolean(self && self.id !== editing?.id)}
-              busy={busy || !canEnter}
-              setBusy={setBusy}
-              accountEpoch={accountEpoch}
-            />
+              )}
+            </div>
+            <div className={styles.inputPanelBody}>
+              {peopleStatus.state === "loading" && <p className={styles.saveStatus} role="status">사주 보관함을 불러오는 중이에요…</p>}
+              {peopleStatus.state === "ready" && (
+                <p className={styles.saveStatus}>
+                  여기서 추가·수정·삭제한 사주는 상단 만세력과 모든 운세 서비스(사주총평·오늘의 운세·자녀운)와 함께 공유됩니다.
+                </p>
+              )}
+              {peopleStatus.state === "guest" && <p className={styles.saveStatus}>로그인하면 입력한 사주와 궁합 결과를 계정에 안전하게 보관할 수 있어요.</p>}
+              {peopleStatus.state === "error" && (
+                <div className={styles.boardNotice}>
+                  <p role="alert">{peopleStatus.message}</p>
+                  <button
+                    type="button"
+                    className={styles.secondary}
+                    onClick={() => {
+                      setPeopleStatus({ state: "loading" });
+                      setReloadPeople(value => value + 1);
+                    }}
+                  >
+                    다시 불러오기
+                  </button>
+                </div>
+              )}
+              <SajuBirthForm
+                key={editing?.id ?? formVersion}
+                current={editing}
+                relations={relations}
+                onSave={saveEntry}
+                onCancel={editing ? () => { setEditing(null); setMobileInputOpen(false); editTriggerRef.current?.focus(); } : undefined}
+                selfExists={Boolean(self && self.id !== editing?.id)}
+                busy={busy || !canEnter}
+                setBusy={setBusy}
+                accountEpoch={accountEpoch}
+              />
+            </div>
           </section>
 
           {/* 궁합 볼 사람 선택 */}
