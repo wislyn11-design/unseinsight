@@ -221,29 +221,33 @@ const SAJU_SUBMENU_GROUPS = [
 const SIDEBAR_THUMB_HEIGHT = 76;
 const SIDEBAR_TRACK_PADDING = 10;
 
-// 모든 확장 메뉴 공통 인라인 스타일 (Tailwind purge/임의값 누락 없이 100% 일관 적용)
-const EXPANDED_CARD_STYLE: CSSProperties = {
-  borderRadius: "20px",
-  border: "1px solid #d6e3f7",
-  backgroundColor: "#f6f9ff",
-  padding: "14px",
-};
+// 모든 확장 메뉴 공통 인라인 스타일 (PC 기존 크기 유지 + 모바일 드로어 컴팩트 비율 분리)
+function getExpandedCardStyle(mobile: boolean): CSSProperties {
+  return {
+    borderRadius: mobile ? "13px" : "20px",
+    border: "1px solid #d6e3f7",
+    backgroundColor: "#f6f9ff",
+    padding: mobile ? "8px" : "14px",
+  };
+}
 
-const SUB_LIST_STYLE: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: "8px",
-  marginTop: "10px",
-};
+function getSubListStyle(mobile: boolean): CSSProperties {
+  return {
+    display: "flex",
+    flexDirection: "column",
+    gap: mobile ? "4px" : "8px",
+    marginTop: mobile ? "6px" : "10px",
+  };
+}
 
-function subPillStyle(active: boolean): CSSProperties {
+function subPillStyle(active: boolean, mobile = false): CSSProperties {
   return {
     display: "flex",
     alignItems: "center",
-    gap: "12px",
-    borderRadius: "13px",
-    padding: "13px 16px",
-    fontSize: "22px",
+    gap: mobile ? "8px" : "12px",
+    borderRadius: mobile ? "9px" : "13px",
+    padding: mobile ? "8px 10px" : "13px 16px",
+    fontSize: mobile ? "13.5px" : "22px",
     fontWeight: active ? 800 : 600,
     lineHeight: 1.35,
     textDecoration: "none",
@@ -255,24 +259,30 @@ function subPillStyle(active: boolean): CSSProperties {
   };
 }
 
-const SUB_DISABLED_STYLE: CSSProperties = {
-  display: "flex",
-  width: "100%",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: "8px",
-  borderRadius: "13px",
-  padding: "12px 16px",
-  border: 0,
-  backgroundColor: "transparent",
-  fontSize: "21px",
-  fontWeight: 500,
-  color: "#98a5ba",
-  cursor: "not-allowed",
-  textAlign: "left",
-};
+function getSubDisabledStyle(mobile: boolean): CSSProperties {
+  return {
+    display: "flex",
+    width: "100%",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: mobile ? "6px" : "8px",
+    borderRadius: mobile ? "9px" : "13px",
+    padding: mobile ? "7px 10px" : "12px 16px",
+    border: 0,
+    backgroundColor: "transparent",
+    fontSize: mobile ? "13px" : "21px",
+    fontWeight: 500,
+    color: "#98a5ba",
+    cursor: "not-allowed",
+    textAlign: "left",
+  };
+}
 
-function dotStyle(active: boolean, tone: "normal" | "soft" | "muted" = "normal"): CSSProperties {
+function dotStyle(
+  active: boolean,
+  tone: "normal" | "soft" | "muted" = "normal",
+  mobile = false,
+): CSSProperties {
   const bg = active
     ? "#2158dc"
     : tone === "soft"
@@ -280,11 +290,12 @@ function dotStyle(active: boolean, tone: "normal" | "soft" | "muted" = "normal")
       : tone === "muted"
         ? "#d6dfe9"
         : "#c2d1e8";
+  const sz = mobile ? "6px" : "9px";
   return {
-    width: "9px",
-    height: "9px",
-    minWidth: "9px",
-    minHeight: "9px",
+    width: sz,
+    height: sz,
+    minWidth: sz,
+    minHeight: sz,
     borderRadius: "9999px",
     backgroundColor: bg,
     flexShrink: 0,
@@ -310,17 +321,17 @@ function collapsedItemStyle(active: boolean, disabled = false): CSSProperties {
   };
 }
 
-function mainHeaderStyle(active: boolean, expanded: boolean): CSSProperties {
+function mainHeaderStyle(active: boolean, expanded: boolean, mobile = false): CSSProperties {
   return {
     display: "flex",
     flex: 1,
     minWidth: 0,
     alignItems: "center",
-    gap: "14px",
-    minHeight: "62px",
-    padding: "12px 14px",
-    borderRadius: "14px",
-    fontSize: "25px",
+    gap: mobile ? "9px" : "14px",
+    minHeight: mobile ? "42px" : "62px",
+    padding: mobile ? "7px 9px" : "12px 14px",
+    borderRadius: mobile ? "10px" : "14px",
+    fontSize: mobile ? "15px" : "25px",
     fontWeight: active || expanded ? 800 : 700,
     letterSpacing: "-0.02em",
     color: active || expanded ? "#1d56d8" : "#1f2e4b",
@@ -329,18 +340,51 @@ function mainHeaderStyle(active: boolean, expanded: boolean): CSSProperties {
   };
 }
 
-const CHEVRON_BTN_STYLE: CSSProperties = {
-  display: "grid",
-  placeItems: "center",
-  width: "40px",
-  height: "40px",
-  borderRadius: "12px",
-  border: 0,
-  backgroundColor: "transparent",
-  color: "#6e81a0",
-  cursor: "pointer",
-  flexShrink: 0,
-};
+function getChevronBtnStyle(mobile: boolean): CSSProperties {
+  return {
+    display: "grid",
+    placeItems: "center",
+    width: mobile ? "32px" : "40px",
+    height: mobile ? "32px" : "40px",
+    borderRadius: mobile ? "8px" : "12px",
+    border: 0,
+    backgroundColor: "transparent",
+    color: "#6e81a0",
+    cursor: "pointer",
+    flexShrink: 0,
+  };
+}
+
+function getLeafWrapStyle(mobile: boolean, withTopMargin = false): CSSProperties {
+  return {
+    marginLeft: mobile ? "13px" : "20px",
+    ...(withTopMargin ? { marginTop: mobile ? "3px" : "4px" } : {}),
+    paddingLeft: mobile ? "10px" : "14px",
+    paddingTop: mobile ? "2px" : "4px",
+    paddingBottom: mobile ? "2px" : "4px",
+    borderLeft: mobile ? "1.5px solid #dce6f7" : "2px solid #dce6f7",
+    display: "flex",
+    flexDirection: "column",
+    gap: mobile ? "2px" : "4px",
+  };
+}
+
+function getLeafItemStyle(active: boolean, mobile: boolean, isButton = false): CSSProperties {
+  return {
+    display: "flex",
+    ...(isButton ? { width: "100%", border: 0, textAlign: "left" as const, cursor: "pointer" } : { textDecoration: "none" }),
+    alignItems: "center",
+    gap: mobile ? "7px" : "10px",
+    borderRadius: mobile ? "8px" : "10px",
+    padding: mobile ? "6px 9px" : "10px 14px",
+    fontSize: mobile ? "13px" : "20px",
+    fontWeight: active ? 700 : 500,
+    lineHeight: 1.38,
+    backgroundColor: active ? "#e9f1ff" : "transparent",
+    color: active ? "#2158dc" : "#516484",
+    transition: "all 0.15s ease",
+  };
+}
 
 function RailToggleIcon({ open }: { open: boolean }) {
   return (
@@ -476,11 +520,20 @@ function SidebarBody({
   open,
   onToggle,
   onNavigate,
+  mobile = false,
 }: {
   open: boolean;
   onToggle: () => void;
   onNavigate?: () => void;
+  mobile?: boolean;
 }) {
+  const expandedCardStyle = getExpandedCardStyle(mobile);
+  const subListStyle = getSubListStyle(mobile);
+  const subDisabledStyle = getSubDisabledStyle(mobile);
+  const chevronBtnStyle = getChevronBtnStyle(mobile);
+  const iconSize = mobile ? 18 : 26;
+  const chevronSize = mobile ? 16 : 21;
+  const subChevronSize = mobile ? 15 : 19;
   const pathname = usePathname();
   const router = useRouter();
   const todayActive = pathname === "/fortune/today";
@@ -727,68 +780,70 @@ function SidebarBody({
         flexDirection: "column",
         minHeight: "100%",
         backgroundColor: open ? "#ffffff" : "#f8fafd",
-        paddingTop: "20px",
-        paddingBottom: "96px",
-        paddingRight: open ? "14px" : "8px",
-        paddingLeft: open ? "18px" : "8px",
+        paddingTop: mobile ? "10px" : "20px",
+        paddingBottom: mobile ? "84px" : "96px",
+        paddingRight: mobile ? "10px" : open ? "14px" : "8px",
+        paddingLeft: mobile ? "10px" : open ? "18px" : "8px",
         transition: "background-color 0.2s ease, padding 0.2s ease",
       }}
     >
-      {/* 상단 '메뉴' 헤더 + 제미나이 스타일 접기/펼치기 버튼 */}
-      <div
-        style={{
-          marginBottom: open ? "20px" : "18px",
-          display: "flex",
-          height: "48px",
-          alignItems: "center",
-          justifyContent: open ? "space-between" : "center",
-          paddingLeft: open ? "8px" : 0,
-          paddingRight: open ? "4px" : 0,
-        }}
-      >
-        {open && (
-          <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "#132240" }}>
-            <Menu
-              size={25}
-              style={{ width: 25, height: 25, color: "#2158dc", flexShrink: 0 }}
-              aria-hidden="true"
-            />
-            <span style={{ fontSize: "25px", fontWeight: 800, letterSpacing: "-0.025em" }}>
-              메뉴
-            </span>
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={onToggle}
-          className="unse-sidebar-toggle"
-          title={open ? "운세 메뉴 접기" : "운세 메뉴 펼치기"}
+      {/* 상단 '메뉴' 헤더 + 제미나이 스타일 접기/펼치기 버튼 (모바일 드로어에서는 중복 헤더 제거) */}
+      {!mobile && (
+        <div
           style={{
-            display: "grid",
-            placeItems: "center",
-            width: open ? "44px" : "48px",
-            height: open ? "44px" : "48px",
-            borderRadius: "14px",
-            border: open ? "1px solid #dce5f4" : "1px solid transparent",
-            backgroundColor: open ? "#ffffff" : "transparent",
-            color: "#3a4d6d",
-            cursor: "pointer",
-            flexShrink: 0,
-            boxShadow: open ? "0 2px 8px rgba(24, 45, 84, 0.06)" : "none",
-            transition: "all 0.16s ease",
+            marginBottom: open ? "20px" : "18px",
+            display: "flex",
+            height: "48px",
+            alignItems: "center",
+            justifyContent: open ? "space-between" : "center",
+            paddingLeft: open ? "8px" : 0,
+            paddingRight: open ? "4px" : 0,
           }}
-          aria-label={open ? "운세 메뉴 접기" : "운세 메뉴 펼치기"}
-          aria-expanded={open}
-          aria-controls="fortune-sidebar"
         >
-          <RailToggleIcon open={open} />
-        </button>
-      </div>
+          {open && (
+            <div style={{ display: "flex", alignItems: "center", gap: "10px", color: "#132240" }}>
+              <Menu
+                size={25}
+                style={{ width: 25, height: 25, color: "#2158dc", flexShrink: 0 }}
+                aria-hidden="true"
+              />
+              <span style={{ fontSize: "25px", fontWeight: 800, letterSpacing: "-0.025em" }}>
+                메뉴
+              </span>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={onToggle}
+            className="unse-sidebar-toggle"
+            title={open ? "운세 메뉴 접기" : "운세 메뉴 펼치기"}
+            style={{
+              display: "grid",
+              placeItems: "center",
+              width: open ? "44px" : "48px",
+              height: open ? "44px" : "48px",
+              borderRadius: "14px",
+              border: open ? "1px solid #dce5f4" : "1px solid transparent",
+              backgroundColor: open ? "#ffffff" : "transparent",
+              color: "#3a4d6d",
+              cursor: "pointer",
+              flexShrink: 0,
+              boxShadow: open ? "0 2px 8px rgba(24, 45, 84, 0.06)" : "none",
+              transition: "all 0.16s ease",
+            }}
+            aria-label={open ? "운세 메뉴 접기" : "운세 메뉴 펼치기"}
+            aria-expanded={open}
+            aria-controls="fortune-sidebar"
+          >
+            <RailToggleIcon open={open} />
+          </button>
+        </div>
+      )}
 
-      {/* 여유로운 메뉴 간격(gap: 10px) + 모든 메뉴 동일 아이콘 & 동일 카드 UI */}
+      {/* 여유로운 메뉴 간격 + 모든 메뉴 동일 아이콘 & 동일 카드 UI */}
       <nav
         aria-label="운세 서비스 메뉴"
-        style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+        style={{ display: "flex", flexDirection: "column", gap: mobile ? "4px" : "12px" }}
       >
         {MENUS.map((menu) => {
           const comingSoon = menu.href === null;
@@ -817,16 +872,16 @@ function SidebarBody({
             }
 
             return (
-              <div key={menu.href} style={tojeongExpanded ? EXPANDED_CARD_STYLE : undefined}>
+              <div key={menu.href} style={tojeongExpanded ? expandedCardStyle : undefined}>
                 <div style={{ display: "flex", alignItems: "center" }}>
                   <Link
                     href={tojeongHref("year")}
                     onClick={(event) => openTojeong(event, "year")}
                     aria-current={tojeongActive ? "page" : undefined}
                     className="unse-sb-row"
-                    style={mainHeaderStyle(tojeongActive, tojeongExpanded)}
+                    style={mainHeaderStyle(tojeongActive, tojeongExpanded, mobile)}
                   >
-                    <ServiceIcon name={menu.icon} size={26} />
+                    <ServiceIcon name={menu.icon} size={iconSize} />
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {menu.label}
                     </span>
@@ -836,13 +891,13 @@ function SidebarBody({
                     onClick={() => setTojeongExpanded((v) => !v)}
                     aria-label={tojeongExpanded ? "토정비결 접기" : "토정비결 펼치기"}
                     aria-expanded={tojeongExpanded}
-                    style={CHEVRON_BTN_STYLE}
+                    style={chevronBtnStyle}
                   >
                     <ChevronDown
-                      size={21}
+                      size={chevronSize}
                       style={{
-                        width: 21,
-                        height: 21,
+                        width: chevronSize,
+                        height: chevronSize,
                         transform: tojeongExpanded ? "rotate(180deg)" : "none",
                         transition: "transform 0.16s ease",
                       }}
@@ -852,30 +907,19 @@ function SidebarBody({
                 </div>
 
                 {tojeongExpanded && (
-                  <div style={SUB_LIST_STYLE}>
+                  <div style={subListStyle}>
                     <Link
                       href={tojeongHref("year")}
                       onClick={(event) => openTojeong(event, "year")}
                       aria-current={yearSelected && !activeTojeongArea ? "location" : undefined}
                       className="unse-sb-sub"
-                      style={subPillStyle(yearSelected)}
+                      style={subPillStyle(yearSelected, mobile)}
                     >
-                      <span style={dotStyle(yearSelected)} aria-hidden="true" />
+                      <span style={dotStyle(yearSelected, "normal", mobile)} aria-hidden="true" />
                       <span>올해 총운</span>
                     </Link>
 
-                    <div
-                      style={{
-                        marginLeft: "20px",
-                        paddingLeft: "14px",
-                        paddingTop: "4px",
-                        paddingBottom: "4px",
-                        borderLeft: "2px solid #dce6f7",
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: "4px",
-                      }}
-                    >
+                    <div style={getLeafWrapStyle(mobile)}>
                       {TOJEONG_AREA_SUBMENUS.map(({ key, label }) => {
                         const areaSelected = yearSelected && activeTojeongArea === key;
                         return (
@@ -885,24 +929,9 @@ function SidebarBody({
                             onClick={(event) => openTojeongArea(event, key)}
                             aria-current={areaSelected ? "location" : undefined}
                             className="unse-sb-leaf"
-                            style={{
-                              display: "flex",
-                              width: "100%",
-                              alignItems: "center",
-                              gap: "10px",
-                              borderRadius: "10px",
-                              border: 0,
-                              padding: "10px 14px",
-                              textAlign: "left",
-                              fontSize: "20px",
-                              fontWeight: areaSelected ? 700 : 500,
-                              backgroundColor: areaSelected ? "#e9f1ff" : "transparent",
-                              color: areaSelected ? "#2158dc" : "#516484",
-                              cursor: "pointer",
-                              transition: "all 0.15s ease",
-                            }}
+                            style={getLeafItemStyle(areaSelected, mobile, true)}
                           >
-                            <span style={dotStyle(areaSelected, "soft")} aria-hidden="true" />
+                            <span style={dotStyle(areaSelected, "soft", mobile)} aria-hidden="true" />
                             <span>{label}</span>
                           </button>
                         );
@@ -914,9 +943,9 @@ function SidebarBody({
                       onClick={(event) => openTojeong(event, "months")}
                       aria-current={monthsSelected ? "location" : undefined}
                       className="unse-sb-sub"
-                      style={subPillStyle(monthsSelected)}
+                      style={subPillStyle(monthsSelected, mobile)}
                     >
-                      <span style={dotStyle(monthsSelected)} aria-hidden="true" />
+                      <span style={dotStyle(monthsSelected, "normal", mobile)} aria-hidden="true" />
                       <span>열두 달의 흐름</span>
                     </Link>
 
@@ -924,9 +953,9 @@ function SidebarBody({
                       href={tojeongHref("areas")}
                       onClick={(event) => openTojeong(event, "areas")}
                       className="unse-sb-sub"
-                      style={subPillStyle(false)}
+                      style={subPillStyle(false, mobile)}
                     >
-                      <span style={dotStyle(false)} aria-hidden="true" />
+                      <span style={dotStyle(false, "normal", mobile)} aria-hidden="true" />
                       <span>분야별 운세</span>
                     </Link>
                   </div>
@@ -955,7 +984,7 @@ function SidebarBody({
             }
 
             return (
-              <div key={menu.href} style={todayExpanded ? EXPANDED_CARD_STYLE : undefined}>
+              <div key={menu.href} style={todayExpanded ? expandedCardStyle : undefined}>
                 <div style={{ display: "flex", alignItems: "center" }}>
                   <Link
                     href="/fortune/today#today-fortune"
@@ -975,9 +1004,9 @@ function SidebarBody({
                     }}
                     aria-current={todayActive ? "page" : undefined}
                     className="unse-sb-row"
-                    style={mainHeaderStyle(todayActive, todayExpanded)}
+                    style={mainHeaderStyle(todayActive, todayExpanded, mobile)}
                   >
-                    <ServiceIcon name={menu.icon} size={26} />
+                    <ServiceIcon name={menu.icon} size={iconSize} />
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {menu.label}
                     </span>
@@ -987,13 +1016,13 @@ function SidebarBody({
                     onClick={() => setTodayExpanded((v) => !v)}
                     aria-label="오늘의 나침반 하위 메뉴 토글"
                     aria-expanded={todayExpanded}
-                    style={CHEVRON_BTN_STYLE}
+                    style={chevronBtnStyle}
                   >
                     <ChevronDown
-                      size={21}
+                      size={chevronSize}
                       style={{
-                        width: 21,
-                        height: 21,
+                        width: chevronSize,
+                        height: chevronSize,
                         transform: todayExpanded ? "rotate(180deg)" : "none",
                         transition: "transform 0.16s ease",
                       }}
@@ -1003,21 +1032,21 @@ function SidebarBody({
                 </div>
 
                 {todayExpanded && (
-                  <div style={SUB_LIST_STYLE}>
+                  <div style={subListStyle}>
                     {TODAY_SUBMENUS.filter((item) => isFortuneSectionVisible(item.hash)).map((item) => {
                       if ("disabled" in item && item.disabled) {
                         return (
-                          <button key={item.hash} type="button" disabled style={SUB_DISABLED_STYLE}>
-                            <span style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                              <span style={dotStyle(false, "muted")} aria-hidden="true" />
+                          <button key={item.hash} type="button" disabled style={subDisabledStyle}>
+                            <span style={{ display: "flex", alignItems: "center", gap: mobile ? "7px" : "10px" }}>
+                              <span style={dotStyle(false, "muted", mobile)} aria-hidden="true" />
                               <span>{item.label}</span>
                             </span>
                             <span
                               style={{
                                 borderRadius: "9999px",
                                 backgroundColor: "#edf1f7",
-                                padding: "4px 11px",
-                                fontSize: "15px",
+                                padding: mobile ? "2px 7px" : "4px 11px",
+                                fontSize: mobile ? "11px" : "15px",
                                 fontWeight: 700,
                                 color: "#8a97ac",
                               }}
@@ -1051,9 +1080,9 @@ function SidebarBody({
                             onNavigate?.();
                           }}
                           className="unse-sb-sub"
-                          style={subPillStyle(selected)}
+                          style={subPillStyle(selected, mobile)}
                         >
-                          <span style={dotStyle(selected)} aria-hidden="true" />
+                          <span style={dotStyle(selected, "normal", mobile)} aria-hidden="true" />
                           <span>{item.label}</span>
                         </Link>
                       );
@@ -1084,7 +1113,7 @@ function SidebarBody({
             }
 
             return (
-              <div key={menu.href} style={sajuExpanded ? EXPANDED_CARD_STYLE : undefined}>
+              <div key={menu.href} style={sajuExpanded ? expandedCardStyle : undefined}>
                 <div style={{ display: "flex", alignItems: "center" }}>
                   <Link
                     href={menu.href}
@@ -1094,9 +1123,9 @@ function SidebarBody({
                     }}
                     aria-current={sajuActive ? "page" : undefined}
                     className="unse-sb-row"
-                    style={mainHeaderStyle(sajuActive, sajuExpanded)}
+                    style={mainHeaderStyle(sajuActive, sajuExpanded, mobile)}
                   >
-                    <ServiceIcon name={menu.icon} size={26} />
+                    <ServiceIcon name={menu.icon} size={iconSize} />
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {menu.label}
                     </span>
@@ -1106,13 +1135,13 @@ function SidebarBody({
                     onClick={() => setSajuExpanded((v) => !v)}
                     aria-label="사주총평 하위 메뉴 토글"
                     aria-expanded={sajuExpanded}
-                    style={CHEVRON_BTN_STYLE}
+                    style={chevronBtnStyle}
                   >
                     <ChevronDown
-                      size={21}
+                      size={chevronSize}
                       style={{
-                        width: 21,
-                        height: 21,
+                        width: chevronSize,
+                        height: chevronSize,
                         transform: sajuExpanded ? "rotate(180deg)" : "none",
                         transition: "transform 0.16s ease",
                       }}
@@ -1122,15 +1151,15 @@ function SidebarBody({
                 </div>
 
                 {sajuExpanded && (
-                  <div style={SUB_LIST_STYLE}>
+                  <div style={subListStyle}>
                     <Link
                       href="/fortune/saju#saju-life-map"
                       onClick={(event) => openSajuSection("#saju-life-map", event)}
                       className="unse-sb-sub"
-                      style={subPillStyle(sajuActive && activeSajuHash === "#saju-life-map")}
+                      style={subPillStyle(sajuActive && activeSajuHash === "#saju-life-map", mobile)}
                     >
                       <span
-                        style={dotStyle(sajuActive && activeSajuHash === "#saju-life-map", "soft")}
+                        style={dotStyle(sajuActive && activeSajuHash === "#saju-life-map", "soft", mobile)}
                         aria-hidden="true"
                       />
                       <span>나의 인생 지도</span>
@@ -1152,21 +1181,21 @@ function SidebarBody({
                             aria-expanded={groupOpen}
                             className="unse-sb-sub"
                             style={{
-                              ...subPillStyle(groupHasActive),
+                              ...subPillStyle(groupHasActive, mobile),
                               width: "100%",
                               justifyContent: "space-between",
                               cursor: "pointer",
                             }}
                           >
-                            <span style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                              <span style={dotStyle(groupHasActive)} aria-hidden="true" />
+                            <span style={{ display: "flex", alignItems: "center", gap: mobile ? "8px" : "10px" }}>
+                              <span style={dotStyle(groupHasActive, "normal", mobile)} aria-hidden="true" />
                               <span>{group.label}</span>
                             </span>
                             <ChevronDown
-                              size={19}
+                              size={subChevronSize}
                               style={{
-                                width: 19,
-                                height: 19,
+                                width: subChevronSize,
+                                height: subChevronSize,
                                 flexShrink: 0,
                                 transform: groupOpen ? "rotate(180deg)" : "none",
                                 transition: "transform 0.16s ease",
@@ -1176,19 +1205,7 @@ function SidebarBody({
                           </button>
 
                           {groupOpen && (
-                            <div
-                              style={{
-                                marginLeft: "20px",
-                                marginTop: "4px",
-                                paddingLeft: "14px",
-                                paddingTop: "4px",
-                                paddingBottom: "4px",
-                                borderLeft: "2px solid #dce6f7",
-                                display: "flex",
-                                flexDirection: "column",
-                                gap: "4px",
-                              }}
-                            >
+                            <div style={getLeafWrapStyle(mobile, true)}>
                               {group.items.map((item) => {
                                 const itemActive =
                                   sajuActive && activeSajuHash === `#saju-insight-${item.id}`;
@@ -1200,22 +1217,9 @@ function SidebarBody({
                                       openSajuSection(`#saju-insight-${item.id}`, event)
                                     }
                                     className="unse-sb-leaf"
-                                    style={{
-                                      display: "flex",
-                                      alignItems: "center",
-                                      gap: "10px",
-                                      borderRadius: "10px",
-                                      padding: "10px 14px",
-                                      fontSize: "20px",
-                                      fontWeight: itemActive ? 700 : 500,
-                                      lineHeight: 1.38,
-                                      textDecoration: "none",
-                                      backgroundColor: itemActive ? "#e9f1ff" : "transparent",
-                                      color: itemActive ? "#2158dc" : "#516484",
-                                      transition: "all 0.15s ease",
-                                    }}
+                                    style={getLeafItemStyle(itemActive, mobile)}
                                   >
-                                    <span style={dotStyle(itemActive, "soft")} aria-hidden="true" />
+                                    <span style={dotStyle(itemActive, "soft", mobile)} aria-hidden="true" />
                                     <span>{item.label}</span>
                                   </Link>
                                 );
@@ -1251,7 +1255,7 @@ function SidebarBody({
             }
 
             return (
-              <div key={menu.href} style={wealthExpanded ? EXPANDED_CARD_STYLE : undefined}>
+              <div key={menu.href} style={wealthExpanded ? expandedCardStyle : undefined}>
                 <div style={{ display: "flex", alignItems: "center" }}>
                   <Link
                     href="/fortune/wealth"
@@ -1274,9 +1278,9 @@ function SidebarBody({
                     }}
                     aria-current={wealthActive ? "page" : undefined}
                     className="unse-sb-row"
-                    style={mainHeaderStyle(wealthActive, wealthExpanded)}
+                    style={mainHeaderStyle(wealthActive, wealthExpanded, mobile)}
                   >
-                    <ServiceIcon name={menu.icon} size={26} />
+                    <ServiceIcon name={menu.icon} size={iconSize} />
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {menu.label}
                     </span>
@@ -1286,13 +1290,13 @@ function SidebarBody({
                     onClick={() => setWealthExpanded((v) => !v)}
                     aria-label="재물운 하위 메뉴 토글"
                     aria-expanded={wealthExpanded}
-                    style={CHEVRON_BTN_STYLE}
+                    style={chevronBtnStyle}
                   >
                     <ChevronDown
-                      size={21}
+                      size={chevronSize}
                       style={{
-                        width: 21,
-                        height: 21,
+                        width: chevronSize,
+                        height: chevronSize,
                         transform: wealthExpanded ? "rotate(180deg)" : "none",
                         transition: "transform 0.16s ease",
                       }}
@@ -1302,7 +1306,7 @@ function SidebarBody({
                 </div>
 
                 {wealthExpanded && (
-                  <div style={SUB_LIST_STYLE}>
+                  <div style={subListStyle}>
                     {WEALTH_SUBMENUS.map((item) => {
                       const selected = wealthActive && activeWealthHash === item.hash;
                       return (
@@ -1330,9 +1334,9 @@ function SidebarBody({
                             onNavigate?.();
                           }}
                           className="unse-sb-sub"
-                          style={subPillStyle(selected)}
+                          style={subPillStyle(selected, mobile)}
                         >
-                          <span style={dotStyle(selected)} aria-hidden="true" />
+                          <span style={dotStyle(selected, "normal", mobile)} aria-hidden="true" />
                           <span>{item.label}</span>
                         </Link>
                       );
@@ -1363,7 +1367,7 @@ function SidebarBody({
             }
 
             return (
-              <div key={menu.href} style={childrenExpanded ? EXPANDED_CARD_STYLE : undefined}>
+              <div key={menu.href} style={childrenExpanded ? expandedCardStyle : undefined}>
                 <div style={{ display: "flex", alignItems: "center" }}>
                   <Link
                     href="/fortune/children"
@@ -1386,9 +1390,9 @@ function SidebarBody({
                     }}
                     aria-current={childrenActive ? "page" : undefined}
                     className="unse-sb-row"
-                    style={mainHeaderStyle(childrenActive, childrenExpanded)}
+                    style={mainHeaderStyle(childrenActive, childrenExpanded, mobile)}
                   >
-                    <ServiceIcon name={menu.icon} size={26} />
+                    <ServiceIcon name={menu.icon} size={iconSize} />
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {menu.label}
                     </span>
@@ -1398,13 +1402,13 @@ function SidebarBody({
                     onClick={() => setChildrenExpanded((v) => !v)}
                     aria-label="자녀운 하위 메뉴 토글"
                     aria-expanded={childrenExpanded}
-                    style={CHEVRON_BTN_STYLE}
+                    style={chevronBtnStyle}
                   >
                     <ChevronDown
-                      size={21}
+                      size={chevronSize}
                       style={{
-                        width: 21,
-                        height: 21,
+                        width: chevronSize,
+                        height: chevronSize,
                         transform: childrenExpanded ? "rotate(180deg)" : "none",
                         transition: "transform 0.16s ease",
                       }}
@@ -1414,7 +1418,7 @@ function SidebarBody({
                 </div>
 
                 {childrenExpanded && (
-                  <div style={SUB_LIST_STYLE}>
+                  <div style={subListStyle}>
                     {CHILDREN_SUBMENUS.map((item) => {
                       const selected = childrenActive && activeChildrenHash === item.hash;
                       return (
@@ -1442,9 +1446,9 @@ function SidebarBody({
                             onNavigate?.();
                           }}
                           className="unse-sb-sub"
-                          style={subPillStyle(selected)}
+                          style={subPillStyle(selected, mobile)}
                         >
-                          <span style={dotStyle(selected)} aria-hidden="true" />
+                          <span style={dotStyle(selected, "normal", mobile)} aria-hidden="true" />
                           <span>{item.label}</span>
                         </Link>
                       );
@@ -1475,7 +1479,7 @@ function SidebarBody({
             }
 
             return (
-              <div key={menu.href} style={compatibilityExpanded ? EXPANDED_CARD_STYLE : undefined}>
+              <div key={menu.href} style={compatibilityExpanded ? expandedCardStyle : undefined}>
                 <div style={{ display: "flex", alignItems: "center" }}>
                   <Link
                     href={compatibilityHref("basic")}
@@ -1496,9 +1500,9 @@ function SidebarBody({
                     }}
                     aria-current={compatibilityActive ? "page" : undefined}
                     className="unse-sb-row"
-                    style={mainHeaderStyle(compatibilityActive, compatibilityExpanded)}
+                    style={mainHeaderStyle(compatibilityActive, compatibilityExpanded, mobile)}
                   >
-                    <ServiceIcon name={menu.icon} size={26} />
+                    <ServiceIcon name={menu.icon} size={iconSize} />
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {menu.label}
                     </span>
@@ -1508,13 +1512,13 @@ function SidebarBody({
                     onClick={() => setCompatibilityExpanded((v) => !v)}
                     aria-label="궁합 하위 메뉴 토글"
                     aria-expanded={compatibilityExpanded}
-                    style={CHEVRON_BTN_STYLE}
+                    style={chevronBtnStyle}
                   >
                     <ChevronDown
-                      size={21}
+                      size={chevronSize}
                       style={{
-                        width: 21,
-                        height: 21,
+                        width: chevronSize,
+                        height: chevronSize,
                         transform: compatibilityExpanded ? "rotate(180deg)" : "none",
                         transition: "transform 0.16s ease",
                       }}
@@ -1524,7 +1528,7 @@ function SidebarBody({
                 </div>
 
                 {compatibilityExpanded && (
-                  <div style={SUB_LIST_STYLE}>
+                  <div style={subListStyle}>
                     {COMPATIBILITY_VIEWS.map((item) => {
                       const current = compatibilityActive && item.id === compatibilityView;
                       return (
@@ -1549,9 +1553,9 @@ function SidebarBody({
                             onNavigate?.();
                           }}
                           className="unse-sb-sub"
-                          style={subPillStyle(current)}
+                          style={subPillStyle(current, mobile)}
                         >
-                          <span style={dotStyle(current)} aria-hidden="true" />
+                          <span style={dotStyle(current, "normal", mobile)} aria-hidden="true" />
                           <span>{item.label}</span>
                         </Link>
                       );
@@ -1582,7 +1586,7 @@ function SidebarBody({
             }
 
             return (
-              <div key={menu.href} style={careerExpanded ? EXPANDED_CARD_STYLE : undefined}>
+              <div key={menu.href} style={careerExpanded ? expandedCardStyle : undefined}>
                 <div style={{ display: "flex", alignItems: "center" }}>
                   <Link
                     href="/fortune/career"
@@ -1601,9 +1605,9 @@ function SidebarBody({
                     }}
                     aria-current={careerActive ? "page" : undefined}
                     className="unse-sb-row"
-                    style={mainHeaderStyle(careerActive, careerExpanded)}
+                    style={mainHeaderStyle(careerActive, careerExpanded, mobile)}
                   >
-                    <ServiceIcon name={menu.icon} size={26} />
+                    <ServiceIcon name={menu.icon} size={iconSize} />
                     <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                       {menu.label}
                     </span>
@@ -1613,13 +1617,13 @@ function SidebarBody({
                     onClick={() => setCareerExpanded((v) => !v)}
                     aria-label="직업운 하위 메뉴 토글"
                     aria-expanded={careerExpanded}
-                    style={CHEVRON_BTN_STYLE}
+                    style={chevronBtnStyle}
                   >
                     <ChevronDown
-                      size={21}
+                      size={chevronSize}
                       style={{
-                        width: 21,
-                        height: 21,
+                        width: chevronSize,
+                        height: chevronSize,
                         transform: careerExpanded ? "rotate(180deg)" : "none",
                         transition: "transform 0.16s ease",
                       }}
@@ -1629,7 +1633,7 @@ function SidebarBody({
                 </div>
 
                 {careerExpanded && (
-                  <div style={SUB_LIST_STYLE}>
+                  <div style={subListStyle}>
                     {CAREER_SUBMENUS.map((item) => {
                       const selected = careerActive && activeCareerHash === item.hash;
                       return (
@@ -1651,9 +1655,9 @@ function SidebarBody({
                             onNavigate?.();
                           }}
                           className="unse-sb-sub"
-                          style={subPillStyle(selected)}
+                          style={subPillStyle(selected, mobile)}
                         >
-                          <span style={dotStyle(selected)} aria-hidden="true" />
+                          <span style={dotStyle(selected, "normal", mobile)} aria-hidden="true" />
                           <span>{item.label}</span>
                         </Link>
                       );
@@ -1695,19 +1699,19 @@ function SidebarBody({
                   width: "100%",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  minHeight: "62px",
-                  padding: "12px 14px",
-                  borderRadius: "14px",
+                  minHeight: mobile ? "42px" : "62px",
+                  padding: mobile ? "7px 9px" : "12px 14px",
+                  borderRadius: mobile ? "10px" : "14px",
                   border: 0,
                   backgroundColor: "transparent",
-                  fontSize: "25px",
+                  fontSize: mobile ? "15px" : "25px",
                   fontWeight: 600,
                   color: "#96a3b8",
                   cursor: "not-allowed",
                 }}
               >
-                <span style={{ display: "flex", alignItems: "center", gap: "14px", minWidth: 0 }}>
-                  <ServiceIcon name={menu.icon} size={26} />
+                <span style={{ display: "flex", alignItems: "center", gap: mobile ? "9px" : "14px", minWidth: 0 }}>
+                  <ServiceIcon name={menu.icon} size={iconSize} />
                   <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                     {menu.label}
                   </span>
@@ -1716,8 +1720,8 @@ function SidebarBody({
                   style={{
                     borderRadius: "9999px",
                     backgroundColor: "#f0f3f8",
-                    padding: "5px 12px",
-                    fontSize: "15px",
+                    padding: mobile ? "2px 8px" : "5px 12px",
+                    fontSize: mobile ? "11px" : "15px",
                     fontWeight: 700,
                     color: "#818fa6",
                     flexShrink: 0,
@@ -1755,11 +1759,11 @@ function SidebarBody({
               aria-current={active ? "page" : undefined}
               className="unse-sb-row"
               style={{
-                ...mainHeaderStyle(active, false),
+                ...mainHeaderStyle(active, false, mobile),
                 backgroundColor: active ? "#edf3ff" : "transparent",
               }}
             >
-              <ServiceIcon name={menu.icon} size={26} />
+              <ServiceIcon name={menu.icon} size={iconSize} />
               <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                 {menu.label}
               </span>
@@ -1848,23 +1852,32 @@ export default function FortuneSidebar({
             style={{
               position: "relative",
               height: "100%",
-              width: "360px",
-              maxWidth: "90vw",
+              width: "268px",
+              maxWidth: "78vw",
               backgroundColor: "#ffffff",
-              boxShadow: "0 24px 48px rgba(15, 23, 42, 0.28)",
+              boxShadow: "0 20px 44px rgba(15, 23, 42, 0.24)",
             }}
           >
             <div
               style={{
                 display: "flex",
-                height: "58px",
+                height: "48px",
                 alignItems: "center",
                 justifyContent: "space-between",
                 borderBottom: "1px solid #e8eef7",
-                padding: "0 20px",
+                padding: "0 14px",
               }}
             >
-              <span style={{ fontSize: "24px", fontWeight: 800, color: "#12203b" }}>메뉴</span>
+              <div style={{ display: "flex", alignItems: "center", gap: "7px", color: "#12203b" }}>
+                <Menu
+                  size={17}
+                  style={{ width: 17, height: 17, color: "#2158dc", flexShrink: 0 }}
+                  aria-hidden="true"
+                />
+                <span style={{ fontSize: "16.5px", fontWeight: 800, letterSpacing: "-0.02em" }}>
+                  운세 메뉴
+                </span>
+              </div>
               <button
                 type="button"
                 onClick={onClose}
@@ -1872,12 +1885,12 @@ export default function FortuneSidebar({
                 style={{
                   display: "grid",
                   placeItems: "center",
-                  width: "36px",
-                  height: "36px",
+                  width: "32px",
+                  height: "32px",
                   borderRadius: "8px",
                   border: 0,
                   backgroundColor: "transparent",
-                  fontSize: "24px",
+                  fontSize: "20px",
                   color: "#4a5b77",
                   cursor: "pointer",
                 }}
@@ -1885,8 +1898,8 @@ export default function FortuneSidebar({
                 ×
               </button>
             </div>
-            <SidebarScrollArea style={{ height: "calc(100% - 58px)" }}>
-              <SidebarBody open onToggle={onClose} onNavigate={onClose} />
+            <SidebarScrollArea style={{ height: "calc(100% - 48px)" }}>
+              <SidebarBody open mobile onToggle={onClose} onNavigate={onClose} />
             </SidebarScrollArea>
           </aside>
         </div>
