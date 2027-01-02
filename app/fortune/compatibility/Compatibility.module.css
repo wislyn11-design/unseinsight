@@ -2017,14 +2017,618 @@
   max-width: 100%;
 }
 
-@media (max-width: 540px) {
+/* ==================== 모바일 전용 비율 최적화 (768px 이하 · PC 레이아웃 무영향) ==================== */
+@media (max-width: 768px) {
+  .wrap {
+    padding: 16px 14px 96px;
+  }
+
+  /* 상단 헤더 & 메뉴 탭 */
+  .header h1 {
+    font-size: 24px;
+    line-height: 1.25;
+  }
+  .header p {
+    margin-top: 6px;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .subnav {
+    display: flex;
+    overflow-x: auto;
+    margin-top: 16px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .subnav::-webkit-scrollbar {
+    display: none;
+  }
+  .subnav a {
+    flex: 0 0 auto;
+    min-height: 44px;
+    padding: 8px 12px;
+    font-size: 14.5px;
+  }
+  .subnav a[aria-current]::after {
+    inset: auto 10px -1px;
+    height: 2.5px;
+  }
+
+  /* 섹션 여백 & 제목 */
+  .inputPanel {
+    margin-top: 18px;
+    padding: 16px 14px;
+    border-radius: 14px;
+  }
+  .openSection {
+    margin-top: 26px;
+    padding-top: 20px;
+  }
+  .panelHeading {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .panelTitleGroup {
+    gap: 8px;
+  }
+  .inputPanel h2,
+  .openSection h2 {
+    font-size: 18px;
+    gap: 8px;
+  }
+  .inputPanel h2::before,
+  .openSection h2::before {
+    width: 3.5px;
+    height: 17px;
+  }
+  .countPill,
+  .editingBadge,
+  .badge {
+    padding: 3px 10px;
+    font-size: 12.5px;
+  }
+  .instruction {
+    margin: -2px 0 14px;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  /* 안내 배너 · 입력 폼 · 공통 버튼 */
+  .saveStatus,
+  .notice:not(:empty),
+  .error,
+  .boardNotice {
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .empty {
+    padding: 18px 14px;
+    border-radius: 12px;
+    font-size: 14px;
+  }
+  .basisText {
+    margin-top: 10px;
+    font-size: 14px;
+    line-height: 1.65;
+  }
+  .confirm {
+    padding: 14px;
+    margin-bottom: 12px;
+    border-radius: 12px;
+    font-size: 14.5px;
+  }
+  .loadingBanner {
+    padding: 14px;
+    gap: 12px;
+    border-radius: 12px;
+  }
+  .loadingBanner strong {
+    font-size: 15px;
+  }
+  .loadingBanner p {
+    font-size: 13.5px;
+  }
+  .spinner {
+    width: 24px;
+    height: 24px;
+    border-width: 3px;
+  }
+  .fields {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .field {
+    gap: 6px;
+  }
+  .field > span {
+    font-size: 14px;
+  }
+  .fields :is(input, select) {
+    height: 44px;
+    padding: 0 12px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+  .formFooter {
+    margin-top: 14px;
+    padding-top: 14px;
+    gap: 10px;
+  }
+  .checkPill {
+    min-height: 38px;
+    padding: 0 12px;
+    gap: 7px;
+    font-size: 14px;
+  }
+  .checkPill input {
+    width: 16px;
+    height: 16px;
+  }
+  .primary {
+    min-height: 44px;
+    padding: 0 18px;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+  .secondary,
+  .danger {
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: 9px;
+    font-size: 14px;
+  }
+
+  /* 사람 선택 카드 */
+  .people {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    max-block-size: none;
+    padding: 2px 0;
+  }
+  .personCard {
+    border-width: 1.5px;
+    border-radius: 14px;
+  }
+  .personSelect {
+    gap: 8px;
+    padding: 12px 14px 10px;
+  }
+  .personCardTop {
+    min-height: 22px;
+  }
+  .number,
+  .selectedOrderBadge,
+  .editingCardBadge {
+    padding: 2px 9px;
+    font-size: 12px;
+  }
+  .personMain {
+    gap: 11px;
+  }
+  .gender {
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+  }
+  .personText {
+    gap: 3px;
+  }
+  .personName {
+    font-size: 17px;
+  }
+  .personDate {
+    font-size: 13.5px;
+  }
+  .relationChip,
+  .scoreChip {
+    padding: 3px 9px;
+    font-size: 12.5px;
+  }
+  .cardActionEdit,
+  .cardActionDelete {
+    min-height: 38px;
+    font-size: 13.5px;
+  }
+
+  /* 선택 바 & 궁합 보기 버튼 */
+  .view {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    margin-top: 16px;
+    padding: 14px;
+    border-radius: 14px;
+  }
+  .selectedDock {
+    gap: 8px 10px;
+  }
+  .selectedCountLabel {
+    padding: 4px 10px;
+    font-size: 13px;
+  }
+  .pairSlots {
+    gap: 6px;
+  }
+  .slotPlaceholder {
+    min-height: 36px;
+    padding: 0 11px;
+    border-radius: 8px;
+    font-size: 13.5px;
+  }
+  .selectedChip {
+    min-height: 36px;
+    padding: 0 11px;
+    border-radius: 8px;
+    gap: 6px;
+    font-size: 14.5px;
+  }
+  .chipRemove {
+    width: 20px;
+    height: 20px;
+    font-size: 14px;
+  }
+  .pairHeart {
+    font-size: 16px;
+  }
+  .ctaPrimary {
+    width: 100%;
+    min-height: 46px;
+    padding: 0 20px;
+    border-radius: 12px;
+    font-size: 16px;
+  }
+
+  /* 저장한 궁합 아코디언 목록 */
+  .historyList {
+    gap: 10px;
+  }
+  .historyCard {
+    border-radius: 14px;
+  }
+  .historyCardHeader {
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .historyToggle {
+    flex-basis: 100%;
+    gap: 10px;
+    padding: 0;
+  }
+  .historyNumber {
+    min-width: 30px;
+    height: 30px;
+    padding: 0 6px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .historyInfo {
+    gap: 4px;
+  }
+  .historyTitleRow {
+    gap: 6px 8px;
+  }
+  .historyTitleText {
+    font-size: 16px;
+  }
+  .historyBadges {
+    gap: 5px;
+  }
+  .historyQuestion {
+    font-size: 13px;
+  }
+  .historyDate {
+    font-size: 12.5px;
+  }
+  .historyViewBtn {
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .historyDeleteBtn {
+    min-height: 34px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    margin-left: auto;
+  }
+  .historyBody {
+    padding: 14px 12px;
+  }
+
+  /* 궁합 풀이 결과 리포트 */
+  .inlineResult {
+    gap: 18px;
+  }
+  .reportHero {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+    padding: 16px 14px;
+    border-radius: 14px;
+  }
+  .reportHeroTop {
+    gap: 6px 8px;
+    margin-bottom: 10px;
+  }
+  .heroRelationBadge {
+    padding: 3px 10px;
+    font-size: 12.5px;
+  }
+  .heroPairName {
+    font-size: 14.5px;
+  }
+  .heroSaveBtn {
+    min-height: 32px;
+    padding: 0 12px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .reportHeadline {
+    font-size: 19px;
+    line-height: 1.38;
+  }
+  .reportSummary {
+    margin-top: 8px;
+    font-size: 15px;
+    line-height: 1.7;
+  }
+  .scoreBox {
+    flex-direction: row;
+    justify-content: center;
+    gap: 14px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    min-width: 0;
+  }
+  .scoreRingWrap {
+    width: 78px;
+    height: 78px;
+  }
+  .scoreCenter strong {
+    font-size: 25px;
+  }
+  .scoreCenter span {
+    font-size: 13px;
+  }
+  .scoreGrade {
+    padding: 4px 11px;
+    font-size: 13px;
+  }
+
+  /* 질문 맞춤 풀이 & 핵심 인사이트 3카드 */
+  .qaCard {
+    padding: 16px 14px;
+    border-radius: 14px;
+    gap: 10px;
+  }
+  .qaBadge {
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+  .qaQuestion {
+    font-size: 16px;
+  }
+  .qaAnswer {
+    font-size: 14.5px;
+    line-height: 1.72;
+  }
+  .keywords {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .keywordCard {
+    padding: 14px 15px;
+    border-radius: 12px;
+    border-top-width: 3px;
+  }
+  .keywordCard dt {
+    font-size: 13.5px;
+    gap: 6px;
+  }
+  .keywordDot {
+    width: 7px;
+    height: 7px;
+  }
+  .keywordCard dd {
+    margin-top: 6px;
+    font-size: 15px;
+    line-height: 1.55;
+  }
+
+  /* 자세한 궁합 풀이 아코디언 & 명리 근거 */
+  .reading {
+    gap: 12px;
+  }
+  .readingHeading h3 {
+    font-size: 18px;
+    gap: 8px;
+  }
+  .readingHeading h3::before {
+    width: 3.5px;
+    height: 17px;
+  }
+  .readingHeading p {
+    font-size: 13.5px;
+  }
+  .sectionList {
+    gap: 10px;
+  }
+  .sectionCard {
+    border-radius: 12px;
+  }
+  .sectionSummary {
+    padding: 13px 14px;
+    gap: 10px;
+    font-size: 15.5px;
+  }
+  .sectionIndex {
+    min-width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    font-size: 12.5px;
+  }
+  .sectionChevron {
+    width: 24px;
+    height: 24px;
+  }
+  .sectionChevron::before,
+  .sectionChevron::after {
+    width: 10px;
+  }
+  .sectionBody {
+    padding: 14px 14px 16px;
+    gap: 12px;
+  }
+  .sectionSubtitle {
+    font-size: 15.5px;
+    padding-bottom: 8px;
+  }
+  .sectionParagraph {
+    font-size: 15px;
+    line-height: 1.75;
+  }
+  .sectionReason {
+    margin-top: 4px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border-left-width: 3px;
+  }
+  .sectionReason strong {
+    font-size: 13.5px;
+    margin-bottom: 4px;
+  }
+  .sectionReason p {
+    font-size: 14px;
+    line-height: 1.68;
+  }
+  .reading .note {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  .resultBasis {
+    padding: 16px 14px;
+    border-radius: 14px;
+  }
+  .basisHeading {
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .basisTag {
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+  .resultBasis h4 {
+    font-size: 16.5px;
+  }
+  .basisGrid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .basisItem {
+    padding: 12px 14px;
+    border-radius: 10px;
+  }
+  .basisItem dt {
+    font-size: 13px;
+    margin-bottom: 4px;
+  }
+  .basisItem dd {
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .basisEmpty {
+    font-size: 14px;
+  }
+
+  /* 관계·질문 입력 및 삭제 확인 팝업 */
+  .modalBackdrop {
+    padding: 14px;
+  }
+  .modalDialog,
   .compatModalDialog {
-    padding: 22px 18px 20px;
+    max-height: 90dvh;
+    overflow-y: auto;
+    padding: 18px 16px 16px;
+    border-radius: 16px;
+  }
+  .modalTitle {
+    font-size: 17.5px;
+  }
+  .modalDesc {
+    margin-top: 8px !important;
+    font-size: 15px;
+  }
+  .modalSubDesc {
+    padding: 10px 12px;
+    font-size: 13px;
+  }
+  .compatModalHeader {
+    padding-bottom: 12px;
+  }
+  .compatModalPair {
+    margin-top: 6px !important;
+    padding: 4px 12px;
+    font-size: 14px;
+  }
+  .modalCloseBtn {
+    width: 32px;
+    height: 32px;
+    font-size: 19px;
+  }
+  .compatModalSection {
+    margin-top: 14px;
+  }
+  .compatModalLabel {
+    font-size: 14.5px;
   }
   .relationPillGrid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    margin-top: 8px;
+  }
+  .relationOptionBtn {
+    min-height: 38px;
+    padding: 0 6px;
+    border-radius: 9px;
+    font-size: 13.5px;
+  }
+  .parentSelectorBox {
+    margin-top: 10px;
+    padding: 10px 12px;
+  }
+  .parentSelectorLabel {
+    font-size: 13px;
+    margin-bottom: 8px;
   }
   .parentSelectorBtns {
     grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .parentRoleBtn {
+    min-height: 38px;
+    padding: 0 12px;
+    font-size: 13.5px;
+  }
+  .compatQuestionInput {
+    margin-top: 8px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 15px;
+    min-height: 76px;
+  }
+  .compatModalHelper {
+    font-size: 12.5px;
+  }
+  .modalActions {
+    margin-top: 16px;
+    gap: 8px;
+  }
+  .modalActions > button {
+    min-width: 80px;
+    flex: 1;
   }
 }
