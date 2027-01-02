@@ -510,10 +510,92 @@ export async function deleteSajuProfile(
   };
 }
 
+function normalizeDateKey(value: unknown) {
+  const m = text(value).match(/^(\d{4})[-./]?(\d{1,2})[-./]?(\d{1,2})/);
+  if (!m) return text(value);
+  return `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}`;
+}
+
+function normalizeTimeKey(value: unknown) {
+  const raw = text(value);
+  if (!raw) return "";
+  const colonMatch = raw.match(/^(\d{1,2}):(\d{2})/);
+  if (colonMatch) return `${colonMatch[1].padStart(2, "0")}:${colonMatch[2]}`;
+  const digits = raw.replace(/\D/g, "");
+  if (digits.length === 4) return `${digits.slice(0, 2)}:${digits.slice(2, 4)}`;
+  if (digits.length === 3) return `0${digits[0]}:${digits.slice(1, 3)}`;
+  return "";
+}
+
+function normalizeGenderKey(value: unknown) {
+  const raw = text(value).toLowerCase();
+  if (["여", "여성", "여자", "female", "f"].includes(raw)) return "female";
+  if (["남", "남성", "남자", "male", "m"].includes(raw)) return "male";
+  return raw;
+}
+
+function normalizeCalendarKey(value: unknown) {
+  const raw = text(value).toLowerCase();
+  return raw === "음력" || raw === "lunar" ? "lunar" : "solar";
+}
+
+export function findDuplicateSajuSummary(
+  entry: StoredSajuChart,
+  existingItems: SavedSajuSummary[],
+): SavedSajuSummary | null {
+  const targetDate = normalizeDateKey(entry.birthProfile?.birthDate);
+  if (!targetDate) return null;
+  const targetTime = normalizeTimeKey(entry.birthProfile?.birthTime);
+  const targetGender = normalizeGenderKey(entry.birthProfile?.gender);
+  const targetCal = normalizeCalendarKey(entry.birthProfile?.calendarType);
+  const targetLeap = targetCal === "lunar" ? Boolean(entry.birthProfile?.isLeapMonth) : false;
+  const selfEditId = text(entry.birthProfileId);
+
+  return (
+    existingItems.find((item) => {
+      if (selfEditId && item.birthProfileId === selfEditId) return false;
+      const itemDate = normalizeDateKey(item.birthDate);
+      const itemTime = normalizeTimeKey(item.birthTime);
+      const itemGender = normalizeGenderKey(item.gender);
+      const itemCal = normalizeCalendarKey(item.calendarType);
+      const itemLeap = itemCal === "lunar" ? Boolean(item.isLeapMonth) : false;
+      return (
+        itemDate === targetDate &&
+        itemTime === targetTime &&
+        itemGender === targetGender &&
+        itemCal === targetCal &&
+        itemLeap === targetLeap
+      );
+    }) || null
+  );
+}
+
 export async function persistActiveSajuChart(
   entry: StoredSajuChart,
-  options: { makeActive?: boolean; signal?: AbortSignal } = {},
+  options: { makeActive?: boolean; allowDuplicate?: boolean; signal?: AbortSignal } = {},
 ) {
+  // 동일 사주(생년월일·출생시간·성별·음양력·윤달) 중복 입력 차단
+  // (본인 최초/재계산 저장 제외, 타인 추가 및 기존 사주 수정 시 다른 사주와 충돌 검증)
+  const shouldCheckDuplicate =
+    !options.allowDuplicate &&
+    (Boolean(entry.birthProfileId) || !entry.birthProfile?.isSelf);
+
+  if (shouldCheckDuplicate && typeof window !== "undefined") {
+    let existingItems: SavedSajuSummary[] = [];
+    try {
+      const listRes = await loadSajuChartList(options.signal);
+      existingItems = listRes.items;
+    } catch {
+      // 목록 조회가 일시 실패한 경우 저장 자체를 막지 않음
+    }
+    const duplicate = findDuplicateSajuSummary(entry, existingItems);
+    if (duplicate) {
+      throw new Error(
+        `이미 입력된 사주입니다. ('${duplicate.profileName}'님과 생년월일·출생시간·성별이 동일해 중복 등록할 수 없습니다.)`,
+      );
+    }
+  }
+
   const retryDelays = [0, 1_500, 2_500];
 
   for (let attempt = 0; attempt < retryDelays.length; attempt += 1) {

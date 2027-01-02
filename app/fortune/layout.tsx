@@ -50,19 +50,17 @@ export default function FortuneLayout({ children }: FortuneLayoutProps) {
 
         <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-white">
           {/* 사주 선택 바를 왼쪽 메뉴 오른쪽 안쪽 영역으로 이동 */}
-          <div className="fortune-mobile-subbar z-20 flex shrink-0 items-center gap-2 border-b border-[#edf1f7] bg-white px-3.5 py-2 md:block md:border-0 md:p-0">
+          <div className="fortune-mobile-subbar z-20 flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1.5 border-b border-[#edf1f7] bg-white px-3 py-2 md:block md:border-0 md:p-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[#dce4f0] bg-[#f7f9fc] px-3 text-[13px] font-bold text-[#1e2f4d] active:bg-[#eaf0fa] md:hidden"
+              className="inline-flex h-[30px] shrink-0 items-center gap-1 rounded-full border border-[#dce4f0] bg-[#f7f9fc] px-2.5 text-[12.5px] font-bold text-[#1e2f4d] active:bg-[#eaf0fa] md:hidden"
               aria-label="운세 메뉴 펼치기"
             >
-              <Menu className="h-4 w-4" aria-hidden="true" />
+              <Menu className="h-3.5 w-3.5" aria-hidden="true" />
               <span>메뉴</span>
             </button>
-            <div className="min-w-0 flex-1">
-              <ActiveSajuSwitcher onSwitch={handleSwitchSaju} />
-            </div>
+            <ActiveSajuSwitcher onSwitch={handleSwitchSaju} />
           </div>
 
           <div

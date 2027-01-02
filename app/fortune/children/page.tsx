@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Check, Database, MessageCircle, RefreshCw, Trash2, UserPlus, Users } from "lucide-react";
+import { ArrowRight, Check, Database, MessageCircle, RefreshCw, UserPlus, Users } from "lucide-react";
 import {
   ACTIVE_SAJU_CHANGED_EVENT,
   SAJU_LIST_UPDATED_EVENT,
@@ -1152,24 +1152,10 @@ export default function ChildrenFortunePage() {
               : "선택한 자녀의 만세력과 연령대에 맞춰 타고난 기질, 성장 방향, 앞으로의 타이밍, 부모·자식 궁합과 소통 상담까지 안내합니다."}
           </p>
 
-          <div className={styles.heroActions}>
-            <button
-              type="button"
-              className={styles.heroAddBtn}
-              onClick={() => openAddFamilyModal("자녀", false)}
-            >
-              <UserPlus size={17} aria-hidden="true" />
-              <span>+ 자녀사주 추가</span>
-            </button>
-            <button
-              type="button"
-              className={styles.heroGhostBtn}
-              onClick={() => setDeleteModalOpen(true)}
-            >
-              <Trash2 size={16} aria-hidden="true" />
-              <span>자녀사주 삭제</span>
-            </button>
-          </div>
+          <p className={styles.heroSelectGuide}>
+            <span className={styles.heroSelectGuideDot} aria-hidden="true" />
+            <span>상단 사주 선택에서 보고 싶은 자녀의 사주를 선택해 주세요.</span>
+          </p>
         </header>
       </div>
 
