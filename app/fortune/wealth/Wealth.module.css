@@ -1238,525 +1238,527 @@
   }
 }
 
-@media (max-width: 767px) {
+/* ==================== 모바일 전용 컴팩트 레이아웃 (768px 이하 · PC 레이아웃 무영향) ==================== */
+@media (max-width: 768px) {
   .page {
-    padding-bottom: 136px;
+    padding-bottom: 156px;
   }
 
   /* 히어로 */
   .heroWrap {
-    padding: 8px 0 0;
+    padding: 6px 0 0;
   }
   .hero {
-    padding: 18px 16px;
-    border-radius: 16px;
+    padding: 14px 14px;
+    border-radius: 14px;
   }
   .heroTopRow {
-    gap: 6px;
+    gap: 5px;
   }
   .heroBadge,
   .pillarsBadge {
-    padding: 4px 10px;
-    gap: 5px;
-    font-size: 12px;
+    padding: 3px 9px;
+    gap: 4px;
+    font-size: 11.5px;
   }
   .heroTitle {
-    margin-top: 10px;
-    font-size: 22px;
-    line-height: 1.32;
+    margin-top: 8px;
+    font-size: 19.5px;
+    line-height: 1.3;
   }
   .heroDesc {
-    margin-top: 8px;
-    font-size: 14px;
-    line-height: 1.6;
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.52;
   }
 
-  /* 컨테이너 & 상단 4개 탭 (2열 컴팩트 정렬) */
+  /* 컨테이너 & 상단 4개 탭 (2열 × 2행 컴팩트 정렬) */
   .container {
-    margin-top: 14px;
-    gap: 14px;
+    margin-top: 12px;
+    gap: 12px;
   }
   .subTabBar {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px;
-    padding-bottom: 12px;
+    gap: 6px;
+    padding-bottom: 10px;
   }
   .subTabBtn {
     width: 100%;
-    padding: 9px 8px;
-    border-radius: 12px;
-    font-size: 13.5px;
-    line-height: 1.32;
+    padding: 8px 6px;
+    border-radius: 10px;
+    font-size: 12.5px;
+    line-height: 1.28;
     text-align: center;
     word-break: keep-all;
   }
 
   /* 상태 배너 · 서브 헤더 · 로딩 */
   .statusCard {
-    padding: 14px 15px;
-    border-radius: 14px;
-    gap: 10px;
-    font-size: 14.5px;
+    padding: 11px 12px;
+    border-radius: 12px;
+    gap: 8px;
+    font-size: 13.5px;
   }
   .statusActionBtn {
-    padding: 9px 14px;
-    border-radius: 10px;
-    font-size: 14px;
-  }
-  .topActionBar {
-    padding: 11px 14px;
-    border-radius: 13px;
-    gap: 8px;
-  }
-  .topActionTitle {
-    gap: 6px;
-    font-size: 15.5px;
-  }
-  .subtleBtn {
-    padding: 6px 11px;
+    padding: 8px 13px;
     border-radius: 9px;
     font-size: 13px;
   }
+  .topActionBar {
+    padding: 9px 12px;
+    border-radius: 11px;
+    gap: 6px;
+  }
+  .topActionTitle {
+    gap: 6px;
+    font-size: 14.5px;
+  }
+  .subtleBtn {
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+  }
   .loadingCard {
-    padding: 32px 18px;
-    border-radius: 16px;
-    gap: 10px;
+    padding: 26px 16px;
+    border-radius: 14px;
+    gap: 8px;
   }
   .loadingRing {
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 34px;
     border-width: 3px;
   }
   .loadingTitle {
-    font-size: 18px;
+    font-size: 16.5px;
   }
   .loadingDesc {
-    font-size: 14.5px;
-    line-height: 1.6;
+    font-size: 13.5px;
+    line-height: 1.55;
   }
 
-  /* 리포트 스택 & 핵심 한 문장 카드 (사주총평 모바일 톤) */
+  /* 리포트 스택 & 핵심 한 문장 카드 */
   .reportStack {
-    gap: 14px;
+    gap: 12px;
   }
   .coreSentenceCard {
-    padding: 16px 15px 16px 18px;
-    border-radius: 16px;
+    padding: 14px 13px 14px 16px;
+    border-radius: 14px;
   }
   .coreSentenceCard::before {
     width: 4px;
   }
   .coreTop {
-    gap: 8px;
+    gap: 6px;
   }
   .coreBadge {
-    padding: 4px 10px;
-    font-size: 12.5px;
+    padding: 3px 9px;
+    font-size: 11.5px;
   }
   .askBtnLight,
   .askBtn {
-    padding: 5px 11px;
-    font-size: 12.5px;
+    padding: 4px 10px;
+    font-size: 12px;
     white-space: nowrap;
   }
   .coreText {
-    margin: 12px 0 6px;
-    font-size: 18px;
-    line-height: 1.55;
+    margin: 10px 0 5px;
+    font-size: 16.5px;
+    line-height: 1.5;
   }
   .situationLine {
-    font-size: 14.5px;
-    line-height: 1.62;
+    font-size: 13.5px;
+    line-height: 1.55;
     word-break: keep-all;
   }
 
   /* 공통 본문 카드 & 내러티브 */
   .card {
-    padding: 18px 15px;
-    border-radius: 16px;
+    padding: 15px 13px;
+    border-radius: 14px;
   }
   .cardHeader {
-    gap: 8px;
-    margin-bottom: 12px;
+    gap: 6px;
+    margin-bottom: 10px;
   }
   .cardTitle {
-    gap: 8px;
-    font-size: 17.5px;
-    line-height: 1.38;
+    gap: 7px;
+    font-size: 16px;
+    line-height: 1.35;
     word-break: keep-all;
   }
   .cardAccent {
-    width: 4px;
-    height: 18px;
+    width: 3.5px;
+    height: 16px;
     flex-shrink: 0;
   }
   .narrativeStack {
-    gap: 12px;
+    gap: 10px;
   }
   .bodyPara {
-    font-size: var(--fortune-reading-mobile-body, 16px);
-    line-height: 1.82;
+    font-size: 14.5px;
+    line-height: 1.74;
     word-break: keep-all;
   }
 
   /* 재물 그릇 유형 카드 */
   .vesselCard {
-    padding: 16px 15px;
-    border-radius: 16px;
+    padding: 14px 13px;
+    border-radius: 14px;
   }
   .vesselTypeBadge {
-    padding: 4px 10px;
-    font-size: 12.5px;
+    padding: 3px 9px;
+    font-size: 11.5px;
   }
   .vesselName {
-    margin: 8px 0 6px;
-    font-size: 20px;
-    line-height: 1.35;
+    margin: 6px 0 4px;
+    font-size: 18px;
+    line-height: 1.32;
   }
   .vesselSub {
-    font-size: 14.5px;
-    line-height: 1.65;
-    word-break: keep-all;
-  }
-  .vesselTraitGrid {
-    margin-top: 12px;
-    gap: 8px;
-  }
-  .vesselTraitItem {
-    padding: 11px 13px;
-    border-radius: 12px;
-    font-size: 14.5px;
+    font-size: 13.5px;
     line-height: 1.58;
     word-break: keep-all;
   }
+  .vesselTraitGrid {
+    margin-top: 10px;
+    gap: 6px;
+  }
+  .vesselTraitItem {
+    padding: 9px 11px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    word-break: keep-all;
+  }
 
-  /* 돈이 붙는 길 vs 새기 쉬운 구멍 (여백·줄바꿈 최적화) */
+  /* 돈이 붙는 길 vs 새기 쉬운 구멍 */
   .compareGrid {
     grid-template-columns: 1fr;
-    gap: 12px;
-  }
-  .compareCard {
-    padding: 15px 14px;
-    border-radius: 14px;
     gap: 10px;
   }
+  .compareCard {
+    padding: 13px 12px;
+    border-radius: 12px;
+    gap: 8px;
+  }
   .compareTag {
-    padding: 4px 10px;
-    font-size: 12.5px;
+    padding: 3px 9px;
+    font-size: 11.5px;
   }
   .compareTitle {
-    font-size: 16.5px;
-    line-height: 1.4;
+    font-size: 15.5px;
+    line-height: 1.38;
     word-break: keep-all;
   }
   .compareList {
     padding-left: 16px;
-    gap: 8px;
-    font-size: 15.5px;
-    line-height: 1.72;
+    gap: 6px;
+    font-size: 14px;
+    line-height: 1.64;
     word-break: keep-all;
   }
   .compareTip {
-    padding: 11px 12px;
-    border-radius: 11px;
-    font-size: 14px;
-    line-height: 1.62;
+    padding: 9px 11px;
+    border-radius: 10px;
+    font-size: 13px;
+    line-height: 1.55;
     word-break: keep-all;
   }
 
   /* 평생 재물 전성기 20대~70대+ 그래프 (3열 × 2행 한눈에 보기) */
   .decadeChart {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 7px;
-    padding: 6px 0 2px;
+    gap: 6px;
+    padding: 4px 0 2px;
   }
   .decadeCol {
-    padding: 10px 4px;
-    gap: 5px;
-    border-radius: 13px;
+    padding: 8px 4px;
+    gap: 4px;
+    border-radius: 11px;
   }
   .decadeScore {
-    font-size: 13px;
+    font-size: 12px;
   }
   .decadeBarTrack {
-    width: 20px;
-    height: 68px;
-    border-radius: 8px;
+    width: 18px;
+    height: 52px;
+    border-radius: 7px;
     padding: 2px;
   }
   .decadeBarFill {
-    border-radius: 6px;
+    border-radius: 5px;
   }
   .decadeAge {
-    font-size: 14px;
+    font-size: 13px;
   }
   .decadeTag {
-    padding: 2px 7px;
-    font-size: 11.5px;
+    padding: 1.5px 6px;
+    font-size: 10.5px;
   }
   .decadeDetailBox {
-    margin-top: 12px;
-    padding: 14px;
-    border-radius: 13px;
+    margin-top: 10px;
+    padding: 12px;
+    border-radius: 11px;
   }
   .decadeDetailTitle {
-    margin-bottom: 6px;
-    font-size: 16px;
-    line-height: 1.4;
+    margin-bottom: 5px;
+    font-size: 14.5px;
+    line-height: 1.38;
     word-break: keep-all;
   }
   .decadeDetailText {
-    font-size: 15px;
-    line-height: 1.75;
+    font-size: 14px;
+    line-height: 1.68;
     word-break: keep-all;
   }
 
   /* 2번 탭: 3질문 대화형 진단 & 막힘 원인 */
   .stepPills {
-    gap: 6px;
+    gap: 5px;
   }
   .stepPill {
-    padding: 5px 10px;
-    font-size: 12.5px;
+    padding: 4px 9px;
+    font-size: 11.5px;
   }
   .answeredList {
-    gap: 10px;
+    gap: 8px;
   }
   .answeredPair {
-    gap: 7px;
+    gap: 6px;
   }
   .aiBubbleSmall {
     max-width: 92%;
-    padding: 11px 14px;
-    border-radius: 14px 14px 14px 4px;
-    font-size: 14.5px;
-    line-height: 1.58;
+    padding: 9px 12px;
+    border-radius: 12px 12px 12px 4px;
+    font-size: 13.5px;
+    line-height: 1.52;
     word-break: keep-all;
   }
   .userBubble {
     max-width: 90%;
-    padding: 11px 14px;
-    border-radius: 14px 14px 4px 14px;
-    font-size: 14.5px;
-    line-height: 1.58;
+    padding: 9px 12px;
+    border-radius: 12px 12px 4px 12px;
+    font-size: 13.5px;
+    line-height: 1.52;
     word-break: keep-all;
   }
   .questionCard {
-    padding: 18px 15px;
-    border-radius: 16px;
+    padding: 15px 13px;
+    border-radius: 14px;
   }
   .questionMeta {
-    padding: 4px 10px;
-    font-size: 12.5px;
+    padding: 3px 9px;
+    font-size: 11.5px;
   }
   .questionHeading {
-    margin: 10px 0 6px;
-    font-size: 18px;
-    line-height: 1.45;
+    margin: 8px 0 5px;
+    font-size: 16.5px;
+    line-height: 1.42;
   }
   .questionHint {
-    font-size: 14px;
-    line-height: 1.6;
+    font-size: 13px;
+    line-height: 1.55;
     word-break: keep-all;
   }
   .exampleChips {
-    margin-top: 14px;
-    gap: 8px;
+    margin-top: 11px;
+    gap: 6px;
   }
   .exampleChip {
     width: 100%;
-    padding: 10px 13px;
-    border-radius: 12px;
-    font-size: 14.5px;
-    line-height: 1.48;
+    padding: 9px 12px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    line-height: 1.44;
     word-break: keep-all;
   }
   .skipRow {
-    margin-top: 16px;
-    padding-top: 12px;
-    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    gap: 6px;
   }
   .skipHint {
-    font-size: 13px;
-  }
-  .skipBtn {
-    font-size: 14px;
-  }
-  .causeList {
-    gap: 12px;
-  }
-  .causeItem {
-    padding: 14px;
-    border-radius: 14px;
-  }
-  .causeTop {
-    gap: 6px;
-    margin-bottom: 8px;
-  }
-  .causeLabel {
-    font-size: 16px;
-  }
-  .causeBadge {
-    padding: 3px 9px;
     font-size: 12px;
   }
+  .skipBtn {
+    font-size: 13px;
+  }
+  .causeList {
+    gap: 10px;
+  }
+  .causeItem {
+    padding: 12px;
+    border-radius: 12px;
+  }
+  .causeTop {
+    gap: 5px;
+    margin-bottom: 6px;
+  }
+  .causeLabel {
+    font-size: 14.5px;
+  }
+  .causeBadge {
+    padding: 2.5px 8px;
+    font-size: 11.5px;
+  }
   .causeBarTrack {
-    height: 9px;
-    margin-bottom: 8px;
+    height: 8px;
+    margin-bottom: 7px;
   }
   .causeDesc {
-    font-size: 14.5px;
-    line-height: 1.68;
+    font-size: 13.5px;
+    line-height: 1.6;
     word-break: keep-all;
   }
   .mainLeakBox {
-    padding: 16px 15px;
-    border-radius: 15px;
+    padding: 14px 13px;
+    border-radius: 13px;
   }
   .mainLeakBadge {
-    padding: 4px 10px;
-    font-size: 12px;
+    padding: 3px 9px;
+    font-size: 11.5px;
   }
   .mainLeakTitle {
-    margin: 8px 0 6px;
-    font-size: 17px;
-    line-height: 1.42;
+    margin: 7px 0 5px;
+    font-size: 15.5px;
+    line-height: 1.38;
     word-break: keep-all;
   }
   .mainLeakDetail {
-    font-size: 15px;
-    line-height: 1.72;
+    font-size: 14px;
+    line-height: 1.65;
     word-break: keep-all;
   }
 
-  /* 3번 탭: 2027년 12개월 재물 타이밍 */
+  /* 3번 탭: 2027년 12개월 재물 타이밍 (4열 × 3행 한눈에 보기) */
   .quickMonthsRow {
-    gap: 6px;
-    margin-bottom: 12px;
+    gap: 5px;
+    margin-bottom: 10px;
   }
   .quickMonthBtn {
-    padding: 6px 11px;
-    font-size: 13px;
+    padding: 5px 9px;
+    font-size: 12px;
   }
   .legendRow {
-    gap: 12px;
-    font-size: 13px;
-    margin-bottom: 12px;
+    gap: 10px;
+    font-size: 12px;
+    margin-bottom: 10px;
   }
   .signalDot {
-    width: 9px;
-    height: 9px;
+    width: 8px;
+    height: 8px;
   }
   .monthGrid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 7px;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 5px;
   }
   .monthCell {
-    padding: 10px 6px;
-    gap: 4px;
-    border-radius: 12px;
+    padding: 8px 3px;
+    gap: 3px;
+    border-radius: 10px;
   }
   .monthNum {
-    font-size: 15px;
+    font-size: 13.5px;
   }
   .monthKeyword {
-    font-size: 12.5px;
+    font-size: 11px;
+    line-height: 1.25;
   }
   .monthDetailGrid {
-    margin-top: 12px;
-    gap: 10px;
+    margin-top: 10px;
+    gap: 8px;
   }
   .monthTipCard {
-    padding: 13px 14px;
-    border-radius: 13px;
+    padding: 11px 12px;
+    border-radius: 11px;
   }
   .monthTipLabel {
-    font-size: 13px;
-    margin-bottom: 5px;
+    font-size: 12.5px;
+    margin-bottom: 4px;
   }
   .monthTipText {
-    font-size: 14.5px;
-    line-height: 1.68;
+    font-size: 13.5px;
+    line-height: 1.62;
   }
 
   /* 체크리스트 · 명리 근거 · 이어 묻기 / 내 돈 고민 상담 */
   .checklist {
-    gap: 8px;
+    gap: 7px;
   }
   .checkItem {
-    padding: 13px 14px;
-    gap: 10px;
-    border-radius: 13px;
+    padding: 11px 12px;
+    gap: 9px;
+    border-radius: 11px;
   }
   .checkBox {
-    width: 21px;
-    height: 21px;
-    border-radius: 6px;
-    font-size: 13px;
+    width: 19px;
+    height: 19px;
+    border-radius: 5px;
+    font-size: 12px;
     margin-top: 2px;
   }
   .checkTitle {
-    font-size: 15.5px;
-    line-height: 1.45;
+    font-size: 14.5px;
+    line-height: 1.4;
     word-break: keep-all;
   }
   .checkDetail {
-    margin-top: 4px;
-    font-size: 14px;
-    line-height: 1.62;
+    margin-top: 3px;
+    font-size: 13px;
+    line-height: 1.56;
     word-break: keep-all;
   }
   .reasonDetails {
-    padding: 14px 15px;
-    border-radius: 14px;
+    padding: 12px 13px;
+    border-radius: 12px;
   }
   .reasonDetails summary {
-    font-size: 15px;
-    gap: 8px;
+    font-size: 13.5px;
+    gap: 7px;
   }
   .reasonBody {
-    margin-top: 10px;
-    font-size: 14.5px;
-    line-height: 1.72;
+    margin-top: 8px;
+    font-size: 13.5px;
+    line-height: 1.66;
     word-break: keep-all;
   }
   .reasonTags {
-    margin-top: 10px;
-    gap: 6px;
+    margin-top: 8px;
+    gap: 5px;
   }
   .reasonTag {
-    padding: 4px 10px;
-    font-size: 12.5px;
+    padding: 3px 9px;
+    font-size: 11.5px;
   }
   .followupSection {
-    padding: 16px 15px;
-    border-radius: 16px;
-    gap: 12px;
+    padding: 14px 13px;
+    border-radius: 14px;
+    gap: 10px;
   }
   .followupList {
-    gap: 12px;
+    gap: 10px;
   }
   .aiAnswerBubble {
     max-width: 100%;
-    padding: 15px;
-    border-radius: 15px 15px 15px 4px;
-    font-size: 15.5px;
-    line-height: 1.75;
+    padding: 13px;
+    border-radius: 13px 13px 13px 4px;
+    font-size: 14.5px;
+    line-height: 1.7;
     word-break: keep-all;
   }
   .inlineReasonDetails {
-    margin-top: 10px;
-    padding-top: 10px;
-    font-size: 13.5px;
+    margin-top: 8px;
+    padding-top: 8px;
+    font-size: 12.5px;
   }
   .inlineFollowupChips {
-    margin-top: 10px;
-    gap: 7px;
+    margin-top: 8px;
+    gap: 6px;
   }
   .inlineFollowupChip {
-    padding: 7px 12px;
-    font-size: 13.5px;
+    padding: 6px 10px;
+    font-size: 12.5px;
     text-align: left;
     word-break: keep-all;
   }

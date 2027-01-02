@@ -207,3 +207,48 @@
 @media (prefers-reduced-motion: reduce) {
   .previewLight { display: none; }
 }
+
+/* ==================== 모바일 전용 컴팩트 레이아웃 (768px 이하 · PC 레이아웃 무영향) ==================== */
+@media (max-width: 768px) {
+  .recommendation {
+    padding: 14px 12px;
+    border-radius: 14px;
+  }
+  .recommendation > h4 {
+    padding-inline-start: 9px;
+    border-inline-start-width: 4px;
+  }
+  .banner.banner {
+    margin-top: 12px;
+  }
+  .benefits {
+    margin: 8px 0;
+    gap: 6px;
+  }
+  .benefits li {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+  .thumbnailSize {
+    width: 112px;
+  }
+  .gallery.gallery {
+    width: calc(100% - 16px);
+    padding: 14px 12px;
+    border-radius: 16px;
+  }
+  .gallery .header {
+    margin-bottom: 12px;
+  }
+  .layout {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .stage .fullSize {
+    width: min(210px, 58vw, 32dvh);
+  }
+  .info h4 {
+    font-size: 16.5px !important;
+    line-height: 1.4 !important;
+  }
+}

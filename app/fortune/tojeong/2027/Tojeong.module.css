@@ -1410,16 +1410,18 @@
   color: #b91c1c;
 }
 
-@media (max-width: 767px) {
+/* ==================== 모바일 전용 컴팩트 레이아웃 (768px 이하 · PC 레이아웃 무영향) ==================== */
+@media (max-width: 768px) {
   .page {
-    padding-bottom: 220px;
+    padding: 10px 0 180px;
   }
 
+  /* 히어로 배너 */
   .hero {
     align-items: flex-end;
-    min-height: 250px;
-    border-radius: 18px;
-    padding: 68px 20px 22px;
+    min-height: 176px;
+    border-radius: 14px;
+    padding: 40px 16px 16px;
     background:
       linear-gradient(
         0deg,
@@ -1429,33 +1431,405 @@
       ),
       #141c38 url("/tojeong/2027-red-sheep.webp") 78% center / cover no-repeat;
   }
+  .heroBadge {
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+  .heroTitle {
+    margin-top: 8px;
+    font-size: 23px;
+    line-height: 1.22;
+  }
+  .heroDesc {
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  /* 페이지 제목 & 안내 문구 & 3단 밑줄 탭 */
+  .pageTopRow {
+    margin-top: 16px;
+    gap: 6px 10px;
+  }
+  .pageTitle {
+    font-size: 20px;
+    line-height: 1.28;
+  }
+  .pageGuide {
+    margin-top: 5px;
+    font-size: 13px;
+    line-height: 1.52;
+  }
+  .subtleBtn {
+    height: 34px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  .tabBar {
+    margin-top: 12px;
+  }
+  .tabBtn {
+    height: 44px;
+    padding: 0 6px;
+    font-size: 14.5px;
+    word-break: keep-all;
+  }
+  .tabBtn[aria-pressed="true"]::after {
+    left: 10%;
+    right: 10%;
+    height: 2.5px;
+  }
+
+  /* 상태 배너 */
+  .statusBox {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 11px;
+    font-size: 13.5px;
+    gap: 8px;
+  }
+  .statusActionBtn {
+    height: 34px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+
+  /* 올해의 핵심 한 문장 카드 */
+  .summaryCard {
+    margin-top: 14px;
+    padding: 15px 14px 16px;
+    border-radius: 14px;
+  }
+  .summaryTop {
+    gap: 8px;
+  }
+  .summaryBadge {
+    padding: 4px 11px;
+    font-size: 12px;
+  }
+  .summaryText {
+    margin-top: 10px;
+    font-size: 17px;
+    line-height: 1.5;
+  }
+
+  /* 기회 · 주의 시그널 카드 */
+  .signalGrid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .signalCard {
+    padding: 15px 14px;
+    border-radius: 14px;
+  }
+  .signalCardTitle {
+    font-size: 16px;
+    gap: 6px;
+  }
+  .signalCardTag {
+    padding: 2.5px 8px;
+    border-radius: 6px;
+    font-size: 11.5px;
+  }
+  .signalCardIntro {
+    margin-top: 5px;
+    font-size: 13px;
+    line-height: 1.52;
+  }
+  .signalItems {
+    margin-top: 10px;
+  }
+  .signalItems li {
+    gap: 5px;
+    padding: 9px 0;
+  }
+  .signalItems p {
+    font-size: 14px;
+    line-height: 1.65;
+  }
+  .signalPill {
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+
+  /* 본문 풀이 카드 (큰 흐름 / 상반기 / 하반기 / 월별) */
+  .sectionStack {
+    gap: 12px;
+    margin-top: 14px;
+  }
+  .readingCard {
+    padding: 15px 14px;
+    border-radius: 14px;
+  }
+  .cardHeader {
+    gap: 8px;
+    padding-bottom: 10px;
+  }
+  .cardTitle {
+    gap: 7px;
+    font-size: 16.5px;
+  }
+  .cardAccentBar {
+    width: 3.5px;
+    height: 16px;
+  }
+  .askSectionBtn {
+    height: 30px;
+    padding: 0 11px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .cardBody {
+    margin-top: 11px;
+  }
+  .bodyText {
+    font-size: 14.5px;
+    line-height: 1.76;
+  }
+  .loadingPlaceholder {
+    font-size: 13.5px;
+    line-height: 1.6;
+  }
+
+  /* 분야별 상세 풀이 아코디언 */
+  .accordionSection {
+    margin-top: 22px;
+    scroll-margin-top: 96px;
+  }
+  .accordionSectionHeader {
+    margin-bottom: 10px;
+    gap: 4px;
+  }
+  .accordionSectionTitle {
+    font-size: 18px;
+  }
+  .accordionSectionDesc {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .accordionList {
+    gap: 8px;
+  }
+  .accordionItem {
+    border-radius: 12px;
+    scroll-margin-top: 96px;
+  }
+  .accordionTrigger {
+    padding: 13px 14px;
+    gap: 10px;
+  }
+  .accordionTriggerLeft {
+    gap: 10px;
+  }
+  .accordionIcon {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 16px;
+  }
+  .accordionLabelRow {
+    gap: 6px;
+  }
+  .accordionLabel {
+    font-size: 15.5px;
+  }
+  .accordionSub {
+    margin-top: 2px;
+    font-size: 12.5px;
+    line-height: 1.42;
+  }
+  .accordionReadyPill {
+    padding: 2px 8px;
+    font-size: 11px;
+  }
+  .accordionChevron {
+    width: 24px;
+    height: 24px;
+  }
+  .accordionPanel {
+    padding: 0 12px 14px;
+  }
+  .accordionPanelTop {
+    padding: 10px 0 9px;
+    gap: 8px;
+  }
+  .accordionTip {
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .areaCardsGrid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  .areaCard {
+    padding: 13px 14px;
+    border-radius: 12px;
+  }
+  .areaCardTitle {
+    margin-bottom: 8px;
+    font-size: 14.5px;
+  }
+
+  /* 명리 근거 접이식 */
+  .readingReason {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border-radius: 12px;
+  }
+  .readingReason summary {
+    font-size: 14px;
+    gap: 6px;
+  }
+  .reasonEntry {
+    margin-top: 9px;
+    padding-top: 9px;
+  }
+  .reasonEntry h4 {
+    margin-bottom: 5px;
+    font-size: 14px;
+  }
+  .reasonEntry p {
+    font-size: 13.5px;
+    line-height: 1.66;
+  }
+  .reasonLabels {
+    font-size: 12px !important;
+  }
+
+  /* 열두 달의 흐름: 모바일 4열 × 3행 컴팩트 그리드로 한눈에 선택 */
+  .headingRow {
+    margin-top: 14px;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .headingRow h3 {
+    font-size: 17px;
+  }
+  .headingRow > span {
+    font-size: 12px;
+  }
+  .timelineScroll {
+    overflow-x: visible;
+    margin: 10px 0 14px;
+    padding: 0;
+  }
+  .timeline {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    min-width: 0;
+    gap: 6px;
+  }
+  .timeline::before {
+    display: none;
+  }
+  .monthBtn {
+    padding: 9px 4px 8px;
+    gap: 4px;
+    border-radius: 10px;
+    border: 1.5px solid #dce6f5;
+    background: #ffffff;
+    font-size: 13.5px;
+    font-weight: 750;
+  }
+  .monthBtn[aria-pressed="true"] {
+    border-color: var(--accent);
+    background: #eef4ff;
+    color: var(--accent);
+    font-weight: 850;
+    box-shadow: 0 3px 10px rgba(33, 88, 220, 0.14);
+  }
+  .monthSelectedTag {
+    position: static;
+    order: 2;
+    padding: 1px 6px;
+    font-size: 10px;
+    line-height: 1.3;
+  }
+  .monthDot {
+    width: 8px;
+    height: 8px;
+    border-width: 1.5px;
+  }
+  .monthBtn[aria-pressed="true"] .monthDot {
+    box-shadow: 0 0 0 3px #cfe0ff;
+  }
+  .monthTermSub {
+    margin: 0 0 10px;
+    font-size: 13.5px;
+  }
+
+  /* 실시간 질문 & 답변 말풍선 */
+  .chatMessages {
+    gap: 10px;
+  }
+  .chatHeaderSmallBtn {
+    height: 30px;
+    padding: 0 11px;
+    font-size: 12.5px;
+  }
+  .msgContextTag {
+    font-size: 11.5px;
+  }
+  .msgBubbleUser {
+    max-width: 90%;
+    padding: 9px 12px;
+    border-radius: 14px 14px 4px 14px;
+    font-size: 14px;
+    line-height: 1.55;
+  }
+  .msgQuoteInline {
+    font-size: 12px;
+    padding: 4px 8px;
+  }
+  .msgBubbleAssistant {
+    max-width: 100%;
+    padding: 12px 13px;
+    border-radius: 14px 14px 14px 4px;
+    font-size: 14.5px;
+    line-height: 1.7;
+  }
+  .msgReasonDetails {
+    margin-top: 8px;
+    padding: 7px 10px;
+  }
+  .msgReasonDetails summary {
+    font-size: 12.5px;
+  }
+  .msgReasonDetails p {
+    font-size: 13px;
+    line-height: 1.62;
+  }
+  .followUpBtn {
+    padding: 6px 11px;
+    font-size: 12.5px;
+    text-align: left;
+  }
+  .selectionTooltip {
+    padding: 7px 12px;
+    font-size: 12.5px;
+  }
 
   .autoSyncHint {
     display: none;
   }
-
   .barQuickChips {
     flex-wrap: nowrap;
     overflow-x: auto;
-    padding-bottom: 8px;
+    padding-bottom: 6px;
   }
-
   .barQuickChip {
     white-space: nowrap;
     flex-shrink: 0;
+    padding: 7px 12px;
+    font-size: 13px;
   }
-
-  .readingCard {
-    padding: 20px 18px;
-  }
-
   .chatDockWrap {
     bottom: 10px;
-    width: calc(100% - 20px);
+    width: calc(100% - 16px);
   }
-
   .chatBar {
-    border-radius: 20px;
-    padding: 12px 14px;
+    border-radius: 18px;
+    padding: 10px 12px;
   }
 }
